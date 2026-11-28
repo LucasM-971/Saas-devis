@@ -47,3 +47,9 @@ coverage/
 ROADMAP.md
 TODOS.md
 architecture-mvc.md
+
+.claude/
+.impeccable/
+/DESIGN.md
+/PRODUCT.md
+/dashboard-*.jpg
