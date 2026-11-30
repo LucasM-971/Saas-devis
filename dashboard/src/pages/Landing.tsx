@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Menu, MessageSquare, Calculator, Send, X } from 'lucide-react';
+import { Check, Maximize2, Menu, MessageSquare, Calculator, Send, X } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
@@ -65,16 +65,6 @@ function DevisAILogo({ inverted = false }: { inverted?: boolean }) {
   );
 }
 
-// Signature : un chiffre en mono suivi de son unité, partout où il y a un prix.
-function Figure({ value, unit, className }: { value: string; unit?: string; className?: string }) {
-  return (
-    <span className={cn('font-mono tabular-nums', className)}>
-      {value}
-      {unit !== undefined && <span className="ml-1 text-stone-400">{unit}</span>}
-    </span>
-  );
-}
-
 // ─── Data ────────────────────────────────────────────────────────────────────
 
 const STEPS = [
@@ -93,12 +83,6 @@ const STEPS = [
     desc: 'En un clic',
     icon: Send,
   },
-] as const;
-
-const HIGHLIGHT_POINTS = [
-  'Vos prix, vos zones, vos règles',
-  'Historique des versions',
-  "Équipe et journal d'audit",
 ] as const;
 
 const METIERS = [
@@ -160,9 +144,9 @@ const NAV_LINKS = [
 ] as const;
 
 const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-orange-700 font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-orange-800 active:scale-[0.98]';
+  'inline-flex items-center justify-center gap-2 rounded-[4px] bg-orange-700 font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-orange-800 active:scale-[0.98]';
 const btnDark =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-stone-900 font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-stone-800 active:scale-[0.98]';
+  'inline-flex items-center justify-center gap-2 rounded-[4px] bg-stone-900 font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-stone-800 active:scale-[0.98]';
 
 // ─── Sections ─────────────────────────────────────────────────────────────────
 
@@ -207,7 +191,7 @@ function Header() {
               <a
                 key={link.href}
                 href={link.href}
-                className="rounded-md px-3 py-2 text-sm text-stone-600 transition-colors hover:text-stone-900"
+                className="rounded-[4px] px-3 py-2 text-sm text-stone-600 transition-colors hover:text-stone-900"
               >
                 {link.label}
               </a>
@@ -217,7 +201,7 @@ function Header() {
           <div className="hidden items-center justify-end gap-6 md:flex">
             {isAuthenticated ? (
               <Link to="/app" className={cn(btnDark, 'h-9 px-4 text-sm')}>
-                Mon espace <ArrowRight className="size-4" strokeWidth={1.5} />
+                Mon espace
               </Link>
             ) : (
               <>
@@ -233,7 +217,7 @@ function Header() {
 
           <button
             type="button"
-            className="flex size-9 items-center justify-center justify-self-end rounded-lg text-stone-600 transition-colors hover:bg-stone-200/60 hover:text-stone-900 md:hidden"
+            className="flex size-9 items-center justify-center justify-self-end rounded-[4px] text-stone-600 transition-colors hover:bg-stone-200/60 hover:text-stone-900 md:hidden"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
             aria-expanded={menuOpen}
@@ -258,13 +242,13 @@ function Header() {
               <div className="mt-4 flex flex-col gap-2 border-t border-stone-900/10 pt-4">
                 {isAuthenticated ? (
                   <Link to="/app" className={cn(btnDark, 'h-10 text-sm')}>
-                    Mon espace <ArrowRight className="size-4" strokeWidth={1.5} />
+                    Mon espace
                   </Link>
                 ) : (
                   <>
                     <Link
                       to="/login"
-                      className="flex h-10 items-center justify-center rounded-lg border border-stone-900/10 text-sm text-stone-700 transition-colors hover:bg-white"
+                      className="flex h-10 items-center justify-center rounded-[4px] border border-stone-900/10 text-sm text-stone-700 transition-colors hover:bg-white"
                     >
                       Se connecter
                     </Link>
@@ -282,74 +266,6 @@ function Header() {
   );
 }
 
-// Le moment de la page : la demande du visiteur et le devis qu'elle produit.
-const QUOTE_LINES = [
-  { label: 'Préparation des murs, rebouchage', qty: '42', unit: 'm²', price: '6,00', total: '252,00' },
-  { label: 'Peinture intérieure, 2 couches', qty: '42', unit: 'm²', price: '28,00', total: '1 176,00' },
-  { label: 'Protection des sols et mobilier', qty: '1', unit: 'forfait', price: '90,00', total: '90,00' },
-] as const;
-
-function QuotePreview() {
-  return (
-    <div aria-hidden="true" className="relative select-none">
-      <div className="absolute -top-6 left-4 right-4 z-10 sm:right-auto sm:-left-10 sm:max-w-64 rounded-xl border border-stone-900/10 bg-white p-3 text-[13px] leading-snug text-stone-700 shadow-[0_8px_24px_rgb(28_25_23/0.12)]">
-        <p className="text-[11px] text-stone-400">Visiteur · via le widget</p>
-        <p className="mt-1">
-          Je voudrais repeindre un salon de <Figure value="42" unit="m²" className="text-stone-900" />,
-          murs seulement, à Villeurbanne
-        </p>
-      </div>
-
-      <div className="rounded-2xl border border-stone-900/10 bg-[#fffdf9] p-5 pt-16 shadow-[0_24px_48px_-12px_rgb(28_25_23/0.35)] sm:p-8 sm:pt-14">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div>
-            <p className="text-sm font-medium text-stone-900">Atelier Dupont</p>
-            <p className="text-xs text-stone-500">Peinture et revêtements · Lyon</p>
-          </div>
-          <div className="sm:text-right">
-            <p className="whitespace-nowrap font-mono text-xs text-stone-500">Devis D-2026-0148</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-stone-500">
-              <span className="size-1.5 rounded-full bg-amber-500" />
-              Brouillon à valider
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-6 border-t border-stone-900/10">
-          {QUOTE_LINES.map((l) => (
-            <div
-              key={l.label}
-              className="grid grid-cols-[1fr_auto] gap-x-4 border-b border-dashed border-stone-900/10 py-3 text-sm"
-            >
-              <span className="text-stone-800">{l.label}</span>
-              <Figure value={`${l.total} €`} className="whitespace-nowrap text-right text-stone-900" />
-              <span className="font-mono text-xs tabular-nums text-stone-400">
-                {l.qty} {l.unit} × {l.price} €
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <dl className="mt-4 space-y-1 text-sm">
-          <div className="flex justify-between text-stone-500">
-            <dt>Total HT</dt>
-            <dd className="font-mono tabular-nums">1 518,00 €</dd>
-          </div>
-          <div className="flex justify-between text-stone-500">
-            <dt>TVA 10 %</dt>
-            <dd className="font-mono tabular-nums">151,80 €</dd>
-          </div>
-          <div className="flex items-baseline justify-between border-t border-stone-900/10 pt-3">
-            <dt className="font-medium text-stone-900">Total TTC</dt>
-            <dd className="whitespace-nowrap font-mono text-xl tabular-nums text-orange-700 sm:text-2xl">1 669,80 €</dd>
-          </div>
-        </dl>
-
-      </div>
-    </div>
-  );
-}
-
 function Hero() {
   return (
     <section className="relative flex-1 overflow-hidden bg-stone-50">
@@ -362,33 +278,29 @@ function Hero() {
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-r from-stone-50/90 via-stone-50/65 to-stone-50/15"
+        className="absolute inset-0 bg-stone-950/35"
       />
-      <div className="relative mx-auto grid w-full max-w-6xl items-center gap-16 px-6 py-16 lg:grid-cols-[1fr_1.05fr] lg:py-24">
-        <div className="animate-enter min-w-0">
-          <p className="text-sm text-stone-500">Pour les artisans du bâtiment</p>
-          <h1 className="mt-4 text-balance text-4xl font-medium leading-[1.1] tracking-tight text-stone-900 lg:text-5xl">
+      <div className="relative mx-auto flex w-full max-w-3xl flex-col items-center px-6 py-24 text-center lg:py-32">
+        <div className="animate-enter flex min-w-0 flex-col items-center">
+          <p className="text-sm text-white/85">Pour les artisans du bâtiment</p>
+          <h1 className="mt-4 text-balance text-4xl font-medium leading-[1.1] tracking-tight text-white lg:text-5xl" style={{ textShadow: '0 2px 12px rgb(0 0 0 / 0.35)' }}>
             Vos visiteurs décrivent leurs travaux, vous recevez le devis chiffré
           </h1>
-          <p className="mt-6 max-w-xl text-lg text-stone-600">
+          <p className="mt-6 max-w-xl text-pretty text-lg text-white/90">
             Le chatbot recueille la demande, votre grille fait le calcul
           </p>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
             <Link to="/register" className={cn(btnPrimary, 'h-12 px-6 text-base')}>
-              Démarrer gratuitement <ArrowRight className="size-4" strokeWidth={1.5} />
+              Démarrer gratuitement
             </Link>
             <a
               href="#demo"
-              className="inline-flex h-12 items-center justify-center rounded-lg border border-stone-900/15 px-6 text-base text-stone-800 transition-colors hover:bg-white"
+              className="inline-flex h-12 items-center justify-center rounded-[4px] border border-white bg-white px-6 text-base text-stone-900 transition-colors hover:bg-stone-100"
             >
               Voir la démo
             </a>
           </div>
-        </div>
-
-        <div className="animate-enter min-w-0 pt-6 sm:px-8 lg:px-0 lg:pt-0" style={{ animationDelay: '80ms' }}>
-          <QuotePreview />
         </div>
       </div>
     </section>
@@ -439,7 +351,7 @@ function Steps() {
       <div className="mx-auto max-w-6xl px-6">
         <SectionHead title="Comment ça marche" />
 
-        <ol className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-stone-900/10 bg-stone-900/10 sm:grid-cols-3">
+        <ol className="mt-12 grid gap-px overflow-hidden rounded-[4px] border border-stone-900/10 bg-stone-900/10 sm:grid-cols-3">
           {STEPS.map(({ title, desc, icon: Icon }, i) => (
             <li key={title} className="bg-white p-6 sm:p-8">
               <div className="flex items-center gap-3 text-stone-400">
@@ -467,7 +379,7 @@ function Metiers() {
             <Reveal
               as="article"
               key={m.title}
-              className="flex flex-col overflow-hidden rounded-2xl border border-stone-900/10 bg-white"
+              className="flex flex-col overflow-hidden rounded-[4px] border border-stone-900/10 bg-white"
             >
               <img src={m.image} alt={m.alt} className="h-44 w-full object-cover" loading="lazy" />
               <div className="flex flex-1 flex-col p-6">
@@ -492,117 +404,102 @@ function Metiers() {
   );
 }
 
-function Highlight() {
-  const rows = [
-    { label: 'Peinture intérieure', unit: 'm²', price: '28 €' },
-    { label: 'Isolation des combles', unit: 'm²', price: '38 €' },
-    { label: 'Pose fenêtre PVC', unit: 'unité', price: '420 €' },
-    { label: 'Dépannage serrurerie', unit: 'forfait', price: '89 €' },
-  ];
+// ─── Aperçu du dashboard (aria-hidden, purement visuel) ──────────────────────
 
+// Aperçu de la démo : la vidéo remplacera la capture dès qu'elle existe.
+// Renseigner DEMO_VIDEO_SRC (ex. '/landing/dashboard-demo.mp4') suffit à basculer.
+const DEMO_VIDEO_SRC: string | null = null;
+const DEMO_POSTER_SRC = '/landing/dashboard-demo.webp';
+const DEMO_MEDIA_LABEL = "Tableau de bord Devis AI : demandes en attente, devis à valider, derniers devis et répartition par statut";
+
+function DemoMedia({ large = false }: { large?: boolean }) {
+  const cls = cn('block h-auto w-full', large ? 'max-h-[90dvh] !w-auto max-w-[96vw]' : 'aspect-[16/10] object-cover object-left-top');
+  if (DEMO_VIDEO_SRC !== null) {
+    return (
+      <video
+        src={DEMO_VIDEO_SRC}
+        poster={DEMO_POSTER_SRC}
+        className={cls}
+        aria-label={DEMO_MEDIA_LABEL}
+        muted
+        loop
+        playsInline
+        autoPlay={!large}
+        controls={large}
+      />
+    );
+  }
   return (
-    <section className="border-t border-stone-900/10 bg-white py-24">
-      <div className="mx-auto grid max-w-6xl items-center gap-16 px-6 lg:grid-cols-2">
-        <Reveal className="order-2 overflow-hidden rounded-2xl border border-stone-900/10 bg-stone-50 lg:order-1">
-          <div className="flex items-center justify-between border-b border-stone-900/10 px-6 py-4">
-            <span className="text-sm font-medium text-stone-900">Grille tarifaire</span>
-            <span className="inline-flex items-center gap-1.5 text-xs text-stone-500">
-              <span className="size-1.5 rounded-full bg-emerald-600" />
-              Mise à jour il y a 2 min
-            </span>
-          </div>
-          <div className="flex items-center justify-between px-6 pt-4 text-xs text-stone-400">
-            <span>Prestation</span>
-            <span>Prix unitaire HT</span>
-          </div>
-          <div className="divide-y divide-stone-900/10 px-6 pb-2">
-            {rows.map((row) => (
-              <div key={row.label} className="flex items-center justify-between py-4 text-sm">
-                <span className="text-stone-700">{row.label}</span>
-                <Figure value={row.price} unit={`/ ${row.unit}`} className="text-stone-900" />
-              </div>
-            ))}
-          </div>
-        </Reveal>
-
-        <Reveal className="order-1 lg:order-2">
-          <h2 className="text-3xl font-medium tracking-tight text-stone-900 sm:text-4xl">
-            Votre tarification, vos règles
-          </h2>
-          <ul className="mt-8 space-y-4">
-            {HIGHLIGHT_POINTS.map((p) => (
-              <li key={p} className="flex items-start gap-3 text-stone-700">
-                <Check className="mt-1 size-4 shrink-0 text-stone-400" strokeWidth={1.5} />
-                {p}
-              </li>
-            ))}
-          </ul>
-          <Link to="/register" className={cn(btnDark, 'mt-8 h-11 px-5 text-sm')}>
-            Créer ma grille tarifaire <ArrowRight className="size-4" strokeWidth={1.5} />
-          </Link>
-        </Reveal>
-      </div>
-    </section>
+    <img
+      src={DEMO_POSTER_SRC}
+      alt={DEMO_MEDIA_LABEL}
+      width={1600}
+      height={1000}
+      loading="lazy"
+      decoding="async"
+      className={cls}
+    />
   );
 }
 
-// ─── Aperçu du dashboard (aria-hidden, purement visuel) ──────────────────────
+function DemoPreview() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-const MOCK_QUOTES = [
-  { client: 'M. Benali', job: 'Peinture salon 42 m²', status: 'Accepté', dot: 'bg-emerald-500', total: '1 669,80 €' },
-  { client: 'Mme Royer', job: 'Isolation combles 65 m²', status: 'Envoyé', dot: 'bg-stone-400', total: '2 717,00 €' },
-  { client: 'SCI Les Tilleuls', job: 'Pose 4 fenêtres PVC', status: 'Brouillon', dot: 'bg-amber-500', total: '1 848,00 €' },
-  { client: 'M. Faure', job: 'Ouverture de porte', status: 'Envoyé', dot: 'bg-stone-400', total: '97,90 €' },
-] as const;
+  // Bloque le scroll de la page tant que l'aperçu est ouvert (fermeture par Échap comprise).
+  const open = () => {
+    document.documentElement.style.overflow = 'hidden';
+    dialogRef.current?.showModal();
+  };
+  const close = () => dialogRef.current?.close();
 
-function DashboardMockup() {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const unlockScroll = () => {
+      document.documentElement.style.overflow = '';
+    };
+    dialog?.addEventListener('close', unlockScroll);
+    return () => {
+      dialog?.removeEventListener('close', unlockScroll);
+      unlockScroll();
+    };
+  }, []);
+
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none select-none overflow-hidden rounded-xl border border-white/10 bg-stone-950 shadow-[0_24px_48px_-12px_rgb(0_0_0/0.5)]"
-    >
-      <div className="flex items-center gap-1.5 border-b border-white/10 px-4 py-3">
-        <span className="size-2 rounded-full bg-white/15" />
-        <span className="size-2 rounded-full bg-white/15" />
-        <span className="size-2 rounded-full bg-white/15" />
-        <span className="ml-3 font-mono text-[11px] text-stone-500">app.devis-ai.fr</span>
-      </div>
+    <>
+      <button
+        type="button"
+        onClick={open}
+        aria-label="Agrandir l'aperçu du tableau de bord"
+        className="group relative block w-full cursor-pointer overflow-hidden rounded-[4px] border border-white/10 bg-stone-950 text-left shadow-[0_24px_48px_-12px_rgb(0_0_0/0.5)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-500"
+      >
+        <DemoMedia />
+        <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-[4px] bg-stone-900/85 px-3 py-2 text-xs font-medium text-white backdrop-blur transition-colors group-hover:bg-stone-900">
+          <Maximize2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+          Agrandir
+        </span>
+      </button>
 
-      <div className="space-y-4 bg-stone-50 p-5">
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Devis ce mois', value: '38' },
-            { label: 'Taux d’acceptation', value: '42 %' },
-            { label: 'Montant accepté', value: '24 310 €' },
-          ].map((k) => (
-            <div key={k.label} className="rounded-lg border border-stone-900/10 bg-white p-3">
-              <p className="text-[11px] text-stone-500">{k.label}</p>
-              <p className="mt-1 font-mono text-lg tabular-nums text-stone-900">{k.value}</p>
-            </div>
-          ))}
+      <dialog
+        ref={dialogRef}
+        aria-label="Aperçu du tableau de bord"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) close();
+        }}
+        className="m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-stone-950/85 backdrop:backdrop-blur-sm"
+      >
+        <div className="relative overflow-hidden rounded-[4px]">
+          <DemoMedia large />
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Fermer l'aperçu"
+            className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-[4px] bg-stone-900/85 text-white transition-colors hover:bg-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500"
+          >
+            <X className="size-5" strokeWidth={1.75} />
+          </button>
         </div>
-
-        <div className="overflow-hidden rounded-lg border border-stone-900/10 bg-white">
-          <p className="border-b border-stone-900/10 px-3 py-2 text-xs font-medium text-stone-900">Devis récents</p>
-          {MOCK_QUOTES.map((q) => (
-            <div
-              key={q.client}
-              className="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-stone-900/5 px-3 py-2 text-[11px] last:border-0"
-            >
-              <span className="truncate">
-                <span className="text-stone-900">{q.client}</span>
-                <span className="ml-2 text-stone-500">{q.job}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-stone-500">
-                <span className={cn('size-1.5 rounded-full', q.dot)} />
-                {q.status}
-              </span>
-              <span className="font-mono tabular-nums text-stone-900">{q.total}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+      </dialog>
+    </>
   );
 }
 
@@ -632,69 +529,132 @@ function DemoSection() {
           <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
             <Link
               to="/demo"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-stone-50 px-5 text-sm font-medium text-stone-900 transition-[background-color,transform] duration-150 ease-out hover:bg-white active:scale-[0.98]"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-[4px] bg-stone-50 px-5 text-sm font-medium text-stone-900 transition-[background-color,transform] duration-150 ease-out hover:bg-white active:scale-[0.98]"
             >
-              Accéder à la démo <ArrowRight className="size-4" strokeWidth={1.5} />
+              Accéder à la démo
             </Link>
           </div>
         </div>
 
-        <div className="hidden lg:block">
-          <DashboardMockup />
-        </div>
+        <DemoPreview />
       </div>
     </section>
   );
 }
 
-// Offres servies par l'API, Premium offert pendant la bêta
+// Offres servies par l'API (Premium offert pendant la bêta), plus une offre
+// Entreprise illustrative ajoutée côté front.
+type PlanCard = {
+  id: string;
+  name: string;
+  tagline: string;
+  price: string;
+  period: string;
+  cta: string;
+  features: readonly string[];
+  featured: boolean;
+};
+
+const ENTERPRISE_PLAN: PlanCard = {
+  id: 'entreprise',
+  name: 'Entreprise',
+  tagline: 'Pour les groupes et les structures multi-agences',
+  price: '89 €',
+  period: 'HT par mois',
+  cta: 'Nous contacter',
+  features: [
+    'Tout Premium inclus',
+    "Jusqu'à 10 agences",
+    'Export comptable et accès API',
+    'Accompagnement à la mise en place',
+  ],
+  featured: false,
+};
+
 function Pricing() {
   const { data: plans } = useApi<PublicPlan[]>('/api/v1/billing/plans');
   if (!plans || plans.length === 0) return null;
+
+  const cards: PlanCard[] = [
+    ...plans.map((plan) => ({
+      id: String(plan.id),
+      name: plan.name,
+      tagline: plan.tagline,
+      price: '0 €',
+      period: plan.featured ? 'pendant la bêta' : 'par mois',
+      cta: plan.featured ? `Choisir ${plan.name}` : 'Démarrer',
+      features: plan.features,
+      featured: plan.featured,
+    })),
+    ENTERPRISE_PLAN,
+  ];
 
   return (
     <section id="tarifs" className="bg-stone-50 py-24">
       <div className="mx-auto max-w-6xl px-6">
         <SectionHead title="Tarifs" lead="Sans engagement" />
 
-        <div className="mt-12 grid items-start gap-6 md:grid-cols-2">
-          {plans.map((plan) => {
+        <div className="mt-14 grid gap-6 lg:grid-cols-3 lg:items-center lg:gap-0">
+          {cards.map((plan) => {
             const isFeatured = plan.featured;
             return (
               <Reveal
                 key={plan.id}
                 className={cn(
-                  'rounded-2xl border bg-white p-8',
-                  isFeatured ? 'border-stone-900' : 'border-stone-900/10',
+                  'relative flex flex-col rounded-[4px] border bg-white text-center',
+                  isFeatured
+                    ? 'z-10 order-first border-stone-900 px-8 pb-10 pt-12 shadow-[0_24px_48px_-16px_rgb(28_25_23/0.25)] lg:order-none lg:-mx-2 lg:py-14'
+                    : 'border-stone-900/10 p-8 lg:my-6',
                 )}
               >
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="font-medium text-stone-900">{plan.name}</h3>
-                  {isFeatured && <span className="text-xs text-stone-500">Le plus choisi</span>}
-                </div>
-                <p className="mt-1 text-sm text-stone-500">{plan.tagline}</p>
+                {isFeatured && (
+                  <span className="absolute inset-x-0 top-0 rounded-t-[3px] bg-stone-900 py-1.5 text-xs font-medium text-white">
+                    Recommandé pour la plupart des artisans
+                  </span>
+                )}
 
-                <p className="mt-6 flex items-baseline gap-2">
-                  <span className="font-mono text-4xl tabular-nums text-stone-900">0 €</span>
-                  <span className="text-sm text-stone-500">{isFeatured ? 'pendant la bêta' : 'par mois'}</span>
+                <h3
+                  className={cn(
+                    'font-medium tracking-tight text-stone-900',
+                    isFeatured ? 'text-3xl' : 'text-2xl',
+                  )}
+                >
+                  {plan.name}
+                </h3>
+                <p className="mx-auto mt-2 min-h-10 max-w-[24ch] text-balance text-sm text-stone-600">{plan.tagline}</p>
+
+                <p className="mt-6 flex items-baseline justify-center gap-2">
+                  <span
+                    className={cn(
+                      'font-mono tabular-nums text-stone-900',
+                      isFeatured ? 'text-5xl' : 'text-4xl',
+                    )}
+                  >
+                    {plan.price}
+                  </span>
+                  <span className="text-sm text-stone-600">{plan.period}</span>
                 </p>
 
                 <Link
                   to="/register"
                   className={cn(
-                    'mt-6 h-10 w-full text-sm',
+                    'mt-8 w-full',
                     isFeatured
-                      ? btnPrimary
-                      : 'inline-flex items-center justify-center gap-2 rounded-lg border border-stone-900/15 font-medium text-stone-900 transition-colors hover:bg-stone-50',
+                      ? cn(btnPrimary, 'h-12 text-base')
+                      : 'inline-flex h-11 items-center justify-center gap-2 rounded-[4px] border border-stone-900/15 text-sm font-medium text-stone-900 transition-colors hover:bg-stone-50',
                   )}
                 >
-                  {isFeatured ? 'Choisir Premium' : 'Démarrer'}
+                  {plan.cta}
                 </Link>
 
-                <ul className="mt-6 space-y-3 text-sm">
+                <ul className="mt-8 space-y-3 border-t border-stone-900/10 pt-6 text-left text-sm">
                   {plan.features.map((f) => (
-                    <li key={f} className="flex items-start gap-3 text-stone-600">
-                      <Check className="mt-0.5 size-4 shrink-0 text-stone-400" strokeWidth={1.5} />
+                    <li key={f} className={cn('flex items-start gap-3', isFeatured ? 'text-stone-800' : 'text-stone-600')}>
+                      <Check
+                        className={cn('mt-0.5 size-4 shrink-0', isFeatured ? 'text-orange-700' : 'text-stone-500')}
+                        strokeWidth={isFeatured ? 2 : 1.5}
+                        aria-hidden="true"
+                      />
                       {f}
                     </li>
                   ))}
@@ -723,7 +683,7 @@ function CtaBand() {
           Répondez à vos prospects en quelques minutes, pas en plusieurs jours
         </h2>
         <Link to="/register" className={cn(btnPrimary, 'mt-8 h-12 px-6 text-base')}>
-          Démarrer gratuitement <ArrowRight className="size-4" strokeWidth={1.5} />
+          Démarrer gratuitement
         </Link>
       </div>
     </section>
@@ -782,7 +742,6 @@ export default function Landing() {
       </div>
       <Steps />
       <Metiers />
-      <Highlight />
       <DemoSection />
       <Pricing />
       <CtaBand />
