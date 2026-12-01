@@ -1,5 +1,5 @@
 # Image du backend FastAPI
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # Dépendances système de WeasyPrint (PDF) + curl pour le healthcheck
 RUN apt-get update && apt-get install -y --no-install-recommends \
