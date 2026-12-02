@@ -85,6 +85,9 @@ class FlowState:
     tax_rate: Decimal | None = None
     # True une fois un nœud « end » atteint (node_id garde ce nœud pour son message).
     complete: bool = False
+    # Message brut qui a fait avancer l'état jusqu'ici : sert à reconnaître un réessai
+    # dont la réponse a été enregistrée mais jamais reçue par le client.
+    last_input: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -92,6 +95,7 @@ class FlowState:
             "answers": dict(self.answers),
             "tax_rate": str(self.tax_rate) if self.tax_rate is not None else None,
             "complete": self.complete,
+            "last_input": self.last_input,
         }
 
     @classmethod
@@ -102,6 +106,7 @@ class FlowState:
             answers=dict(data.get("answers") or {}),
             tax_rate=Decimal(rate) if rate is not None else None,
             complete=bool(data.get("complete")),
+            last_input=data.get("last_input"),
         )
 
 
