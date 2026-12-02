@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { computeLeadStats, filterLeads, isConverted, type LeadFilter } from '@/lib/leads';
 import { formatDate, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -52,7 +52,7 @@ export default function Leads() {
       refetch();
       if (updated.quoteId) setOpenQuoteId(updated.quoteId);
     } catch (e) {
-      setConvertError((e as Error).message);
+      setConvertError(userMessage(e));
     } finally {
       setConvertingId(null);
     }
@@ -108,7 +108,7 @@ export default function Leads() {
       </div>
 
       {convertError && (
-        <p className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+        <p role="alert" className="mt-4 rounded-lg border border-danger-line bg-danger-wash px-4 py-2.5 text-sm text-danger-deep">
           {convertError}
         </p>
       )}

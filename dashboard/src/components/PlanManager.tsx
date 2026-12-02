@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { PlanInfo } from '@/types';
 
@@ -32,7 +32,7 @@ export function PlanManager() {
       await refreshSession();
       refetch();
     } catch (e) {
-      setChangeError((e as Error).message);
+      setChangeError(userMessage(e));
     } finally {
       setChanging(false);
     }
@@ -40,7 +40,7 @@ export function PlanManager() {
 
   if (loading) return <p className="py-10 text-center text-sm text-slate-400">Chargement…</p>;
   if (error || !plan)
-    return <p className="py-10 text-center text-sm text-rose-600">Impossible de charger l'abonnement.</p>;
+    return <p className="py-10 text-center text-sm text-danger">Impossible de charger l'abonnement.</p>;
 
   const isPremium = plan.plan === 'premium';
   const { used, limit } = plan.quoteQuota;
@@ -130,7 +130,7 @@ export function PlanManager() {
               Seul le propriétaire peut changer d'abonnement.
             </span>
           )}
-          {changeError && <span className="text-sm text-rose-600">{changeError}</span>}
+          {changeError && <span role="alert" className="text-sm text-danger">{changeError}</span>}
         </div>
         <p className="mt-3 text-xs text-slate-400">
           Le paiement en ligne (Stripe) arrive bientôt : le changement de plan est immédiat et sans

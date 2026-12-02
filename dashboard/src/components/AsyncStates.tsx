@@ -21,7 +21,7 @@ export function ErrorState({
 }) {
   return (
     <div className="flex flex-col items-center gap-3 py-16 text-center">
-      <span className="grid size-12 place-items-center rounded-full bg-rose-50 text-rose-500">
+      <span className="grid size-12 place-items-center rounded-full bg-danger-wash text-rose-500">
         <WifiOff className="size-6" />
       </span>
       <div>

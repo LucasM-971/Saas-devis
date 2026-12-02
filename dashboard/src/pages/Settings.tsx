@@ -24,7 +24,7 @@ import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { mergeCatalog, presetCatalog } from '@/lib/catalog';
 import { getTrade, type CatalogItem, type TradeId } from '@/lib/trades';
 import { UNIT_OPTIONS, unitLabel } from '@/lib/units';
@@ -88,7 +88,7 @@ function useSave(action: () => Promise<void>) {
       await action();
       setSaved(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -108,7 +108,7 @@ function SaveRow({ saved, saving, error }: { saved: boolean; saving: boolean; er
           Modifications enregistrées
         </span>
       )}
-      {error && <span className="text-sm text-rose-600">{error}</span>}
+      {error && <span role="alert" className="text-sm text-danger">{error}</span>}
     </div>
   );
 }
@@ -376,7 +376,7 @@ function CatalogSection() {
       }
       setSaved(true);
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -387,7 +387,7 @@ function CatalogSection() {
   }
   if (loadError) {
     return (
-      <p className="py-10 text-center text-sm text-rose-600">
+      <p className="py-10 text-center text-sm text-danger">
         Impossible de charger le catalogue : {loadError}
       </p>
     );
@@ -512,7 +512,7 @@ function CatalogSection() {
                   aria-label={`Supprimer ${it.label || 'la prestation'}`}
                   title="Supprimer"
                   onClick={() => removeItem(it.id)}
-                  className="grid size-10 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                  className="grid size-10 place-items-center rounded-lg text-slate-400 hover:bg-danger-wash hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
                 >
                   <Trash2 className="size-4" aria-hidden="true" />
                 </button>
@@ -538,7 +538,7 @@ function CatalogSection() {
             Enregistré
           </span>
         )}
-        {saveError && <span className="text-sm text-rose-600" role="alert">{saveError}</span>}
+        {saveError && <span role="alert" className="text-sm text-danger">{saveError}</span>}
       </div>
     </Card>
   );
@@ -570,7 +570,7 @@ function ZoneSection() {
       setSaved(true);
     } catch (e) {
       setCodes(prev);
-      setSaveError((e as Error).message);
+      setSaveError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -624,7 +624,7 @@ function ZoneSection() {
           )}
         </span>
       </form>
-      {saveError && <p className="mt-2 text-sm text-rose-600" role="alert">{saveError}</p>}
+      {saveError && <p role="alert" className="mt-2 text-sm text-danger">{saveError}</p>}
 
       {codes.length === 0 ? (
         <p className="mt-4 text-sm text-amber-700">Aucun code postal.</p>
@@ -640,7 +640,7 @@ function ZoneSection() {
                 type="button"
                 aria-label={`Retirer ${code}`}
                 onClick={() => removeCode(code)}
-                className="grid size-6 place-items-center rounded text-slate-400 hover:bg-slate-200 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-brand-500"
+                className="grid size-6 place-items-center rounded text-slate-400 hover:bg-slate-200 hover:text-danger focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
@@ -711,7 +711,7 @@ function NotificationsSection() {
       <p className="mt-3 text-xs">
         {saveState === 'saved' && <span className="text-emerald-600">Préférences enregistrées ✓</span>}
         {saveState === 'error' && (
-          <span className="text-rose-600">Échec de l'enregistrement, réessayez.</span>
+          <span role="alert" className="text-danger">Échec de l'enregistrement, réessayez.</span>
         )}
       </p>
     </Card>

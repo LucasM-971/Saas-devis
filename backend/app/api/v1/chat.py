@@ -1,6 +1,8 @@
+import dataclasses
+import logging
 import uuid
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -38,12 +40,20 @@ from app.schemas.conversation import (
 )
 from app.schemas.widget import WidgetConfigOut
 from app.services import audit_service
+from app.services import conversation_flow as flow
 from app.services.pricing_engine import compute_discount
 from app.services.quota import quote_quota
-from app.services.quote_builder import BuildResult, ExtractedItem, PriceItemRef, build_quote
+from app.services.quote_builder import (
+    BuildResult,
+    ExtractedItem,
+    PriceItemRef,
+    build_quote,
+)
 from app.services.references import next_quote_reference
 from app.services.vat import applicable_tax_rate
 from app.services.widget_kb import kb_from_config
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
 
@@ -103,6 +113,18 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
     # Tour enregistré avant l'appel LLM, sans doublon en cas de réessai
     conversation = _get_or_create_conversation(db, company.id, payload.session_uid)
     transcript = conversation.transcript or []
+
+    # Arbre de qualification configuré : il pilote la conversation tant qu'il n'est pas fini.
+    tree = _load_tree(settings.config if settings else None)
+    if tree is not None:
+        # Réessai d'un tour déjà traité (réponse perdue côté client) : on renvoie la
+        # même réponse sans appliquer le message une seconde fois au nœud suivant.
+        replay = _flow_replay(tree, conversation, payload.message)
+        if replay is not None:
+            answer, buttons = replay
+            return ChatResponse(
+                answer=answer, buttons=buttons, session_uid=conversation.session_uid
+            )
     is_replay = bool(
         transcript
         and transcript[-1]["role"] == "user"
@@ -111,6 +133,16 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
     if not is_replay:
         _append_turns(conversation, [("user", payload.message)])
         db.commit()
+
+    if tree is not None:
+        flow_reply = _flow_turn(tree, conversation, payload.message)
+        if flow_reply is not None:
+            answer, buttons = flow_reply
+            _append_turns(conversation, [("assistant", answer)])
+            db.commit()
+            return ChatResponse(
+                answer=answer, buttons=buttons, session_uid=conversation.session_uid
+            )
 
     try:
         reply = llm.generate_reply(
@@ -222,6 +254,14 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
 
     _clamp_customer(extraction)
 
+    # Les réponses de l'arbre (validées serveur) priment sur l'extraction LLM.
+    flow_state = _flow_state(conversation)
+    if flow_state is not None:
+        answers = flow_state.answers
+        extraction.service_slug = answers.get("service_slug") or extraction.service_slug
+        extraction.postal_code = answers.get("postal_code") or extraction.postal_code
+        _apply_tree_surface(extraction, answers.get("surface_m2"), price_items)
+
     # Coordonnées obligatoires avant tout enregistrement
     missing = _missing_contact_fields(extraction)
     if missing:
@@ -246,8 +286,9 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         ],
         supported_services=[s.slug for s in services],
         served_postal_codes=[z.postal_code for z in zones if z.postal_code],
-        # TODO : taux de TVA du chantier issu de l'arbre de qualification
-        tax_rate=applicable_tax_rate(company),
+        tax_rate=applicable_tax_rate(
+            company, tree_rate=flow_state.tax_rate if flow_state else None
+        ),
     )
 
     # Le quota ne compte que les créations de devis
@@ -300,6 +341,113 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
             "Un conseiller peut le finaliser avec vous."
         ),
     )
+
+
+# ─── Arbre de qualification ───────────────────────────────────────────────────
+
+
+# Arbre lu dans la config du widget ; un arbre invalide est ignoré (repli LLM) et signalé.
+def _load_tree(config: dict | None) -> flow.Tree | None:
+    raw = (config or {}).get("qualification_tree")
+    if not raw:
+        return None
+    try:
+        return flow.load_tree(raw)
+    except (flow.TreeError, KeyError, TypeError, AttributeError):
+        logger.exception("Arbre de qualification invalide, repli sur le LLM")
+        return None
+
+
+def _flow_state(conversation: Conversation) -> flow.FlowState | None:
+    if not conversation.flow_state:
+        return None
+    try:
+        return flow.FlowState.from_json(conversation.flow_state)
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+
+
+def _is_m2(unit: str | None) -> bool:
+    return (unit or "").strip().casefold().replace("²", "2") == "m2"
+
+
+# La surface saisie dans l'arbre (validée serveur) remplace la quantité extraite par
+# le LLM sur les lignes facturées au m². Les autres unités restent inchangées.
+def _apply_tree_surface(
+    extraction: ExtractionResult, surface: str | None, price_items: list
+) -> None:
+    if not surface:
+        return
+    try:
+        quantity = Decimal(surface)
+    except (InvalidOperation, ValueError):
+        return
+    m2_ids = {str(pi.id) for pi in price_items if _is_m2(pi.unit)}
+    for item in extraction.items:
+        if str(item.price_item_id) in m2_ids:
+            item.quantity = quantity
+
+
+# Le dernier tour enregistré est exactement ce message suivi de la réponse du bot,
+# et c'est ce message qui a fait avancer l'arbre : c'est un réessai, on rejoue la réponse.
+def _flow_replay(
+    tree: flow.Tree, conversation: Conversation, message: str
+) -> tuple[str, list[str]] | None:
+    state = _flow_state(conversation)
+    if state is None or state.last_input is None or state.last_input != message:
+        return None
+    transcript = conversation.transcript or []
+    if len(transcript) < 2:
+        return None
+    user_turn, bot_turn = transcript[-2], transcript[-1]
+    if user_turn["role"] != "user" or user_turn["content"] != message:
+        return None
+    if bot_turn["role"] != "assistant" or state.node_id not in tree.nodes:
+        return None
+    node = flow.current_node(tree, state)
+    return bot_turn["content"], [o.label for o in node.options]
+
+
+def _prompt(node: flow.Node) -> tuple[str, list[str]]:
+    return node.prompt, [o.label for o in node.options]
+
+
+# Un tour dans l'arbre. None → la qualification est finie, le LLM reprend la main.
+def _flow_turn(
+    tree: flow.Tree, conversation: Conversation, message: str
+) -> tuple[str, list[str]] | None:
+    state = _flow_state(conversation)
+    if state is not None and state.node_id not in tree.nodes:
+        state = None  # arbre modifié depuis : on repart du début
+    if state is None:
+        state = flow.start(tree)
+        conversation.flow_state = state.to_json()
+        # Premier message libre : on pose la première question de l'arbre.
+        return _prompt(flow.current_node(tree, state))
+    if state.complete:
+        return None
+    # Deux réessais possibles : réponse jamais enregistrée (l'état n'a pas bougé, on
+    # rejoue le tour, doublon évité plus haut) ou réponse enregistrée mais perdue
+    # (traité par _flow_replay avant d'arriver ici).
+    node = flow.current_node(tree, state)
+    try:
+        if node.type == "choice":
+            option = flow.match_option(node, message)
+            if option is None:
+                # Texte libre hors boutons : on repose la question (routage LLM à venir).
+                return (
+                    "Pour bien chiffrer votre projet, choisissez une des options : "
+                    + node.prompt,
+                    [o.label for o in node.options],
+                )
+            state = flow.answer_choice(tree, state, option.id)
+        else:
+            state = flow.answer_input(tree, state, message)
+    except flow.FlowError as exc:
+        return f"{str(exc).capitalize()}. {node.prompt}", [o.label for o in node.options]
+    state = dataclasses.replace(state, last_input=message)
+    conversation.flow_state = state.to_json()
+    return _prompt(flow.current_node(tree, state))
 
 
 # ─── Persistance de la conversation (un tour = une écriture) ─────────────────

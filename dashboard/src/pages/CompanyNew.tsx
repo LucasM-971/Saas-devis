@@ -10,6 +10,7 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { newCompanySchema, type NewCompanyValues } from '@/lib/validation/settings';
+import { userMessage } from '@/lib/api';
 
 // Création d'un nouvel espace entreprise.
 export default function CompanyNew() {
@@ -33,7 +34,7 @@ export default function CompanyNew() {
       navigate('/app');
     } catch (e) {
       // Notamment la gate premium : plusieurs entreprises = plan Premium.
-      setApiError((e as Error).message);
+      setApiError(userMessage(e));
     }
   };
 
@@ -94,7 +95,7 @@ export default function CompanyNew() {
             <Input id="contactPhone" placeholder="06 12 34 56 78" {...register('contactPhone')} />
           </Field>
 
-          {apiError && <p className="text-sm text-rose-600">{apiError}</p>}
+          {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
 
           <div className="flex items-center gap-3 pt-1">
             <Button type="submit" loading={isSubmitting}>

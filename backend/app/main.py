@@ -1,10 +1,5 @@
-import math
-
-from fastapi import FastAPI, Request
-from fastapi.encoders import jsonable_encoder
-from fastapi.exceptions import RequestValidationError
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
@@ -27,6 +22,7 @@ from app.api.v1 import (
     zones,
 )
 from app.config import settings
+from app.core.errors import install_error_handlers
 from app.database import engine
 
 # Sentry optionnel
@@ -49,22 +45,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Remplace NaN/Infinity pour que la réponse 422 reste sérialisable
-def _finite(value: object) -> object:
-    if isinstance(value, float) and not math.isfinite(value):
-        return repr(value)
-    if isinstance(value, dict):
-        return {k: _finite(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_finite(v) for v in value]
-    return value
-
-
-@app.exception_handler(RequestValidationError)
-async def _validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
-    return JSONResponse(
-        status_code=422, content={"detail": _finite(jsonable_encoder(exc.errors()))}
-    )
+# Erreurs → {"code": N} uniquement ; détail journalisé côté serveur
+install_error_handlers(app)
 
 
 app.include_router(auth.router)

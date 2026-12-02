@@ -143,7 +143,7 @@ export default function ChatAI() {
         <p className="py-12 text-center text-sm text-slate-400">Chargement de votre assistant…</p>
       )}
       {loadState === 'error' && (
-        <p className="py-12 text-center text-sm text-rose-600">
+        <p className="py-12 text-center text-sm text-danger">
           Impossible de charger la configuration de l'assistant. Vérifiez que l'API est démarrée puis rechargez la page.
         </p>
       )}

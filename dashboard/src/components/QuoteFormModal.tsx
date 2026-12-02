@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { computeQuoteTotals } from '@/lib/quote-math';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { formatCurrency, formatPercent } from '@/lib/format';
@@ -115,7 +115,9 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       setPdfUrl(null);
       return;
     }
-    const url = buildQuotePdf(draftQuote, company, template ?? undefined).output('bloburl').toString();
+    const url = buildQuotePdf(draftQuote, company, template ?? undefined)
+      .output('bloburl')
+      .toString();
     setPdfUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [open, tab, draftQuote, company, template]);
@@ -137,6 +139,8 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
 
   const save = async () => {
     if (!clientName.trim()) return setError('Le nom du client est requis.');
+    if (clientEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim()))
+      return setError("L'email du client n'est pas valide.");
     if (validLines.length === 0) return setError('Ajoutez au moins une ligne valide.');
     setSaving(true);
     setError('');
@@ -160,7 +164,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       onSaved();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -184,7 +188,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       onSaved();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSending(false);
     }
@@ -202,7 +206,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       onSaved();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setDeleting(false);
     }
@@ -214,7 +218,11 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => buildQuotePdf(draftQuote, company, template ?? undefined).save(`${draftQuote.reference}.pdf`)}
+          onClick={() =>
+            buildQuotePdf(draftQuote, company, template ?? undefined).save(
+              `${draftQuote.reference}.pdf`,
+            )
+          }
         >
           <Download className="size-4" />
           PDF
@@ -242,7 +250,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             variant="ghost"
             onClick={remove}
             loading={deleting}
-            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            className="text-danger hover:bg-danger-wash hover:text-danger-deep"
           >
             <Trash2 className="size-4" />
             Supprimer
@@ -265,19 +273,26 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       open={open}
       onClose={onClose}
       size="xl"
-      title={quote ? `Devis ${quote.reference}` : draft ? 'Devis importé — à vérifier' : 'Nouveau devis'}
+      title={
+        quote ? `Devis ${quote.reference}` : draft ? 'Devis importé — à vérifier' : 'Nouveau devis'
+      }
       footer={footer}
     >
       {/* Onglets */}
       <div className="mb-3 flex gap-1 rounded-lg bg-slate-100 p-1">
-        {(quote?.conversationId ? (['edit', 'preview', 'chat'] as const) : (['edit', 'preview'] as const)).map((id) => (
+        {(quote?.conversationId
+          ? (['edit', 'preview', 'chat'] as const)
+          : (['edit', 'preview'] as const)
+        ).map((id) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
             className={cn(
               'flex-1 rounded-md py-1 text-sm font-medium transition-colors',
-              tab === id ? 'bg-surface text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700',
+              tab === id
+                ? 'bg-surface text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700',
             )}
           >
             {id === 'edit' ? 'Modifier' : id === 'preview' ? 'Aperçu PDF' : 'Conversation'}
@@ -305,8 +320,8 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
-                Pour un devis conforme à la loi française, renseignez le SIRET et l'adresse de
-                votre entreprise dans Réglages — ils apparaissent dans les mentions légales du PDF.
+                Pour un devis conforme à la loi française, renseignez le SIRET et l'adresse de votre
+                entreprise dans Réglages — ils apparaissent dans les mentions légales du PDF.
               </span>
             </div>
           )}
@@ -328,7 +343,11 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             />
           </Field>
           <Field label="TVA" htmlFor="qf-vat">
-            <Select id="qf-vat" value={vatRate} onChange={(e) => setVatRate(Number(e.target.value))}>
+            <Select
+              id="qf-vat"
+              value={vatRate}
+              onChange={(e) => setVatRate(Number(e.target.value))}
+            >
               {VAT_OPTIONS.map((rate) => (
                 <option key={rate} value={rate}>
                   {formatPercent(rate)}
@@ -339,7 +358,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
 
           <div className="sm:col-span-2">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Postes</p>
+              <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">Postes</p>
               {grille && grille.length > 0 && (
                 <Select
                   value=""
@@ -369,7 +388,10 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             </div>
             <div className="space-y-1.5">
               {lines.map((line, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2 max-sm:border-b max-sm:border-slate-100 max-sm:pb-3 sm:flex-nowrap">
+                <div
+                  key={i}
+                  className="flex flex-wrap items-center gap-2 max-sm:border-b max-sm:border-slate-100 max-sm:pb-3 sm:flex-nowrap"
+                >
                   <Input
                     value={line.label}
                     onChange={(e) => updateLine(i, { label: e.target.value })}
@@ -429,7 +451,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
                     aria-label="Supprimer la ligne"
                     onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}
                     disabled={lines.length === 1}
-                    className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                    className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-danger-wash hover:text-danger disabled:opacity-40"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -439,7 +461,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, emptyLine()])}
-              className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700"
+              className="text-brand-600 hover:text-brand-700 mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium"
             >
               <Plus className="size-4" /> Ajouter une ligne
             </button>
@@ -487,14 +509,14 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ex. Acompte de 30 % à la commande."
-              className="block min-h-10 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="focus:ring-brand-500 block min-h-10 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:outline-none"
             />
           </Field>
 
           <div className="space-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm sm:col-span-2">
             <div className="flex justify-between text-slate-500">
               <span>Total HT</span>
-              <span className="tabular-nums font-medium text-slate-700">
+              <span className="font-medium text-slate-700 tabular-nums">
                 {formatCurrency(totals.subtotal)}
               </span>
             </div>
@@ -504,11 +526,13 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
                   <span>
                     Remise{discountType === 'percent' ? ` (${Number(discountValue) || 0} %)` : ''}
                   </span>
-                  <span className="tabular-nums font-medium">−{formatCurrency(totals.discount)}</span>
+                  <span className="font-medium tabular-nums">
+                    −{formatCurrency(totals.discount)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-500">
                   <span>HT après remise</span>
-                  <span className="tabular-nums font-medium text-slate-700">
+                  <span className="font-medium text-slate-700 tabular-nums">
                     {formatCurrency(totals.netSubtotal)}
                   </span>
                 </div>
@@ -516,7 +540,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             )}
             <div className="flex justify-between text-slate-500">
               <span>TVA ({formatPercent(vatRate)})</span>
-              <span className="tabular-nums font-medium text-slate-700">
+              <span className="font-medium text-slate-700 tabular-nums">
                 {formatCurrency(totals.vat)}
               </span>
             </div>
@@ -526,7 +550,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             </div>
           </div>
 
-          {error && <p className="text-sm text-rose-600 sm:col-span-2">{error}</p>}
+          {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
         </div>
       ) : tab === 'chat' && quote?.conversationId ? (
         <div className="max-h-[60vh] overflow-y-auto">

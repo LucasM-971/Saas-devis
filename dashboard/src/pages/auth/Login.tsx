@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,10 +10,12 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { loginSchema, type LoginValues } from '@/lib/validation/auth';
+import { userMessage } from '@/lib/api';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [apiError, setApiError] = useState('');
   const {
     register,
     handleSubmit,
@@ -20,8 +23,13 @@ export default function Login() {
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
-    await login(email, password);
-    navigate('/app');
+    setApiError('');
+    try {
+      await login(email, password);
+      navigate('/app');
+    } catch (e) {
+      setApiError(userMessage(e));
+    }
   });
 
   return (
@@ -70,6 +78,7 @@ export default function Login() {
           </Link>
         </div>
 
+        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
           Se connecter
         </Button>

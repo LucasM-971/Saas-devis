@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,10 +10,12 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { registerSchema, type RegisterValues } from '@/lib/validation/auth';
+import { userMessage } from '@/lib/api';
 
 export default function Register() {
   const { register: registerUser } = useAuth();
   const navigate = useNavigate();
+  const [apiError, setApiError] = useState('');
   const {
     register,
     handleSubmit,
@@ -20,9 +23,14 @@ export default function Register() {
   } = useForm<RegisterValues>({ resolver: zodResolver(registerSchema) });
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
-    await registerUser({ email, password });
-    // Compte neuf → onboarding (choix du métier + infos entreprise).
-    navigate('/onboarding');
+    setApiError('');
+    try {
+      await registerUser({ email, password });
+      // Compte neuf → onboarding (choix du métier + infos entreprise).
+      navigate('/onboarding');
+    } catch (e) {
+      setApiError(userMessage(e));
+    }
   });
 
   return (
@@ -83,9 +91,10 @@ export default function Register() {
             label="J'accepte les conditions d'utilisation et la politique RGPD"
             {...register('rgpd')}
           />
-          {errors.rgpd && <p className="mt-1 text-xs text-rose-600">{errors.rgpd.message}</p>}
+          {errors.rgpd && <p className="mt-1 text-xs text-danger">{errors.rgpd.message}</p>}
         </div>
 
+        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
           Créer mon compte
         </Button>

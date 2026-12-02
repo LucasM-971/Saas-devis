@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { ASSIGNABLE_ROLES, canManageMembers, ROLE_META } from '@/lib/roles';
 import type { Role, TeamMember } from '@/types';
 
@@ -128,7 +128,7 @@ export default function Members() {
                             ))}
                             <div className="my-1 border-t border-slate-100" />
                             <DropdownItem
-                              className="text-rose-600 hover:bg-rose-50"
+                              className="text-danger hover:bg-danger-wash"
                               onClick={() => {
                                 close();
                                 remove(member);
@@ -210,7 +210,7 @@ function InviteModal({
       onInvited({ id: `i${inv.id}`, name: inv.email, email: inv.email, role: inv.role, status: 'invited' });
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -250,7 +250,7 @@ function InviteModal({
             ))}
           </Select>
         </Field>
-        {error && <p className="text-sm text-rose-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </div>
     </Modal>
   );

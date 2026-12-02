@@ -6,7 +6,7 @@ import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { resetSchema, type ResetValues } from '@/lib/validation/auth';
 
 export default function ResetPassword() {
@@ -26,7 +26,7 @@ export default function ResetPassword() {
       await api.post('/api/v1/auth/reset-password', { token, password: values.password });
       setDone(true);
     } catch (e) {
-      setApiError((e as Error).message);
+      setApiError(userMessage(e));
     }
   });
 
@@ -90,7 +90,7 @@ export default function ResetPassword() {
             {...register('confirmPassword')}
           />
         </Field>
-        {apiError && <p className="text-sm text-rose-600">{apiError}</p>}
+        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
           Réinitialiser
         </Button>

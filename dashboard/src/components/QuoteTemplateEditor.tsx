@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { QuoteCanvasEditor } from '@/components/QuoteCanvasEditor';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { cn } from '@/lib/cn';
 import type { CanvasEl, QuoteTemplate } from '@/types';
@@ -140,7 +140,7 @@ export function QuoteTemplateEditor() {
       setSaved_(true);
       setTimeout(() => setSaved_(false), 2000);
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -157,7 +157,7 @@ export function QuoteTemplateEditor() {
   const actionsBar = (
     <div className="flex items-center gap-3 text-sm">
       {saveError ? (
-        <span className="text-rose-600">{saveError}</span>
+        <span role="alert" className="text-danger">{saveError}</span>
       ) : (
         <span className="flex items-center gap-2 text-slate-500">
           {!isPremium ? (
@@ -209,7 +209,7 @@ export function QuoteTemplateEditor() {
                 <button
                   type="button"
                   onClick={() => set({ backgroundImageUrl: null })}
-                  className="flex items-center gap-1 text-sm text-rose-600 transition-colors hover:text-rose-700"
+                  className="flex items-center gap-1 text-sm text-danger transition-colors hover:text-danger-deep"
                 >
                   <Trash2 className="size-4" /> Retirer le fond
                 </button>
@@ -257,7 +257,7 @@ export function QuoteTemplateEditor() {
                     <button
                       type="button"
                       onClick={() => set({ logoDataUrl: null })}
-                      className="text-sm text-rose-600 transition-colors hover:text-rose-700"
+                      className="text-sm text-danger transition-colors hover:text-danger-deep"
                     >
                       Supprimer
                     </button>

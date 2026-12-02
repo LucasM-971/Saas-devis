@@ -20,6 +20,12 @@
   --color-brand-800: #9a3412;
   --color-brand-900: #7c2d12;
 
+  /* Erreur et actions destructives (DESIGN.md : danger) */
+  --color-danger: #e11d48;
+  --color-danger-deep: #be123c;
+  --color-danger-wash: #fff1f2;
+  --color-danger-line: #fecdd3;
+
   /* Ombres douces, peu contrastées */
   --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
   --shadow-pop: 0 4px 6px -1px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.06);

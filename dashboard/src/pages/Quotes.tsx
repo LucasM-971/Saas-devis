@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { countByStatus, filterQuotes, type QuoteFilter } from '@/lib/quotes';
 import { computeDashboardStats } from '@/lib/stats';
 import { computeQuoteTotals } from '@/lib/quote-math';
@@ -49,7 +49,7 @@ export default function Quotes() {
       setParams({ quote: created.id }, { replace: true });
       refetch();
     } catch (e) {
-      setSampleError((e as Error).message);
+      setSampleError(userMessage(e));
     } finally {
       setSampling(false);
     }
@@ -155,20 +155,20 @@ export default function Quotes() {
       />
 
       {importError && (
-        <div className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div role="alert" className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-danger-line bg-danger-wash px-4 py-3 text-sm text-danger-deep">
           <span>Import impossible : {importError}</span>
           <button
             type="button"
             aria-label="Fermer"
             onClick={() => setImportError(null)}
-            className="shrink-0 text-rose-400 hover:text-rose-600"
+            className="shrink-0 text-rose-400 hover:text-danger"
           >
             <X className="size-4" />
           </button>
         </div>
       )}
       {sampleError && (
-        <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{sampleError}</p>
+        <p role="alert" className="mt-3 rounded-lg bg-danger-wash px-3 py-2 text-sm text-danger-deep">{sampleError}</p>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
