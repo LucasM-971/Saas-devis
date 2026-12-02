@@ -370,3 +370,19 @@ def test_en_tetes_email_sans_saut_de_ligne():
 
     assert _header_value("Devis DEV-1\r\nBcc: evil@x.fr") == "Devis DEV-1 Bcc: evil@x.fr"
     assert _header_value("normal") == "normal"
+
+
+# Regression: ISSUE-001 — /api/v1/onboarding renvoyait 500 (kb_from_config rend 4 valeurs)
+# Found by /qa on 2026-12-02
+# Report: .gstack/qa-reports/qa-report-localhost-2026-12-02.md
+def test_onboarding_assistant_avec_tarifs_m2_seuls(client):
+    headers = register(client)
+    client.put(
+        "/api/v1/widget/settings",
+        json={"primary_color": "#EA580C", "qas": [], "blocs": [], "prix_m2": None,
+              "tarifs_m2": [{"categorie": "Peinture", "zone": "75", "prix": "30"}]},
+        headers=headers,
+    )
+    res = client.get("/api/v1/onboarding", headers=headers)
+    assert res.status_code == 200
+    assert res.json()["hasAssistant"] is True
