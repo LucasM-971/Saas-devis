@@ -250,7 +250,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             variant="ghost"
             onClick={remove}
             loading={deleting}
-            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            className="text-danger hover:bg-danger-wash hover:text-danger-deep"
           >
             <Trash2 className="size-4" />
             Supprimer
@@ -451,7 +451,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
                     aria-label="Supprimer la ligne"
                     onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}
                     disabled={lines.length === 1}
-                    className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                    className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-danger-wash hover:text-danger disabled:opacity-40"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -550,7 +550,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             </div>
           </div>
 
-          {error && <p className="text-sm text-rose-600 sm:col-span-2">{error}</p>}
+          {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
         </div>
       ) : tab === 'chat' && quote?.conversationId ? (
         <div className="max-h-[60vh] overflow-y-auto">

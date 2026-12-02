@@ -108,7 +108,7 @@ export default function Leads() {
       </div>
 
       {convertError && (
-        <p className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+        <p role="alert" className="mt-4 rounded-lg border border-danger-line bg-danger-wash px-4 py-2.5 text-sm text-danger-deep">
           {convertError}
         </p>
       )}

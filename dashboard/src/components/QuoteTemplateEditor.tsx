@@ -157,7 +157,7 @@ export function QuoteTemplateEditor() {
   const actionsBar = (
     <div className="flex items-center gap-3 text-sm">
       {saveError ? (
-        <span className="text-rose-600">{saveError}</span>
+        <span role="alert" className="text-danger">{saveError}</span>
       ) : (
         <span className="flex items-center gap-2 text-slate-500">
           {!isPremium ? (
@@ -209,7 +209,7 @@ export function QuoteTemplateEditor() {
                 <button
                   type="button"
                   onClick={() => set({ backgroundImageUrl: null })}
-                  className="flex items-center gap-1 text-sm text-rose-600 transition-colors hover:text-rose-700"
+                  className="flex items-center gap-1 text-sm text-danger transition-colors hover:text-danger-deep"
                 >
                   <Trash2 className="size-4" /> Retirer le fond
                 </button>
@@ -257,7 +257,7 @@ export function QuoteTemplateEditor() {
                     <button
                       type="button"
                       onClick={() => set({ logoDataUrl: null })}
-                      className="text-sm text-rose-600 transition-colors hover:text-rose-700"
+                      className="text-sm text-danger transition-colors hover:text-danger-deep"
                     >
                       Supprimer
                     </button>

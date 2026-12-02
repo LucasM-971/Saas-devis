@@ -78,7 +78,7 @@ export default function Login() {
           </Link>
         </div>
 
-        {apiError && <p role="alert" className="text-sm text-rose-600">{apiError}</p>}
+        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
           Se connecter
         </Button>

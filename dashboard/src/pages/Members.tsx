@@ -128,7 +128,7 @@ export default function Members() {
                             ))}
                             <div className="my-1 border-t border-slate-100" />
                             <DropdownItem
-                              className="text-rose-600 hover:bg-rose-50"
+                              className="text-danger hover:bg-danger-wash"
                               onClick={() => {
                                 close();
                                 remove(member);
@@ -250,7 +250,7 @@ function InviteModal({
             ))}
           </Select>
         </Field>
-        {error && <p className="text-sm text-rose-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </div>
     </Modal>
   );

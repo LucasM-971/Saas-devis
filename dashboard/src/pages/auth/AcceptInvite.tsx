@@ -158,7 +158,7 @@ export default function AcceptInvite() {
           />
         </Field>
 
-        {error && <p className="text-sm text-rose-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
         <div className="flex flex-col gap-2">
           <Button size="lg" className="w-full" onClick={accept} loading={accepting}>

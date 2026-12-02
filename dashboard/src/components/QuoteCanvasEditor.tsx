@@ -1111,7 +1111,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
             <button
               key={i} type="button" disabled={item[4]}
               onClick={() => { item[3](); setMenu(null); }}
-              className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent', item[1] === 'Supprimer' && 'text-rose-600')}
+              className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent', item[1] === 'Supprimer' && 'text-danger')}
             >
               {(() => { const I = item[0]; return <I className="size-3.5" />; })()}
               <span className="flex-1">{item[1]}</span>

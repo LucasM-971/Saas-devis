@@ -91,10 +91,10 @@ export default function Register() {
             label="J'accepte les conditions d'utilisation et la politique RGPD"
             {...register('rgpd')}
           />
-          {errors.rgpd && <p className="mt-1 text-xs text-rose-600">{errors.rgpd.message}</p>}
+          {errors.rgpd && <p className="mt-1 text-xs text-danger">{errors.rgpd.message}</p>}
         </div>
 
-        {apiError && <p role="alert" className="text-sm text-rose-600">{apiError}</p>}
+        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
           Créer mon compte
         </Button>

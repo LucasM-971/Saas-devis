@@ -95,7 +95,7 @@ export default function CompanyNew() {
             <Input id="contactPhone" placeholder="06 12 34 56 78" {...register('contactPhone')} />
           </Field>
 
-          {apiError && <p className="text-sm text-rose-600">{apiError}</p>}
+          {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
 
           <div className="flex items-center gap-3 pt-1">
             <Button type="submit" loading={isSubmitting}>

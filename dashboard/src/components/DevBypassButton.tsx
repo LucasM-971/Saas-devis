@@ -36,7 +36,7 @@ export function DevBypassButton() {
         Accès dev (compte de démo)
       </button>
       {error && (
-        <p className="mt-2 text-center text-xs text-rose-600">
+        <p className="mt-2 text-center text-xs text-danger">
           API injoignable — démarre le backend et vérifie VITE_API_URL.
         </p>
       )}

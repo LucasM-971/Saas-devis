@@ -15,8 +15,13 @@ describe('extractCode', () => {
 });
 
 describe('userMessage', () => {
-  it('affiche le code d’une ApiError', () => {
-    expect(userMessage(new ApiError(10004, 401))).toBe('Une erreur est survenue (code 10004).');
+  it('traduit un code connu en message actionnable', () => {
+    expect(userMessage(new ApiError(10004, 401))).toBe('E-mail ou mot de passe incorrect.');
+    expect(userMessage(new ApiError(12001, 403))).toContain('Premium');
+  });
+
+  it('garde le message générique avec code pour une erreur serveur', () => {
+    expect(userMessage(new ApiError(90500, 500))).toBe('Une erreur est survenue (code 90500).');
   });
 
   it('masque le message d’une erreur JS quelconque', () => {

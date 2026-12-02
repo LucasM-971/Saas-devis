@@ -127,7 +127,7 @@ export function Topbar({ onMenuToggle }: Props) {
                 Mon compte
               </DropdownItem>
               <DropdownItem
-                className="text-rose-600 hover:bg-rose-50"
+                className="text-danger hover:bg-danger-wash"
                 onClick={() => {
                   logout();
                   navigate('/login');
