@@ -24,7 +24,7 @@ import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { mergeCatalog, presetCatalog } from '@/lib/catalog';
 import { getTrade, type CatalogItem, type TradeId } from '@/lib/trades';
 import { UNIT_OPTIONS, unitLabel } from '@/lib/units';
@@ -88,7 +88,7 @@ function useSave(action: () => Promise<void>) {
       await action();
       setSaved(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -376,7 +376,7 @@ function CatalogSection() {
       }
       setSaved(true);
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -570,7 +570,7 @@ function ZoneSection() {
       setSaved(true);
     } catch (e) {
       setCodes(prev);
-      setSaveError((e as Error).message);
+      setSaveError(userMessage(e));
     } finally {
       setSaving(false);
     }

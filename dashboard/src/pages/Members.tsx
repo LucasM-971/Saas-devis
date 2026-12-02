@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { ASSIGNABLE_ROLES, canManageMembers, ROLE_META } from '@/lib/roles';
 import type { Role, TeamMember } from '@/types';
 
@@ -210,7 +210,7 @@ function InviteModal({
       onInvited({ id: `i${inv.id}`, name: inv.email, email: inv.email, role: inv.role, status: 'invited' });
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }

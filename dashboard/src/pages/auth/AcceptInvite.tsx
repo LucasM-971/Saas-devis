@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { ROLE_META } from '@/lib/roles';
 import type { Role } from '@/types';
 
@@ -75,7 +75,7 @@ export default function AcceptInvite() {
       await refreshSession();
       navigate('/app');
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setAccepting(false);
     }

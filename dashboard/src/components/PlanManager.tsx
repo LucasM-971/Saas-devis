@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { PlanInfo } from '@/types';
 
@@ -32,7 +32,7 @@ export function PlanManager() {
       await refreshSession();
       refetch();
     } catch (e) {
-      setChangeError((e as Error).message);
+      setChangeError(userMessage(e));
     } finally {
       setChanging(false);
     }

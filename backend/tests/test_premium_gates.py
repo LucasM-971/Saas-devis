@@ -51,7 +51,7 @@ def test_quota_free_bloque_le_11e_devis(client):
         assert client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers).status_code == 201
     r = client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers)
     assert r.status_code == 403
-    assert "Premium" in r.json()["detail"]
+    assert r.json()["code"] == 12001
     # Le quota est bien reflété par l'API billing.
     quota = client.get("/api/v1/billing/plan", headers=headers).json()["quoteQuota"]
     assert quota == {"used": 10, "limit": 10}
@@ -71,7 +71,7 @@ def test_template_bloque_en_free(client):
     headers = register(client)
     r = client.patch("/api/v1/quote-templates", json={"accentColor": "#ff0000"}, headers=headers)
     assert r.status_code == 403
-    assert "Premium" in r.json()["detail"]
+    assert r.json()["code"] == 12002
 
 
 def test_template_autorise_en_premium(client):
@@ -94,7 +94,7 @@ def test_deuxieme_entreprise_bloquee_en_free(client):
     headers = register(client)
     r = client.post("/api/v1/companies", json={"name": "Deuxième"}, headers=headers)
     assert r.status_code == 403
-    assert "Premium" in r.json()["detail"]
+    assert r.json()["code"] == 12003
 
 
 def test_deuxieme_entreprise_autorisee_en_premium(client):

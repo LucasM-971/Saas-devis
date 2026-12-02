@@ -10,6 +10,7 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { newCompanySchema, type NewCompanyValues } from '@/lib/validation/settings';
+import { userMessage } from '@/lib/api';
 
 // Création d'un nouvel espace entreprise.
 export default function CompanyNew() {
@@ -33,7 +34,7 @@ export default function CompanyNew() {
       navigate('/app');
     } catch (e) {
       // Notamment la gate premium : plusieurs entreprises = plan Premium.
-      setApiError((e as Error).message);
+      setApiError(userMessage(e));
     }
   };
 

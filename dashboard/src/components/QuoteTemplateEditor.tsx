@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { QuoteCanvasEditor } from '@/components/QuoteCanvasEditor';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { cn } from '@/lib/cn';
 import type { CanvasEl, QuoteTemplate } from '@/types';
@@ -140,7 +140,7 @@ export function QuoteTemplateEditor() {
       setSaved_(true);
       setTimeout(() => setSaved_(false), 2000);
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(userMessage(e));
     } finally {
       setSaving(false);
     }

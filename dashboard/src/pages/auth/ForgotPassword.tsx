@@ -7,7 +7,7 @@ import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { forgotSchema, type ForgotValues } from '@/lib/validation/auth';
 
 export default function ForgotPassword() {
@@ -26,7 +26,7 @@ export default function ForgotPassword() {
       await api.post('/api/v1/auth/forgot-password', { email: values.email });
       setSent(true);
     } catch (e) {
-      setApiError((e as Error).message);
+      setApiError(userMessage(e));
     }
   });
 

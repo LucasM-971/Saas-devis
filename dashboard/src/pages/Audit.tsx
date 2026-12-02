@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { AUDIT_TYPE_META, groupAuditByDay } from '@/lib/audit';
 import { cn } from '@/lib/cn';
 import type { AuditEntry, AuditType } from '@/types';
@@ -44,7 +44,7 @@ export default function Audit() {
     setLoading(true);
     setError(null);
     loadPage(0)
-      .catch((e: Error) => setError(e.message))
+      .catch((e: unknown) => setError(userMessage(e)))
       .finally(() => setLoading(false));
   }, [loadPage]);
 
@@ -57,7 +57,7 @@ export default function Audit() {
     try {
       await loadPage(entries.length);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setLoadingMore(false);
     }

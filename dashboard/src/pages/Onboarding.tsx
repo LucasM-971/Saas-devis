@@ -8,7 +8,7 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Logo } from '@/components/Logo';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { presetCatalog } from '@/lib/catalog';
 import { getTrade, TRADES, type CatalogItem, type TradeId } from '@/lib/trades';
 import { unitLabel } from '@/lib/units';
@@ -100,7 +100,7 @@ export default function Onboarding() {
       await refreshSession();
       setStep(2);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSavingMetier(false);
     }
@@ -125,7 +125,7 @@ export default function Onboarding() {
       await refreshSession();
       navigate('/app');
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     }
   };
 

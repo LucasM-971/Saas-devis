@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { countByStatus, filterQuotes, type QuoteFilter } from '@/lib/quotes';
 import { computeDashboardStats } from '@/lib/stats';
 import { computeQuoteTotals } from '@/lib/quote-math';
@@ -49,7 +49,7 @@ export default function Quotes() {
       setParams({ quote: created.id }, { replace: true });
       refetch();
     } catch (e) {
-      setSampleError((e as Error).message);
+      setSampleError(userMessage(e));
     } finally {
       setSampling(false);
     }

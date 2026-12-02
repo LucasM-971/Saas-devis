@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { computeQuoteTotals } from '@/lib/quote-math';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { formatCurrency, formatPercent } from '@/lib/format';
@@ -160,7 +160,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       onSaved();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -184,7 +184,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       onSaved();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setSending(false);
     }
@@ -202,7 +202,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       onSaved();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e));
     } finally {
       setDeleting(false);
     }

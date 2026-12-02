@@ -1,33 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { extractDetail } from './api';
+import { ApiError, CLIENT_ERROR_CODE, extractCode, userMessage } from './api';
 
-// `detail` doit toujours donner un message lisible
-describe('extractDetail', () => {
-  it('renvoie tel quel le detail chaîne (HTTPException)', () => {
-    expect(extractDetail('Cette personne fait déjà partie de l’équipe')).toBe(
-      'Cette personne fait déjà partie de l’équipe',
-    );
+// L'utilisateur ne voit qu'un code, jamais le message technique.
+describe('extractCode', () => {
+  it('lit le code renvoyé par l’API', () => {
+    expect(extractCode({ code: 21005 }, 409)).toBe(21005);
   });
 
-  it('assemble les messages d’un tableau de validation 422 (pydantic)', () => {
-    const detail = [
-      { type: 'value_error', loc: ['body', 'email'], msg: 'value is not a valid email address' },
-    ];
-    expect(extractDetail(detail)).toBe('value is not a valid email address');
+  it('se replie sur 90000 + statut pour une forme inconnue', () => {
+    expect(extractCode(undefined, 502)).toBe(90502);
+    expect(extractCode({ detail: 'texte' }, 404)).toBe(90404);
+    expect(extractCode({ code: 'x' }, 500)).toBe(90500);
+  });
+});
+
+describe('userMessage', () => {
+  it('affiche le code d’une ApiError', () => {
+    expect(userMessage(new ApiError(10004, 401))).toBe('Une erreur est survenue (code 10004).');
   });
 
-  it('joint plusieurs messages de validation', () => {
-    const detail = [{ msg: 'champ A invalide' }, { msg: 'champ B invalide' }];
-    expect(extractDetail(detail)).toBe('champ A invalide champ B invalide');
-  });
-
-  it('extrait le msg d’un objet d’erreur unique', () => {
-    expect(extractDetail({ msg: 'erreur unique' })).toBe('erreur unique');
-  });
-
-  it('renvoie undefined pour une forme inconnue (repli sur « Erreur N »)', () => {
-    expect(extractDetail(undefined)).toBeUndefined();
-    expect(extractDetail({ code: 500 })).toBeUndefined();
-    expect(extractDetail([])).toBeUndefined();
+  it('masque le message d’une erreur JS quelconque', () => {
+    const msg = userMessage(new TypeError('Cannot read properties of undefined'));
+    expect(msg).toBe(`Une erreur est survenue (code ${CLIENT_ERROR_CODE}).`);
+    expect(msg).not.toContain('undefined');
   });
 });
