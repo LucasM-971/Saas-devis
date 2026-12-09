@@ -1,5 +1,7 @@
 # Devis AI
 
+> 🛠️ **Projet perso, fait pour le kiff.** Ce n'est pas un produit commercial : je l'ai construit pour apprendre, expérimenter et m'amuser.
+
 **Devis AI** est un SaaS B2B pour artisans et PME du bâtiment (peintres, etc.) qui **transforme une
 conversation de chat en devis chiffré**. Le client final discute avec un **chatbot** (intégré au site
 de l'entreprise ou via un lien hébergé) ; l'IA qualifie sa demande, et le système génère un **devis
@@ -470,6 +472,12 @@ npm run build
 (`npm run format` pour Prettier, `npm run test:watch` en mode watch.)
 
 ---
+
+### Purge RGPD (à planifier)
+
+Les durées de conservation sont appliquées par `python -m scripts.purge_donnees`
+(règles dans `backend/app/services/retention.py`). À lancer chaque jour, par exemple :
+`0 3 * * * docker compose exec -T backend python -m scripts.purge_donnees`.
 
 ## 12. CI/CD et production
 
