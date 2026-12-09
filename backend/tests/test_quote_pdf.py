@@ -55,7 +55,7 @@ def test_mentions_presentes_quand_renseignees():
     assert "FR12345678901" in html
     assert "Assurance décennale : AXA Pro BTP, contrat n° DEC-42" in html
     assert "Médiateur de la consommation : CM2C" in html
-    assert "TVA (20 %)" in html
+    assert "TVA 20 %" in html
     assert "Total TTC" in html and "1296,00 €" in html
 
 

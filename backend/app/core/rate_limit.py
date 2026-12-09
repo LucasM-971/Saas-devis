@@ -55,6 +55,15 @@ class SlidingWindowLimiter:
 CHAT_MESSAGE_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
 CHAT_QUOTE_LIMITER = SlidingWindowLimiter(limit=5, window_seconds=60)
 AUTH_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+# Appels IA déclenchés depuis le dashboard : par utilisateur connecté.
+PREVIEW_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
+IMPORT_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+# Renvoi de l'e-mail de vérification : par utilisateur.
+VERIFY_EMAIL_LIMITER = SlidingWindowLimiter(limit=3, window_seconds=3600)
+# Tous les appels IA d'une entreprise, sur 24 h glissantes.
+LLM_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(
+    limit=settings.llm_daily_calls_per_company, window_seconds=24 * 3600
+)
 
 
 def _client_ip(request: Request) -> str:
@@ -66,22 +75,40 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-# Fabrique une dépendance FastAPI qui applique le limiteur donné.
+# Applique un limiteur à une clé donnée (IP, utilisateur, entreprise) ; 429 si dépassé.
+def check_rate_limit(limiter: SlidingWindowLimiter, key: str) -> None:
+    if not settings.rate_limit_enabled:
+        return
+    retry_after = limiter.hit(key)
+    if retry_after is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Trop de requêtes. Réessayez dans quelques instants.",
+            headers={"Retry-After": str(max(1, math.ceil(retry_after)))},
+        )
+
+
+# Plafond quotidien d'appels IA de l'entreprise, à vérifier juste avant chaque appel.
+def check_llm_budget(company_id: int) -> None:
+    check_rate_limit(LLM_COMPANY_DAILY_LIMITER, f"company:{company_id}")
+
+
+# Fabrique une dépendance FastAPI qui applique le limiteur donné, par IP.
 def rate_limited(limiter: SlidingWindowLimiter):
     def dependency(request: Request) -> None:
-        if not settings.rate_limit_enabled:
-            return
-        retry_after = limiter.hit(_client_ip(request))
-        if retry_after is not None:
-            raise HTTPException(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                "Trop de requêtes. Réessayez dans quelques instants.",
-                headers={"Retry-After": str(max(1, math.ceil(retry_after)))},
-            )
+        check_rate_limit(limiter, _client_ip(request))
 
     return dependency
 
 
 def reset_all_limiters() -> None:
-    for limiter in (CHAT_MESSAGE_LIMITER, CHAT_QUOTE_LIMITER, AUTH_LIMITER):
+    for limiter in (
+        CHAT_MESSAGE_LIMITER,
+        CHAT_QUOTE_LIMITER,
+        AUTH_LIMITER,
+        PREVIEW_LIMITER,
+        IMPORT_LIMITER,
+        VERIFY_EMAIL_LIMITER,
+        LLM_COMPANY_DAILY_LIMITER,
+    ):
         limiter.reset()

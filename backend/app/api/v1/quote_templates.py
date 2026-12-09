@@ -13,6 +13,17 @@ router = APIRouter(prefix="/api/v1/quote-templates", tags=["quote-templates"])
 DEFAULTS = QuoteTemplateIn()
 
 
+# Modèle appliqué au PDF envoyé au client : seulement si l'offre inclut la personnalisation.
+def active_template_config(db, company: Company) -> dict | None:
+    if not has_feature(company.plan, "quote_customization"):
+        return None
+    t = db.scalar(select(QuoteTemplate).where(QuoteTemplate.company_id == company.id))
+    if t is None or not t.config:
+        return None
+    cfg = json.loads(t.config) if isinstance(t.config, str) else t.config
+    return cfg if isinstance(cfg, dict) else None
+
+
 def _serialize(t: QuoteTemplate | None) -> QuoteTemplateOut:
     if t is None:
         return QuoteTemplateOut(

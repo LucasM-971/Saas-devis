@@ -5,11 +5,12 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import close_all_sessions, sessionmaker
 
 import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
 from app.config import settings
 from app.core.rate_limit import reset_all_limiters
+from app.core.security import create_email_verification_token
 from app.database import Base, get_db
 from app.main import app
 
@@ -33,10 +34,34 @@ def _provider_anthropic(monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "anthropic")
 
 
+# Clé d'au moins 32 octets : PyJWT avertit en dessous pour HS256, et le .env local
+# peut contenir une clé de dev plus courte.
+@pytest.fixture(autouse=True)
+def _cle_secrete_de_test(monkeypatch):
+    monkeypatch.setattr(settings, "secret_key", "cle-de-test-uniquement-assez-longue-pour-hs256")
+
+
+# Délai d'attente de verrou court : un test qui laisse une transaction ouverte
+# fait échouer le nettoyage au lieu de bloquer toute la suite.
+def make_test_engine():
+    return create_engine(
+        TEST_URL, connect_args={"init_command": "SET SESSION lock_wait_timeout = 15"}
+    )
+
+
+# Les sessions ouvertes par un test (même en échec) tiennent des verrous de
+# métadonnées : on les ferme toutes avant de supprimer les tables.
+def drop_test_tables(engine) -> None:
+    close_all_sessions()
+    engine.dispose()
+    Base.metadata.drop_all(engine)
+    engine.dispose()
+
+
 @pytest.fixture
 def db_sessionmaker():
     try:
-        engine = create_engine(TEST_URL)
+        engine = make_test_engine()
         engine.connect().close()
     except Exception:
         pytest.skip("MySQL de test indisponible")
@@ -44,7 +69,7 @@ def db_sessionmaker():
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     yield TestingSession
-    Base.metadata.drop_all(engine)
+    drop_test_tables(engine)
 
 
 @pytest.fixture
@@ -61,11 +86,39 @@ def client(db_sessionmaker):
     app.dependency_overrides.clear()
 
 
-# Crée un compte + entreprise et renvoie les en-têtes authentifiés.
-def register(client: TestClient, email="alice@acme.fr", company_name="Acme") -> dict[str, str]:
+# Crée un compte + entreprise et renvoie les en-têtes authentifiés. L'adresse est
+# confirmée par le vrai lien de vérification, sauf si `verified=False`.
+def register(
+    client: TestClient,
+    email="alice@acme.fr",
+    company_name="Acme",
+    legal: bool = True,
+    verified: bool = True,
+) -> dict[str, str]:
     r = client.post(
         "/api/v1/auth/register",
-        json={"email": email, "password": "motdepasse", "company_name": company_name},
+        json={"accept_terms": True, "email": email, "password": "motdepasse12", "company_name": company_name},
     )
     assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    if verified:
+        user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
+        token = create_email_verification_token(user_id, email)
+        r = client.post("/api/v1/auth/verify-email", json={"token": token})
+        assert r.status_code == 204, r.text
+    if not legal:
+        return headers
+    # Mentions obligatoires renseignées : sinon l'envoi de devis est refusé.
+    r = client.patch("/api/v1/companies/current", json=LEGAL_MENTIONS, headers=headers)
+    assert r.status_code == 200, r.text
+    return headers
+
+
+LEGAL_MENTIONS = {
+    "address": "1 rue de la Paix, 75002 Paris",
+    "siret": "12345678900011",
+    "insuranceName": "Assur BTP",
+    "insuranceContract": "D-0001",
+    "insuranceCoverage": "France métropolitaine",
+    "mediatorName": "Médiateur du bâtiment",
+}

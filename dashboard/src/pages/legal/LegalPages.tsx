@@ -1,0 +1,184 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+
+// Version des CGU : doit rester alignée sur TERMS_VERSION (backend/app/core/legal.py).
+export const TERMS_VERSION = '2026-12-02';
+
+// ⚠️ Les champs entre crochets [À COMPLÉTER] doivent être remplis avant la mise en ligne,
+// et l'ensemble des textes relu par un juriste.
+
+function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="min-h-dvh bg-stone-50 px-4 py-12">
+      <article className="mx-auto max-w-3xl space-y-6 text-sm leading-relaxed text-stone-700 [&_h2]:mt-8 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-stone-900 [&_ul]:list-disc [&_ul]:pl-5">
+        <Link to="/" className="text-sm text-stone-500 hover:text-stone-800">
+          ← Retour à l'accueil
+        </Link>
+        <h1 className="text-2xl font-semibold text-stone-900">{title}</h1>
+        <p className="text-xs text-stone-400">Version du {TERMS_VERSION}</p>
+        {children}
+      </article>
+    </div>
+  );
+}
+
+export function MentionsLegales() {
+  return (
+    <LegalLayout title="Mentions légales">
+      <h2>Éditeur du site</h2>
+      <ul>
+        <li>
+          Raison sociale : [À COMPLÉTER] — forme juridique : [À COMPLÉTER], capital de [À COMPLÉTER]
+          €
+        </li>
+        <li>Siège social : [À COMPLÉTER]</li>
+        <li>RCS : [ville] [n° SIREN À COMPLÉTER] — TVA intracommunautaire : [À COMPLÉTER]</li>
+        <li>Contact : [email À COMPLÉTER] — [téléphone À COMPLÉTER]</li>
+        <li>Directeur de la publication : [nom À COMPLÉTER]</li>
+      </ul>
+      <h2>Hébergeur</h2>
+      <p>[Nom, adresse et téléphone de l'hébergeur À COMPLÉTER] (LCEN, art. 6-III).</p>
+      <h2>Propriété intellectuelle</h2>
+      <p>
+        Les contenus du site (textes, logos, interfaces) sont la propriété de l'éditeur. Toute
+        reproduction sans autorisation est interdite.
+      </p>
+      <h2>Données personnelles</h2>
+      <p>
+        Voir notre{' '}
+        <Link to="/confidentialite" className="underline">
+          politique de confidentialité
+        </Link>
+        .
+      </p>
+    </LegalLayout>
+  );
+}
+
+export function Confidentialite() {
+  return (
+    <LegalLayout title="Politique de confidentialité">
+      <h2>1. Qui traite vos données ?</h2>
+      <ul>
+        <li>
+          <b>Professionnels inscrits sur Quotra</b> : l'éditeur ([À COMPLÉTER], voir les{' '}
+          <Link to="/mentions-legales" className="underline">
+            mentions légales
+          </Link>
+          ) est responsable du traitement de vos données de compte.
+        </li>
+        <li>
+          <b>Particuliers utilisant le chat d'un artisan</b> : l'artisan est responsable du
+          traitement. Quotra agit pour son compte en tant que sous-traitant (RGPD art. 28).
+        </li>
+      </ul>
+      <h2>2. Données collectées et finalités</h2>
+      <ul>
+        <li>
+          Compte professionnel : email, nom, mot de passe (haché), informations de l'entreprise —
+          exécution du contrat (art. 6.1.b).
+        </li>
+        <li>
+          Chat : messages échangés, nom, prénom, email, téléphone, code postal, description des
+          travaux — établissement d'un devis à votre demande (mesures précontractuelles, art.
+          6.1.b).
+        </li>
+        <li>
+          Journal de sécurité des actions sur le compte — intérêt légitime (sécurité, art. 6.1.f).
+        </li>
+      </ul>
+      <p>Ne communiquez pas d'informations de santé ou d'autres données sensibles dans le chat.</p>
+      <h2>3. Intelligence artificielle</h2>
+      <p>
+        Le chat est un assistant automatisé (IA). Les messages sont transmis à un fournisseur de
+        modèle de langage pour générer les réponses. Le prix du devis est calculé par la grille
+        tarifaire de l'artisan, jamais par l'IA. Vos données ne servent pas à entraîner les modèles.
+      </p>
+      <h2>4. Destinataires et sous-traitants</h2>
+      <ul>
+        <li>L'artisan auquel vous adressez votre demande.</li>
+        <li>
+          Fournisseur d'IA : [Anthropic PBC, États-Unis — À CONFIRMER], encadré par [Data Privacy
+          Framework / clauses contractuelles types À CONFIRMER].
+        </li>
+        <li>Hébergement : [À COMPLÉTER, pays].</li>
+        <li>Envoi d'emails : [À COMPLÉTER, pays].</li>
+        <li>Suivi des erreurs : Sentry (Functional Software Inc., hébergement UE à Francfort), si activé.</li>
+      </ul>
+      <h2>5. Durées de conservation</h2>
+      <ul>
+        <li>Conversation sans suite (ni demande ni devis) : 30 jours.</li>
+        <li>Demandes de devis, conversations et devis non acceptés : 3 ans.</li>
+        <li>Devis accepté : 10 ans (obligations comptables).</li>
+        <li>Journal de sécurité : 12 mois.</li>
+        <li>Compte professionnel : jusqu'à sa suppression, possible à tout moment depuis Réglages › Données.</li>
+      </ul>
+      <p>Une purge automatique supprime chaque jour les données arrivées à échéance.</p>
+      <h2>6. Cookies</h2>
+      <p>
+        Aucun cookie publicitaire ni de mesure d'audience. Le site stocke seulement dans votre
+        navigateur le jeton de connexion, nécessaire au fonctionnement du compte (exempté de
+        consentement, loi Informatique et Libertés art. 82).
+      </p>
+      <h2>7. Vos droits</h2>
+      <p>
+        Vous disposez des droits d'accès, de rectification, d'effacement, de limitation,
+        d'opposition et de portabilité. Particuliers : adressez-vous d'abord à l'artisan concerné ;
+        vous pouvez aussi nous écrire à [email À COMPLÉTER], nous transmettrons. Vous pouvez
+        introduire une réclamation auprès de la CNIL (www.cnil.fr).
+      </p>
+    </LegalLayout>
+  );
+}
+
+export function Cgu() {
+  return (
+    <LegalLayout title="Conditions générales d'utilisation et de vente">
+      <h2>1. Objet</h2>
+      <p>
+        Les présentes conditions régissent l'utilisation du service Quotra par des professionnels
+        (ci-après « le Client »). Le service n'est pas destiné aux consommateurs.
+      </p>
+      <h2>2. Accès et compte</h2>
+      <p>
+        Le Client garantit l'exactitude des informations fournies, notamment les mentions légales de
+        son entreprise (SIRET, assurance décennale, médiateur de la consommation), dont il reste
+        seul responsable sur les devis émis.
+      </p>
+      <h2>3. Prix et facturation</h2>
+      <p>
+        Tarifs en euros hors taxes, indiqués sur la page Tarifs. Pendant la bêta, le service est
+        gratuit jusqu'au [date À COMPLÉTER] ; le Client sera informé au moins 30 jours avant tout
+        passage payant et pourra résilier sans frais. Pénalités de retard : trois fois le taux
+        d'intérêt légal ; indemnité forfaitaire pour frais de recouvrement : 40 € (C. com. L441-10).
+      </p>
+      <h2>4. Durée et résiliation</h2>
+      <p>
+        Abonnement mensuel reconduit tacitement, résiliable à tout moment depuis le compte, avec
+        effet à la fin de la période en cours. [À COMPLÉTER : rétractation de 14 jours pour les
+        entreprises de 5 salariés au plus, C. conso L221-3.]
+      </p>
+      <h2>5. Responsabilités</h2>
+      <p>
+        Les devis sont générés à partir de la grille tarifaire du Client et doivent être relus par
+        lui avant envoi. L'assistant IA peut commettre des erreurs ; il ne calcule pas les prix.
+      </p>
+      <h2>6. Données personnelles — accord de sous-traitance</h2>
+      <p>
+        Pour les données des clients finaux collectées via le chat, le Client est responsable du
+        traitement et Quotra sous-traitant. Quotra s'engage à : ne traiter les données que sur
+        instruction du Client ; garantir leur confidentialité et leur sécurité ; ne recourir qu'aux
+        sous-traitants listés dans la{' '}
+        <Link to="/confidentialite" className="underline">
+          politique de confidentialité
+        </Link>{' '}
+        et informer le Client de tout changement ; l'aider à répondre aux demandes d'exercice de
+        droits ; lui notifier toute violation de données dans les meilleurs délais ; supprimer ou
+        restituer les données en fin de contrat (RGPD art. 28.3). [Accord de sous-traitance complet
+        À FAIRE RÉDIGER.]
+      </p>
+      <h2>7. Droit applicable</h2>
+      <p>Droit français. Tribunal compétent : [À COMPLÉTER].</p>
+    </LegalLayout>
+  );
+}

@@ -3,14 +3,23 @@ import autoTable from 'jspdf-autotable';
 import { computeQuoteTotals } from './quote-math';
 import { formatDate, formatPercent } from './format';
 import { unitLabel } from './units';
-import { COLUMN_ALIGN, COLUMN_WIDTH, DEFAULT_CANVAS_LAYOUT, resolveTableStyle, withDefaultElements } from './canvas-layout';
+import {
+  COLUMN_ALIGN,
+  COLUMN_WIDTH,
+  DEFAULT_CANVAS_LAYOUT,
+  resolveTableStyle,
+  withDefaultElements,
+} from './canvas-layout';
 import type { CanvasEl, Company, Quote, QuoteTemplate } from '@/types';
 
 // Infos entreprise pour le PDF ; seul le nom est requis.
 export type PdfCompany = Partial<Company> & { name: string };
 
 function eur(value: number): string {
-  return `${value.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} €`;
+  return `${value
+    .toFixed(2)
+    .replace('.', ',')
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} €`;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -125,19 +134,33 @@ export function buildQuotePdf(
   if (tpl.backgroundImageUrl) {
     try {
       doc.addImage(tpl.backgroundImageUrl, 0, 0, A4.w, A4.h);
-    } catch { /* image invalide : on continue sans fond */ }
+    } catch {
+      /* image invalide : on continue sans fond */
+    }
   }
 
   // ── Formes et images libres (sous le contenu, dans l'ordre des calques) ───
   for (const el of layout) {
     if (!el.visible) continue;
-    if (!['shape_rect', 'shape_ellipse', 'shape_triangle', 'shape_line', 'image'].includes(el.type)) continue;
+    if (!['shape_rect', 'shape_ellipse', 'shape_triangle', 'shape_line', 'image'].includes(el.type))
+      continue;
     withOpacity(doc, el.opacity, () => drawDecor(doc, el));
   }
 
   // ── Fonds colorés des blocs de données ────────────────────────────────────
   for (const el of layout) {
-    if (el.visible && !['shape_rect', 'shape_ellipse', 'shape_triangle', 'shape_line', 'image', 'custom_text'].includes(el.type)) blockBg(doc, el);
+    if (
+      el.visible &&
+      ![
+        'shape_rect',
+        'shape_ellipse',
+        'shape_triangle',
+        'shape_line',
+        'image',
+        'custom_text',
+      ].includes(el.type)
+    )
+      blockBg(doc, el);
   }
 
   // ── Logo (maintien du ratio) ──────────────────────────────────────────────
@@ -148,11 +171,16 @@ export function buildQuotePdf(
       const aspect = props.width / props.height;
       let imgW = logoEl.w;
       let imgH = imgW / aspect;
-      if (imgH > logoEl.h) { imgH = logoEl.h; imgW = imgH * aspect; }
+      if (imgH > logoEl.h) {
+        imgH = logoEl.h;
+        imgW = imgH * aspect;
+      }
       const imgX = logoEl.x + (logoEl.w - imgW) / 2;
       const imgY = logoEl.y + (logoEl.h - imgH) / 2;
       doc.addImage(tpl.logoDataUrl, imgX, imgY, imgW, imgH);
-    } catch { /* image invalide */ }
+    } catch {
+      /* image invalide */
+    }
   }
 
   // ── Nom entreprise ────────────────────────────────────────────────────────
@@ -201,7 +229,9 @@ export function buildQuotePdf(
       my += fsz(metaEl, 13);
     }
     if (tpl.showDate) {
-      doc.text(`Date : ${formatDate(quote.createdAt)}`, metaEl.x + metaEl.w, my, { align: 'right' });
+      doc.text(`Date : ${formatDate(quote.createdAt)}`, metaEl.x + metaEl.w, my, {
+        align: 'right',
+      });
     }
   }
 
@@ -209,7 +239,8 @@ export function buildQuotePdf(
   const clientEl = getEl(layout, 'client_block');
   if (clientEl) {
     const k = clientEl.textScale ?? 1;
-    if (clientEl.accent) doc.setTextColor(...hexToRgb(clientEl.accent)); else ink(doc, clientEl, 20);
+    if (clientEl.accent) doc.setTextColor(...hexToRgb(clientEl.accent));
+    else ink(doc, clientEl, 20);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9 * k);
     doc.text('ADRESSÉ À', clientEl.x, clientEl.y + 12 * k);
@@ -232,23 +263,36 @@ export function buildQuotePdf(
   const cols = ts.columns.filter((c) => c.visible);
   const tableW = tableEl?.w ?? A4.w - 80;
   const cellOf = (line: Quote['lines'][number], key: string) =>
-    key === 'label' ? line.label
-      : key === 'quantity' ? String(line.quantity)
-      : key === 'unit' ? unitLabel(line.unit)
-      : key === 'unitPrice' ? eur(line.unitPrice)
-      : eur(line.quantity * line.unitPrice);
+    key === 'label'
+      ? line.label
+      : key === 'quantity'
+        ? String(line.quantity)
+        : key === 'unit'
+          ? unitLabel(line.unit)
+          : key === 'unitPrice'
+            ? eur(line.unitPrice)
+            : eur(line.quantity * line.unitPrice);
   const tSize = fsz(tableEl, 9);
-  const lineStyle = ts.border ? { lineColor: hexToRgb(ts.border), lineWidth: 0.5 } : { lineWidth: 0 };
+  const lineStyle = ts.border
+    ? { lineColor: hexToRgb(ts.border), lineWidth: 0.5 }
+    : { lineWidth: 0 };
 
   autoTable(doc, {
     startY,
     head: ts.showHead ? [cols.map((c) => c.label)] : undefined,
     body: quote.lines.map((line) => cols.map((c) => cellOf(line, c.key))),
     theme: 'plain',
-    headStyles: { fillColor: hexToRgb(ts.headBg), textColor: hexToRgb(ts.headColor), fontSize: tSize, fontStyle: 'bold' },
+    headStyles: {
+      fillColor: hexToRgb(ts.headBg),
+      textColor: hexToRgb(ts.headColor),
+      fontSize: tSize,
+      fontStyle: 'bold',
+    },
     styles: { fontSize: tSize, cellPadding: 5, textColor: hexToRgb(ts.textColor), ...lineStyle },
     alternateRowStyles: ts.stripe ? { fillColor: hexToRgb(ts.stripe) } : {},
-    columnStyles: Object.fromEntries(cols.map((c, i) => [i, { halign: COLUMN_ALIGN[c.key], cellWidth: COLUMN_WIDTH[c.key] }])),
+    columnStyles: Object.fromEntries(
+      cols.map((c, i) => [i, { halign: COLUMN_ALIGN[c.key], cellWidth: COLUMN_WIDTH[c.key] }]),
+    ),
     tableWidth: tableW,
     margin: { left: marginLeft, right: Math.max(0, A4.w - marginLeft - tableW) },
   });
@@ -263,7 +307,8 @@ export function buildQuotePdf(
   const tk = totalsEl?.textScale ?? 1;
   const tAccent = hexToRgb(totalsEl?.accent || tpl.accentColor);
   doc.setFontSize(9 * tk);
-  if (totalsEl?.color) doc.setTextColor(...hexToRgb(totalsEl.color)); else doc.setTextColor(90);
+  if (totalsEl?.color) doc.setTextColor(...hexToRgb(totalsEl.color));
+  else doc.setTextColor(90);
   doc.setFont('helvetica', 'normal');
   let line = ty;
   doc.text('Total HT', tx, line);
@@ -271,11 +316,11 @@ export function buildQuotePdf(
   if (totals.discount > 0) {
     line += 14;
     const label =
-      quote.discountType === 'percent'
-        ? `Remise (${quote.discountValue ?? 0} %)`
-        : 'Remise';
+      quote.discountType === 'percent' ? `Remise (${quote.discountValue ?? 0} %)` : 'Remise';
     doc.text(label, tx, line);
-    doc.text(`−${eur(totals.discount)}`, tRight, line, { align: 'right' });
+    // Tiret demi-cadratin et non le signe moins U+2212 : les polices standard de
+    // jsPDF n'encodent que WinAnsi, sinon toute la ligne passe en UTF-16 illisible.
+    doc.text(`–${eur(totals.discount)}`, tRight, line, { align: 'right' });
     line += 14;
     doc.text('HT après remise', tx, line);
     doc.text(eur(totals.netSubtotal), tRight, line, { align: 'right' });
@@ -285,8 +330,12 @@ export function buildQuotePdf(
     // Franchise en base : pas de TVA, mention réglementaire à la place.
     doc.text('TVA non applicable (art. 293 B du CGI)', tx, line);
   } else {
-    doc.text(`TVA (${formatPercent(quote.vatRate)})`, tx, line);
-    doc.text(eur(totals.vat), tRight, line, { align: 'right' });
+    totals.vatBreakdown.forEach((bucket, i) => {
+      if (i > 0) line += 14;
+      const base = totals.vatBreakdown.length > 1 ? ` sur ${eur(bucket.base)}` : '';
+      doc.text(`TVA ${formatPercent(bucket.rate)}${base}`, tx, line);
+      doc.text(eur(bucket.amount), tRight, line, { align: 'right' });
+    });
   }
 
   doc.setDrawColor(...tAccent);
@@ -304,7 +353,8 @@ export function buildQuotePdf(
   if (condEl && quote.notes) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(fsz(condEl, 9));
-    if (condEl.accent) doc.setTextColor(...hexToRgb(condEl.accent)); else ink(doc, condEl, 20);
+    if (condEl.accent) doc.setTextColor(...hexToRgb(condEl.accent));
+    else ink(doc, condEl, 20);
     doc.text('CONDITIONS', condEl.x, condEl.y + fsz(condEl, 11));
     doc.setFont('helvetica', 'normal');
     ink(doc, condEl, 90);
@@ -314,7 +364,8 @@ export function buildQuotePdf(
   // ── Cadre signature (« Bon pour accord ») ─────────────────────────────────
   const signEl = getEl(layout, 'signature');
   if (signEl) {
-    if (signEl.accent) doc.setDrawColor(...hexToRgb(signEl.accent)); else doc.setDrawColor(180);
+    if (signEl.accent) doc.setDrawColor(...hexToRgb(signEl.accent));
+    else doc.setDrawColor(180);
     doc.setLineWidth(0.5);
     doc.roundedRect(signEl.x, signEl.y, signEl.w, signEl.h, 3, 3);
     doc.setFont('helvetica', 'bold');
@@ -348,7 +399,8 @@ export function buildQuotePdf(
   const customEls = layout.filter((e) => e.type === 'custom_text' && e.visible);
   for (const el of customEls) {
     withOpacity(doc, el.opacity, () => {
-      const style = el.bold && el.italic ? 'bolditalic' : el.bold ? 'bold' : el.italic ? 'italic' : 'normal';
+      const style =
+        el.bold && el.italic ? 'bolditalic' : el.bold ? 'bold' : el.italic ? 'italic' : 'normal';
       doc.setFont(el.fontFamily ?? 'helvetica', style);
       const size = el.fontSize ?? 10;
       doc.setFontSize(size);
@@ -364,7 +416,8 @@ export function buildQuotePdf(
         doc.text(line, textX, y, { align: el.align ?? 'left' });
         if (el.underline) {
           const lw = doc.getTextWidth(line);
-          const lx = el.align === 'right' ? textX - lw : el.align === 'center' ? textX - lw / 2 : textX;
+          const lx =
+            el.align === 'right' ? textX - lw : el.align === 'center' ? textX - lw / 2 : textX;
           doc.setDrawColor(r, g, b);
           doc.setLineWidth(Math.max(0.4, size / 16));
           doc.line(lx, y + size * 0.12, lx + lw, y + size * 0.12);
@@ -382,38 +435,62 @@ export function buildQuotePdf(
   if (tpl.footerText) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(fsz(footerEl, 8));
-    if (footerEl?.color) doc.setTextColor(...hexToRgb(footerEl.color)); else doc.setTextColor(160);
+    if (footerEl?.color) doc.setTextColor(...hexToRgb(footerEl.color));
+    else doc.setTextColor(160);
     doc.text(tpl.footerText, footerX, footerY);
   }
-  if (footerEl?.color) doc.setTextColor(...hexToRgb(footerEl.color)); else doc.setTextColor(160);
+  if (footerEl?.color) doc.setTextColor(...hexToRgb(footerEl.color));
+  else doc.setTextColor(160);
   doc.setFontSize(fsz(footerEl, 8));
   doc.text(companyName, footerRight, footerY, { align: 'right' });
 
   return doc;
 }
 
-
 function withOpacity(doc: jsPDF, opacity: number | undefined, draw: () => void) {
   const o = opacity ?? 1;
-  if (o >= 1) { draw(); return; }
+  if (o >= 1) {
+    draw();
+    return;
+  }
   try {
     doc.saveGraphicsState();
-    doc.setGState(new (doc as unknown as { GState: new (o: object) => unknown }).GState({ opacity: o, 'stroke-opacity': o }) as never);
+    doc.setGState(
+      new (doc as unknown as { GState: new (o: object) => unknown }).GState({
+        opacity: o,
+        'stroke-opacity': o,
+      }) as never,
+    );
     draw();
     doc.restoreGraphicsState();
-  } catch { draw(); }
+  } catch {
+    draw();
+  }
 }
 
 function drawDecor(doc: jsPDF, el: CanvasEl) {
   if (el.type === 'image') {
-    if (el.src) { try { doc.addImage(el.src, el.x, el.y, el.w, el.h); } catch { /* image invalide */ } }
+    if (el.src) {
+      try {
+        doc.addImage(el.src, el.x, el.y, el.w, el.h);
+      } catch {
+        /* image invalide */
+      }
+    }
     return;
   }
   const sw = el.strokeWidth ?? 0;
   const hasFill = !!el.fill;
   const hasStroke = !!el.stroke && sw > 0;
-  if (hasFill) { const [r, g, b] = hexToRgb(el.fill!); doc.setFillColor(r, g, b); }
-  if (hasStroke) { const [r, g, b] = hexToRgb(el.stroke!); doc.setDrawColor(r, g, b); doc.setLineWidth(sw); }
+  if (hasFill) {
+    const [r, g, b] = hexToRgb(el.fill!);
+    doc.setFillColor(r, g, b);
+  }
+  if (hasStroke) {
+    const [r, g, b] = hexToRgb(el.stroke!);
+    doc.setDrawColor(r, g, b);
+    doc.setLineWidth(sw);
+  }
   if (el.type === 'shape_line') {
     const [r, g, b] = hexToRgb(el.stroke || el.fill || '#111111');
     doc.setDrawColor(r, g, b);

@@ -16,7 +16,7 @@ email-validator>=2.0
 
 # Sécurité (auth)
 bcrypt>=4.0
-python-jose[cryptography]>=3.3
+PyJWT>=2.10
 
 # LLM (assistant chat)
 anthropic>=0.69
@@ -25,7 +25,7 @@ anthropic>=0.69
 weasyprint>=63
 
 # Observabilité (no-op sans SENTRY_DSN)
-sentry-sdk[fastapi]>=2.19
+sentry-sdk[fastapi]>=2.19,<3
 
 # Import de devis (extraction de texte depuis un fichier)
 pypdf>=5.0               # extraction de texte des PDF

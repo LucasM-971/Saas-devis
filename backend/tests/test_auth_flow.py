@@ -1,23 +1,18 @@
-import os
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
 from app.database import Base, get_db
 from app.main import app
-
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
-)
+from tests.conftest import drop_test_tables, make_test_engine
 
 
 @pytest.fixture
 def client():
     try:
-        engine = create_engine(TEST_URL)
+        engine = make_test_engine()
         engine.connect().close()
     except Exception:
         pytest.skip("MySQL de test indisponible")
@@ -35,13 +30,13 @@ def client():
     app.dependency_overrides[get_db] = override_get_db
     yield TestClient(app)
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
+    drop_test_tables(engine)
 
 
-def _register(client, email="alice@acme.fr", password="motdepasse"):
+def _register(client, email="alice@acme.fr", password="motdepasse12"):
     return client.post(
         "/api/v1/auth/register",
-        json={"email": email, "password": password, "company_name": "Acme"},
+        json={"accept_terms": True, "email": email, "password": password, "company_name": "Acme"},
     )
 
 
@@ -58,7 +53,7 @@ def test_register_then_me(client):
 def test_login_returns_token(client):
     _register(client)
     r = client.post(
-        "/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse"}
+        "/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12"}
     )
     assert r.status_code == 200
     assert r.json()["token_type"] == "bearer"

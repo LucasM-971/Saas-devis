@@ -178,7 +178,9 @@ def test_email_extrait_valide_est_conserve(client, db_sessionmaker, monkeypatch)
         return ExtractionResult(
             service_slug="peinture",
             postal_code="75016",
-            customer=ExtractedCustomer(email="alice@example.fr"),
+            customer=ExtractedCustomer(
+                first_name="Alice", last_name="Martin", email="alice@example.fr"
+            ),
             items=[ExtractedLineItem(price_item_id=str(item_id), quantity=10)],
         )
 
@@ -238,6 +240,7 @@ def test_reset_password_invalide_les_autres_jetons(client, monkeypatch):
     monkeypatch.setattr("app.api.v1.auth.send_email", lambda **kw: emails.append(kw))
 
     register(client)
+    emails.clear()  # e-mail de vérification envoyé à l'inscription
     assert client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"}).status_code == 204
     assert client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"}).status_code == 204
     tokens = [e["html"].split("token=")[1].split('"')[0] for e in emails]
@@ -246,13 +249,13 @@ def test_reset_password_invalide_les_autres_jetons(client, monkeypatch):
     # Le second lien est utilisé : le premier doit être consommé lui aussi.
     assert (
         client.post(
-            "/api/v1/auth/reset-password", json={"token": tokens[1], "password": "nouveau-mdp-1"}
+            "/api/v1/auth/reset-password", json={"token": tokens[1], "password": "nouveau-mdp-123"}
         ).status_code
         == 204
     )
     assert (
         client.post(
-            "/api/v1/auth/reset-password", json={"token": tokens[0], "password": "autre-mdp-1"}
+            "/api/v1/auth/reset-password", json={"token": tokens[0], "password": "autre-mdp-1234"}
         ).status_code
         == 400
     )
@@ -264,15 +267,16 @@ def test_reset_password_invalide_les_autres_jetons(client, monkeypatch):
 def test_register_champs_trop_longs_rejetes_en_422(client):
     r = client.post(
         "/api/v1/auth/register",
-        json={"email": "trop@long.fr", "password": "motdepasse", "company_name": "x" * 200},
+        json={"accept_terms": True, "email": "trop@long.fr", "password": "motdepasse12", "company_name": "x" * 200},
     )
     assert r.status_code == 422
 
     r = client.post(
         "/api/v1/auth/register",
         json={
+            "accept_terms": True,
             "email": "trop2@long.fr",
-            "password": "motdepasse",
+            "password": "motdepasse12",
             "company_name": "Acme",
             "first_name": "x" * 150,
         },

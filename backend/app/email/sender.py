@@ -1,10 +1,14 @@
 """Envoi d'e-mails : SMTP en prod, console en dev."""
 
+import html as html_lib
 import logging
+import re
 import smtplib
+import ssl
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formatdate, make_msgid, parseaddr
 from pathlib import Path
 
 from app.config import settings
@@ -38,18 +42,36 @@ def _header_value(value: str) -> str:
     return " ".join(str(value).splitlines())
 
 
+# Version texte du message : les filtres anti-spam pénalisent le HTML seul.
+def _html_to_text(html: str) -> str:
+    text = re.sub(r"(?is)<(script|style)\b.*?</\1>", "", html)
+    text = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h[1-6])>", "\n", text)
+    text = html_lib.unescape(re.sub(r"<[^>]+>", "", text))
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    return "\n".join(line for line in lines if line)
+
+
 def send_email(
-    *, to: str, subject: str, html: str, attachments: list[Attachment] | None = None
+    *,
+    to: str,
+    subject: str,
+    html: str,
+    attachments: list[Attachment] | None = None,
+    reply_to: str | None = None,
 ) -> None:
     to = _header_value(to)
     subject = _header_value(subject)
+    reply_to = _header_value(reply_to).strip() if reply_to else None
+    if reply_to and "@" not in parseaddr(reply_to)[1]:
+        reply_to = None
     if settings.email_mode == "console":
         joined = ", ".join(
             f"{name} ({len(content)} o, {mimetype})" for name, content, mimetype in attachments or []
         )
         logger.info(
-            "EMAIL (console) → %s | %s%s\n%s",
-            to, subject, f" | PJ : {joined}" if joined else "", html,
+            "EMAIL (console) → %s | %s%s%s\n%s",
+            to, subject, f" | PJ : {joined}" if joined else "",
+            f" | Reply-To : {reply_to}" if reply_to else "", html,
         )
         return
 
@@ -60,7 +82,15 @@ def send_email(
     message["From"] = settings.email_from
     message["To"] = to
     message["Subject"] = subject
-    message.attach(MIMEText(html, "html", "utf-8"))
+    message["Date"] = formatdate(usegmt=True)
+    sender_domain = parseaddr(settings.email_from)[1].rpartition("@")[2] or None
+    message["Message-ID"] = make_msgid(domain=sender_domain)
+    if reply_to:
+        message["Reply-To"] = reply_to
+    body = MIMEMultipart("alternative")
+    body.attach(MIMEText(_html_to_text(html), "plain", "utf-8"))
+    body.attach(MIMEText(html, "html", "utf-8"))
+    message.attach(body)
     # Seul le PDF passe ici
     for name, content, mimetype in attachments or []:
         subtype = mimetype.partition("/")[2] or "octet-stream"
@@ -72,7 +102,8 @@ def send_email(
     with smtplib.SMTP(
         settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout_seconds
     ) as server:
-        server.starttls()
+        # Certificat du serveur SMTP vérifié (sans contexte, Python ne le vérifie pas).
+        server.starttls(context=ssl.create_default_context())
         if settings.smtp_user:
             server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.email_from, [to], message.as_string())

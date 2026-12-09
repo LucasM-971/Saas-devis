@@ -9,10 +9,18 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 
 from app.api.deps import DbSession
-from app.core.rate_limit import CHAT_MESSAGE_LIMITER, CHAT_QUOTE_LIMITER, rate_limited
+from app.config import settings as app_settings
+from app.core.rate_limit import (
+    CHAT_MESSAGE_LIMITER,
+    CHAT_QUOTE_LIMITER,
+    check_llm_budget,
+    rate_limited,
+)
 from app.llm import client as llm
 from app.llm import extractor
 from app.llm.schemas import (
+    MAX_HISTORY_MESSAGES,
+    MAX_MESSAGE_CHARS,
     CatalogItem,
     ChatRequest,
     ChatResponse,
@@ -144,13 +152,16 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
                 answer=answer, buttons=buttons, session_uid=conversation.session_uid
             )
 
+    check_llm_budget(company.id)
     try:
         reply = llm.generate_reply(
             message=payload.message,
             company_name=company.name,
             qas=qas,
             blocs=blocs,
-            history=payload.history,
+            # Historique enregistré en base, jamais celui du navigateur : il pourrait
+            # contenir de faux messages « assistant » ou des dizaines de tours inventés.
+            history=_server_history(conversation, payload.message),
             prix_m2=prix_m2,
             tarifs_m2=tarifs_m2,
         )
@@ -175,6 +186,7 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
     )
     qas, blocs, prix_m2, tarifs_m2 = kb_from_config(settings.config if settings else None)
     return WidgetConfigOut(
+        privacy_url=f"{app_settings.frontend_url.rstrip('/')}/confidentialite",
         company_public_id=company.public_id,
         company_name=company.name,
         primary_color=settings.primary_color if settings else "#2563EB",
@@ -241,6 +253,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     service_refs = [ServiceRef(slug=s.slug, name=s.name) for s in services]
 
     history, message = _extraction_input(conversation, payload)
+    check_llm_budget(company.id)
     try:
         extraction = extractor.extract(
             message=message,
@@ -328,7 +341,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     db.flush()
     _record_ai_version(db, quote, result)
     audit_service.record(
-        db, company_id=company.id, type_="ai", actor="IA Devis AI",
+        db, company_id=company.id, type_="ai", actor="IA Quotra",
         action=audit_action, target=quote.reference,
     )
     db.commit()
@@ -382,10 +395,14 @@ def _apply_tree_surface(
         quantity = Decimal(surface)
     except (InvalidOperation, ValueError):
         return
+    if not quantity.is_finite() or quantity <= 0:
+        return
     m2_ids = {str(pi.id) for pi in price_items if _is_m2(pi.unit)}
     for item in extraction.items:
         if str(item.price_item_id) in m2_ids:
-            item.quantity = quantity
+            # Le champ est un float : un Decimal ici casse l'enregistrement JSON
+            # de la conversation (erreur 500 en fin de chat).
+            item.quantity = float(quantity)
 
 
 # Le dernier tour enregistré est exactement ce message suivi de la réponse du bot,
@@ -487,18 +504,27 @@ def _append_turns(conversation: Conversation, turns: list[tuple[str, str]]) -> N
     conversation.last_activity_at = now
 
 
+# Historique enregistré en base, sans le message courant s'il vient d'être ajouté.
+# Borné comme l'historique public (nombre de tours et taille de chaque message).
+def _server_history(conversation: Conversation, message: str) -> list[HistoryMessage]:
+    transcript = [
+        e for e in (conversation.transcript or []) if e.get("role") in ("user", "assistant")
+    ]
+    if transcript and transcript[-1]["role"] == "user" and transcript[-1]["content"] == message:
+        transcript = transcript[:-1]
+    return [
+        HistoryMessage(role=e["role"], content=str(e["content"])[:MAX_MESSAGE_CHARS])
+        for e in transcript[-MAX_HISTORY_MESSAGES:]
+    ]
+
+
 # Historique pour l'extraction : transcript en base, sinon celui du payload.
 def _extraction_input(
     conversation: Conversation, payload: QuoteFromChatRequest
 ) -> tuple[list[HistoryMessage], str]:
-    transcript = conversation.transcript or []
-    if not transcript:
+    if not conversation.transcript:
         return payload.history, payload.message
-    entries = [HistoryMessage(role=e["role"], content=e["content"]) for e in transcript]
-    last = transcript[-1]
-    if last["role"] == "user" and last["content"] == payload.message:
-        entries = entries[:-1]
-    return entries, payload.message
+    return _server_history(conversation, payload.message), payload.message
 
 
 # Fige la conversation : transcript, données extraites, statut completed.
@@ -519,7 +545,7 @@ def _finalize_conversation(
         last_user = next((e for e in reversed(transcript) if e["role"] == "user"), None)
         if last_user is None or last_user["content"] != payload.message:
             _append_turns(conversation, [("user", payload.message)])
-    conversation.extracted_data = extraction.model_dump()
+    conversation.extracted_data = extraction.model_dump(mode="json")
     conversation.status = "completed"
     conversation.completed_at = _utcnow()
     conversation.last_activity_at = conversation.completed_at
@@ -543,16 +569,17 @@ _EMAIL_ADAPTER = TypeAdapter(EmailStr)
 _REQUIRED_CONTACT = (
     ("first_name", "votre prénom"),
     ("last_name", "votre nom"),
-    ("phone", "votre numéro de téléphone"),
-    ("email", "votre adresse email"),
 )
 
 
+# Minimisation (RGPD art. 5.1.c) : un seul moyen de contact suffit.
 def _missing_contact_fields(extraction: ExtractionResult) -> list[str]:
     missing = [
         label for attr, label in _REQUIRED_CONTACT
         if not getattr(extraction.customer, attr)
     ]
+    if not (extraction.customer.email or extraction.customer.phone):
+        missing.append("votre adresse email ou votre numéro de téléphone")
     postal = (extraction.postal_code or "").strip()
     if not (len(postal) == 5 and postal.isdigit()):
         missing.append("le code postal du chantier")

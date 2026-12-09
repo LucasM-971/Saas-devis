@@ -17,7 +17,7 @@ export default function AuthLayout() {
       </main>
 
       <footer className="px-6 py-5 text-center text-xs text-slate-400">
-        © {new Date().getFullYear()} Devis AI — Devis automatisés pour les pros.
+        © {new Date().getFullYear()} Quotra — Devis automatisés pour les pros.
       </footer>
     </div>
   );

@@ -33,13 +33,14 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { SearchInput } from '@/components/SearchInput';
 import { useAuth } from '@/hooks/useAuth';
-import { api } from '@/lib/api';
+import { api, BASE_URL } from '@/lib/api';
 import { ChatThread } from '@/components/chat/ChatThread';
 import { accentStyle } from '@/components/chat/accent';
 import { starterSuggestions, uid, useChatConversation } from '@/lib/chat-engine';
 import { DEFAULT_QAS, defaultBlocsFor } from '@/lib/chat-defaults';
 import { getTrade, type Trade } from '@/lib/trades';
 import { blocLabel, type MatchSource, type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
+import { widgetScriptUrl } from '@/lib/widget';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
 
@@ -819,9 +820,9 @@ function DebugBadge({ via, source, score }: { via?: 'api' | 'local'; source: Mat
 
 // ─── Onglet Partager & intégrer ───────────────────────────────────────────────
 
-const WIDGET_SRC = 'https://cdn.devis-ai.fr/widget.js';
-// VITE_API_URL vide (proxy Vite) : le snippet embarqué a besoin d'une URL absolue.
-const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.VITE_API_URL === '' ? window.location.origin : 'http://localhost:8000');
+// API sur la même origine (BASE_URL vide) : le snippet embarqué a besoin d'une URL absolue.
+const API_BASE = BASE_URL || window.location.origin;
+const WIDGET_SRC = widgetScriptUrl(API_BASE, import.meta.env.VITE_WIDGET_URL as string | undefined);
 
 // Champ en lecture seule + bouton copier (lien ou snippet).
 function CopyRow({ value, mono }: { value: string; mono?: boolean }) {

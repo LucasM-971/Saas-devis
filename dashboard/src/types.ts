@@ -17,6 +17,8 @@ export type User = {
   id: string;
   name: string;
   email: string;
+  // false : adresse à confirmer (envoi de devis et invitations bloqués)
+  emailVerified?: boolean;
 };
 
 export type Plan = 'free' | 'premium';
@@ -91,6 +93,7 @@ export type QuoteLine = {
   quantity: number;
   unitPrice: number; // en euros HT
   unit?: string; // m2, ml, m3, unit, hour, flat
+  vatRate?: number | null; // TVA propre à la ligne (null = TVA du devis)
 };
 
 export type DiscountType = 'percent' | 'amount';
@@ -107,6 +110,11 @@ export type Quote = {
   discountType?: DiscountType | null; // remise globale (null = aucune)
   discountValue?: number; // % ou € selon discountType
   notes?: string | null; // conditions / mentions libres du devis
+  clientAddress?: string | null;
+  siteAddress?: string | null; // lieu des travaux (défaut : adresse du client)
+  validUntil?: string | null; // ISO, date de fin de validité
+  executionDelay?: string | null; // date de début et durée des travaux
+  paymentTerms?: string | null;
   createdAt: string; // ISO
   conversationId?: string; // chat qui a généré ce devis (transcription consultable)
 };

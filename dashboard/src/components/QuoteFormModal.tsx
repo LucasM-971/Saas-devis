@@ -17,12 +17,19 @@ import { cn } from '@/lib/cn';
 import { ConversationThread } from '@/components/chat/ConversationModal';
 import type { DiscountType, Quote, QuoteDraft, QuoteStatus, QuoteTemplate } from '@/types';
 
-type LineDraft = { label: string; unit: string; quantity: string; unitPrice: string };
+// vatRate : '' = TVA du devis, sinon taux propre à la ligne (ex. '0.1').
+type LineDraft = { label: string; unit: string; quantity: string; unitPrice: string; vatRate: string };
 type PriceItem = { id: string; label: string; unit: string; unitPrice: number };
 // Émetteur par défaut si aucune entreprise active (référence stable pour l'effet PDF).
 const FALLBACK_COMPANY: PdfCompany = { name: 'Mon entreprise' };
 const VAT_OPTIONS = [0.2, 0.1, 0.055, 0];
-const emptyLine = (): LineDraft => ({ label: '', unit: 'unit', quantity: '1', unitPrice: '' });
+const emptyLine = (): LineDraft => ({
+  label: '',
+  unit: 'unit',
+  quantity: '1',
+  unitPrice: '',
+  vatRate: '',
+});
 
 type Props = {
   open: boolean;
@@ -31,6 +38,13 @@ type Props = {
   onClose: () => void;
   onSaved: () => void;
 };
+
+// Validité par défaut : 30 jours après aujourd'hui (date affichée sur le devis).
+function defaultValidity() {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d.toISOString().slice(0, 10);
+}
 
 export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) {
   const { activeMembership } = useAuth();
@@ -49,6 +63,11 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
   const [discountType, setDiscountType] = useState<DiscountType | ''>('');
   const [discountValue, setDiscountValue] = useState('');
   const [notes, setNotes] = useState('');
+  const [clientAddress, setClientAddress] = useState('');
+  const [siteAddress, setSiteAddress] = useState('');
+  const [validUntil, setValidUntil] = useState('');
+  const [executionDelay, setExecutionDelay] = useState('');
+  const [paymentTerms, setPaymentTerms] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -67,6 +86,11 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     setDiscountType(quote?.discountType ?? '');
     setDiscountValue(quote?.discountValue ? String(quote.discountValue) : '');
     setNotes(src?.notes ?? '');
+    setClientAddress(quote?.clientAddress ?? '');
+    setSiteAddress(quote?.siteAddress ?? '');
+    setValidUntil(quote?.validUntil ?? defaultValidity());
+    setExecutionDelay(quote?.executionDelay ?? '');
+    setPaymentTerms(quote?.paymentTerms ?? '');
     setLines(
       src && src.lines.length
         ? src.lines.map((l) => ({
@@ -74,6 +98,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             unit: l.unit ?? 'unit',
             quantity: String(l.quantity),
             unitPrice: String(l.unitPrice),
+            vatRate: 'vatRate' in l && l.vatRate != null ? String(l.vatRate) : '',
           }))
         : [emptyLine()],
     );
@@ -86,6 +111,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
         unit: l.unit,
         quantity: Number(l.quantity) || 0,
         unitPrice: Number(l.unitPrice) || 0,
+        vatRate: l.vatRate === '' ? null : Number(l.vatRate),
       })),
     [lines],
   );
@@ -151,11 +177,17 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       discountType: discountType || null,
       discountValue: Number(discountValue) || 0,
       notes: notes || null,
+      clientAddress: clientAddress || null,
+      siteAddress: siteAddress || null,
+      validUntil: validUntil || null,
+      executionDelay: executionDelay || null,
+      paymentTerms: paymentTerms || null,
       lines: validLines.map((l) => ({
         label: l.label,
         unit: l.unit,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
+        vatRate: l.vatRate,
       })),
     };
     try {
@@ -342,6 +374,46 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
               placeholder="client@email.fr"
             />
           </Field>
+          <Field label="Adresse du client" htmlFor="qf-addr" className="sm:col-span-2">
+            <Input
+              id="qf-addr"
+              value={clientAddress}
+              onChange={(e) => setClientAddress(e.target.value)}
+              placeholder="Obligatoire pour envoyer le devis"
+            />
+          </Field>
+          <Field label="Lieu des travaux (si différent)" htmlFor="qf-site" className="sm:col-span-2">
+            <Input
+              id="qf-site"
+              value={siteAddress}
+              onChange={(e) => setSiteAddress(e.target.value)}
+              placeholder="Par défaut : adresse du client"
+            />
+          </Field>
+          <Field label="Valable jusqu'au" htmlFor="qf-valid">
+            <Input
+              id="qf-valid"
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+            />
+          </Field>
+          <Field label="Début et durée des travaux" htmlFor="qf-delay">
+            <Input
+              id="qf-delay"
+              value={executionDelay}
+              onChange={(e) => setExecutionDelay(e.target.value)}
+              placeholder="Ex. début sous 3 semaines, 5 jours"
+            />
+          </Field>
+          <Field label="Modalités de paiement" htmlFor="qf-pay" className="sm:col-span-2">
+            <Input
+              id="qf-pay"
+              value={paymentTerms}
+              onChange={(e) => setPaymentTerms(e.target.value)}
+              placeholder="Ex. 30 % à la commande, solde à la fin des travaux"
+            />
+          </Field>
           <Field label="TVA" htmlFor="qf-vat">
             <Select
               id="qf-vat"
@@ -372,6 +444,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
                           unit: item.unit,
                           quantity: '1',
                           unitPrice: String(item.unitPrice),
+                          vatRate: '',
                         },
                       ]);
                   }}
@@ -426,6 +499,20 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
                     placeholder="PU HT"
                     className="min-w-0 flex-1 sm:w-24 sm:flex-none"
                   />
+                  <Select
+                    aria-label="TVA de la ligne"
+                    title="TVA de la ligne"
+                    value={line.vatRate}
+                    onChange={(e) => updateLine(i, { vatRate: e.target.value })}
+                    className="w-[5.5rem] sm:w-24"
+                  >
+                    <option value="">TVA devis</option>
+                    {VAT_OPTIONS.map((rate) => (
+                      <option key={rate} value={String(rate)}>
+                        {formatPercent(rate)}
+                      </option>
+                    ))}
+                  </Select>
                   <div className="flex shrink-0 flex-col">
                     <button
                       type="button"

@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -42,13 +42,28 @@ class ChatRequest(BaseModel):
     session_uid: str | None = Field(default=None, max_length=36)
 
 
+# Entrées de l'aperçu : mêmes plafonds que la configuration publiée (WidgetSettingsIn),
+# pour que l'aperçu ne serve pas à envoyer des prompts géants au LLM.
+class PreviewQAItem(QAItem):
+    question: str = Field(max_length=500)
+    answer: str = Field(max_length=2000)
+
+
+class PreviewBlocItem(BlocItem):
+    trigger: str = Field(max_length=200)
+    text: str = Field(max_length=2000)
+    buttons: list[Annotated[str, Field(max_length=80)]] = Field(
+        default_factory=list, max_length=6
+    )
+
+
 # Requête de l'aperçu du dashboard.
 class ChatPreviewRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
-    qas: list[QAItem] = Field(default_factory=list)
-    blocs: list[BlocItem] = Field(default_factory=list)
+    qas: list[PreviewQAItem] = Field(default_factory=list, max_length=100)
+    blocs: list[PreviewBlocItem] = Field(default_factory=list, max_length=50)
     history: list[HistoryMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
-    prix_m2: str | None = None
+    prix_m2: str | None = Field(default=None, max_length=50)
     tarifs_m2: list[TarifM2Item] = Field(default_factory=list, max_length=50)
 
 

@@ -1,12 +1,11 @@
 """Chat public : persistance par tour, idempotence du devis, TVA, session_uid multi-entreprises."""
 
-import os
 import uuid
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
@@ -21,16 +20,13 @@ from app.llm.schemas import (
 )
 from app.main import app
 from app.models import Company, Conversation, PriceItem, Quote, QuoteVersion, Service, ServiceZone
-
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
-)
+from tests.conftest import drop_test_tables, make_test_engine
 
 
 @pytest.fixture
 def env():
     try:
-        engine = create_engine(TEST_URL)
+        engine = make_test_engine()
         engine.connect().close()
     except Exception:
         pytest.skip("MySQL de test indisponible")
@@ -48,7 +44,7 @@ def env():
     app.dependency_overrides[get_db] = override_get_db
     yield TestingSession, TestClient(app)
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
+    drop_test_tables(engine)
 
 
 def _seed(TestingSession, *, name="Atelier Dupont", vat_rate=None, vat_exempt=False):
@@ -90,7 +86,9 @@ def _fake_extract(item_id, quantity):
         return ExtractionResult(
             service_slug="peinture",
             postal_code="75016",
-            customer=ExtractedCustomer(first_name="Alice", email="alice@example.fr"),
+            customer=ExtractedCustomer(
+                first_name="Alice", last_name="Martin", email="alice@example.fr"
+            ),
             items=[ExtractedLineItem(price_item_id=str(item_id), quantity=quantity)],
         )
 

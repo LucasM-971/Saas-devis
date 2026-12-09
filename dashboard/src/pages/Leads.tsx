@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { CheckCircle2, FileText, Inbox, MessageSquareText, TrendingUp, Users } from 'lucide-react';
+import { CheckCircle2, FileText, Inbox, MessageSquareText, Trash2, TrendingUp, Users } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
@@ -55,6 +55,23 @@ export default function Leads() {
       setConvertError(userMessage(e));
     } finally {
       setConvertingId(null);
+    }
+  };
+
+  // Droit à l'effacement : supprime le prospect, sa conversation et son devis non envoyé.
+  const remove = async (lead: Lead) => {
+    if (
+      !window.confirm(
+        `Supprimer définitivement les données de ${lead.name} (prospect, conversation, devis non envoyé) ?`,
+      )
+    )
+      return;
+    setConvertError('');
+    try {
+      await api.delete(`/api/v1/leads/${lead.id}`);
+      refetch();
+    } catch (e) {
+      setConvertError(userMessage(e));
     }
   };
 
@@ -194,6 +211,14 @@ export default function Leads() {
                           Créer un devis
                         </Button>
                       )}
+                      <button
+                        title="Supprimer les données de ce prospect"
+                        aria-label="Supprimer les données de ce prospect"
+                        onClick={() => void remove(lead)}
+                        className="ml-1 inline-flex items-center rounded-md p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-danger"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}

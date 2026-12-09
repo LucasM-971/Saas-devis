@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, DbSession
-from app.models import Company, Lead, Quote
+from app.models import Company, Conversation, Lead, Quote
 from app.schemas.lead import LeadOut
 from app.services import audit_service
 from app.services.permissions import require_writer
@@ -75,3 +75,28 @@ def convert_lead(lead_id: int, db: DbSession, membership: ActiveMembership) -> L
     db.commit()
     db.refresh(lead)
     return _serialize(lead)
+
+
+# Droit à l'effacement (RGPD art. 17) : prospect + conversation + devis non envoyé.
+# Un devis déjà envoyé ou accepté est conservé (pièce commerciale) mais détaché.
+@router.delete("/{lead_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_lead(lead_id: int, db: DbSession, membership: ActiveMembership) -> None:
+    require_writer(membership)
+    lead = db.get(Lead, lead_id)
+    if lead is None or lead.company_id != membership.company_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prospect introuvable")
+    if lead.quote_id is not None:
+        quote = db.get(Quote, lead.quote_id)
+        if quote is not None and quote.status in ("draft", "pending", "validated"):
+            db.delete(quote)
+    if lead.conversation_id is not None:
+        conversation = db.get(Conversation, lead.conversation_id)
+        if conversation is not None:
+            db.delete(conversation)
+    db.delete(lead)
+    audit_service.record(
+        db, company_id=membership.company_id, type_="lead",
+        action="a supprimé les données d'un prospect", target=f"prospect #{lead_id}",
+        actor_user_id=membership.user_id,
+    )
+    db.commit()

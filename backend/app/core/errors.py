@@ -41,6 +41,12 @@ CATALOG: list[tuple[str, int]] = [
     ("Lien invalide ou expiré", 10006),
     ("Compte introuvable", 10007),
     ("Mot de passe incorrect pour ce compte existant", 10008),
+    ("Vous devez accepter les conditions générales", 10009),
+    ("Compte temporairement bloqué", 10010),
+    ("Vous êtes seul propriétaire", 10011),
+    ("Confirmation invalide", 10012),
+    ("Mot de passe trop court", 10013),
+    ("Vérifiez votre adresse e-mail", 10014),
     ("Trop de requêtes", 10429),
     # 11xxx droits
     ("Aucune entreprise active", 11001),
@@ -50,11 +56,13 @@ CATALOG: list[tuple[str, int]] = [
     ("Seul le propriétaire peut changer d'abonnement", 11005),
     ("Seul un propriétaire peut modifier un propriétaire", 11006),
     ("Seul un propriétaire peut retirer un propriétaire", 11007),
+    ("Compte de démonstration en lecture seule", 11008),
     # 12xxx abonnement
     ("Quota atteint", 12001),
     ("Fonctionnalité premium : passez au plan Premium pour personnaliser", 12002),
     ("Fonctionnalité premium : passez au plan Premium pour gérer plusieurs", 12003),
     ("Plan inconnu", 12004),
+    ("Limite quotidienne d'envois atteinte", 12005),
     # 20xxx entreprises
     ("Entreprise introuvable", 20001),
     ("Métier inconnu", 20002),
@@ -76,6 +84,7 @@ CATALOG: list[tuple[str, int]] = [
     ("Renseignez l'e-mail du client", 30005),
     ("Le devis doit être validé", 30006),
     ("Seul un brouillon peut être supprimé", 30007),
+    ("Mentions obligatoires manquantes", 30008),
     # 31xxx prospects / conversations
     ("Prospect introuvable", 31001),
     ("Prospect déjà converti", 31002),

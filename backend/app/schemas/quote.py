@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -15,6 +16,8 @@ class QuoteLineIn(BaseModel):
     quantity: float = Field(ge=0, allow_inf_nan=False)
     unitPrice: float = Field(ge=0, allow_inf_nan=False)
     unit: Unit = "unit"
+    # TVA propre à la ligne (ratio 0..1) ; absent = TVA du devis.
+    vatRate: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
 
 class QuoteLineOut(BaseModel):
@@ -23,6 +26,7 @@ class QuoteLineOut(BaseModel):
     quantity: float
     unitPrice: float
     unit: str
+    vatRate: float | None = None
 
 
 class QuoteCreate(BaseModel):
@@ -34,6 +38,11 @@ class QuoteCreate(BaseModel):
     discountType: str | None = Field(default=None, pattern="^(percent|amount)$")
     discountValue: float = Field(default=0, ge=0, allow_inf_nan=False)
     notes: str | None = None
+    clientAddress: str | None = Field(default=None, max_length=255)
+    siteAddress: str | None = Field(default=None, max_length=255)
+    validUntil: date | None = None
+    executionDelay: str | None = Field(default=None, max_length=160)
+    paymentTerms: str | None = Field(default=None, max_length=255)
     lines: list[QuoteLineIn]
 
     # Le front envoie "" quand le champ e-mail est vide : on le traite comme absent.
@@ -55,6 +64,11 @@ class QuoteOut(BaseModel):
     discountType: str | None = None
     discountValue: float = 0
     notes: str | None = None
+    clientAddress: str | None = None
+    siteAddress: str | None = None
+    validUntil: str | None = None
+    executionDelay: str | None = None
+    paymentTerms: str | None = None
     createdAt: str
     conversationId: str | None = None
     lines: list[QuoteLineOut]

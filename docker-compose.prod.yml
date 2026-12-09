@@ -16,11 +16,14 @@ services:
 
   backend:
     # Le CD publie l'image sur GHCR et passe BACKEND_IMAGE ; en local, build classique.
-    image: ${BACKEND_IMAGE:-devis-ai-backend:local}
+    image: ${BACKEND_IMAGE:-quotra-backend:local}
     build: ./backend
     restart: unless-stopped
     env_file: ./backend/.env.prod # DATABASE_URL, SECRET_KEY, ANTHROPIC_API_KEY, SMTP_*, SENTRY_DSN…
-    # Pas de ports exposés ; si besoin : ports: ['127.0.0.1:8000:8000']
+    environment:
+      # Imposé ici : les garde-fous de prod ne dépendent pas du contenu de .env.prod
+      ENVIRONMENT: prod
+    # Pas de port public : Caddy y accède par le réseau Docker (backend:8000).
     ports:
       - '127.0.0.1:8000:8000'
     depends_on:
@@ -30,6 +33,24 @@ services:
       test: ['CMD', 'curl', '-fsS', 'http://localhost:8000/health']
       interval: 15s
       retries: 6
+
+  caddy:
+    # Reverse proxy + HTTPS automatique (voir Caddyfile et docs/deploiement-oracle.md)
+    image: caddy:2.8
+    restart: unless-stopped
+    env_file: ./backend/.env.prod # DOMAIN
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./dashboard/dist:/srv/dashboard:ro
+      - ./widget/src:/srv/widget:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
 
   backup:
     image: mysql:8.4
@@ -45,3 +66,5 @@ services:
 
 volumes:
   dbdata:
+  caddy_data:
+  caddy_config:

@@ -41,6 +41,7 @@ const TABS: Tab[] = [
   { id: 'entreprise', label: 'Entreprise', icon: Building2 },
   { id: 'catalogue', label: 'Catalogue', icon: ClipboardList },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'donnees', label: 'Données', icon: Trash2 },
 ];
 
 function uid() {
@@ -71,6 +72,7 @@ export default function Settings() {
         </div>
       )}
       {tab === 'notifications' && <NotificationsSection />}
+      {tab === 'donnees' && <DataSection key={`d-${companyKey}`} />}
     </div>
   );
 }
@@ -714,6 +716,110 @@ function NotificationsSection() {
           <span role="alert" className="text-danger">Échec de l'enregistrement, réessayez.</span>
         )}
       </p>
+    </Card>
+  );
+}
+
+
+// RGPD art. 17 et 20 : export des données, suppression de l'entreprise et du compte.
+function DataSection() {
+  const { activeMembership, logout } = useAuth();
+  const company = activeMembership?.company;
+  const isOwner = activeMembership?.role === 'owner';
+  const canExport = isOwner || activeMembership?.role === 'admin';
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+
+  const run = async (key: string, action: () => Promise<void>) => {
+    setError('');
+    setBusy(key);
+    try {
+      await action();
+    } catch (e) {
+      setError(userMessage(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const exportData = () =>
+    run('export', async () => {
+      const data = await api.get<unknown>('/api/v1/companies/current/export');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `quotra-export-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+  const deleteCompany = () => {
+    const confirm = window.prompt(
+      `Suppression définitive de l'entreprise, de ses devis, prospects et conversations. Tapez son nom exact pour confirmer : ${company?.name ?? ''}`,
+    );
+    if (!confirm) return;
+    void run('company', async () => {
+      await api.delete('/api/v1/companies/current', { confirm });
+      logout();
+    });
+  };
+
+  const deleteAccount = () => {
+    const password = window.prompt('Suppression définitive de votre compte. Saisissez votre mot de passe :');
+    if (!password) return;
+    void run('account', async () => {
+      await api.delete('/api/v1/auth/me', { password });
+      logout();
+    });
+  };
+
+  return (
+    <Card className="mx-auto max-w-xl">
+      <CardHeader
+        title="Vos données"
+        subtitle="Exportez ou supprimez vos données (RGPD, articles 17 et 20)."
+      />
+      <div className="flex flex-col gap-4 text-sm text-slate-600">
+        {canExport && (
+          <div className="flex items-center justify-between gap-4">
+            <span>Télécharger toutes les données de l'entreprise (JSON).</span>
+            <Button variant="secondary" loading={busy === 'export'} onClick={exportData}>
+              Exporter
+            </Button>
+          </div>
+        )}
+        {isOwner && (
+          <div className="flex items-center justify-between gap-4">
+            <span>Supprimer l'entreprise et toutes ses données. Irréversible.</span>
+            <Button variant="danger" loading={busy === 'company'} onClick={deleteCompany}>
+              Supprimer l'entreprise
+            </Button>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-4">
+          <span>Fermer toutes vos sessions ouvertes (tous les appareils).</span>
+          <Button
+            variant="secondary"
+            loading={busy === 'logout'}
+            onClick={() =>
+              void run('logout', async () => {
+                await api.post('/api/v1/auth/logout-all');
+                logout();
+              })
+            }
+          >
+            Déconnecter partout
+          </Button>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span>Supprimer votre compte utilisateur. Irréversible.</span>
+          <Button variant="danger" loading={busy === 'account'} onClick={deleteAccount}>
+            Supprimer mon compte
+          </Button>
+        </div>
+        {error && <p role="alert" className="text-danger">{error}</p>}
+      </div>
     </Card>
   );
 }

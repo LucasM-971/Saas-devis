@@ -1,7 +1,7 @@
 /**
  * Widget embarquable.
  *
- * <script type="module" src="https://cdn.devis-ai.fr/widget.js"
+ * <script type="module" src="https://cdn.quotra.com/widget.js"
  *         data-company="VOTRE_PUBLIC_ID"></script>
  *
  * Options : data-api, data-color, data-position="left". Rendu dans un Shadow DOM.
@@ -93,6 +93,8 @@ const STYLES = `
   .da-input:focus { border-color: var(--da-accent); box-shadow: 0 0 0 3px var(--da-soft); }
   .da-send { width: 38px; height: 38px; flex: none; border: none; border-radius: 50%; background: var(--da-accent); color: #fff; cursor: pointer; display: grid; place-items: center; }
   .da-send:disabled, .da-input:disabled { opacity: .55; }
+  .da-notice { font-size: 11px; line-height: 1.4; color: #475569; background: #eef2f7; border-radius: 8px; padding: 8px 10px; }
+  .da-notice a { color: inherit; text-decoration: underline; }
   .da-powered { text-align: center; font-size: 10px; color: #94a3b8; padding: 6px; background: #f8fafc; }
 `;
 
@@ -116,7 +118,7 @@ function boot() {
   if (!script) return;
   const publicId = script.getAttribute('data-company');
   if (!publicId) return;
-  const apiBase = script.getAttribute('data-api') || 'https://api.devis-ai.fr';
+  const apiBase = script.getAttribute('data-api') || 'https://api.quotra.com';
   const colorOverride = script.getAttribute('data-color');
   const side = script.getAttribute('data-position') === 'left' ? 'left' : 'right';
   const api = createApi(apiBase);
@@ -135,7 +137,7 @@ function mountWidget({ config, api, colorOverride, side }) {
   const accent = colorOverride || config.primary_color || '#2563EB';
 
   const host = document.createElement('div');
-  host.id = 'devis-ai-widget-host';
+  host.id = 'quotra-widget-host';
   document.body.appendChild(host);
   const shadow = host.attachShadow({ mode: 'open' });
 
@@ -161,7 +163,7 @@ function mountWidget({ config, api, colorOverride, side }) {
   const nameEl = el('div', 'da-header__name');
   nameEl.textContent = config.company_name || '';
   nameBlock.appendChild(nameEl);
-  nameBlock.appendChild(el('div', 'da-header__sub', 'Assistant · répond instantanément'));
+  nameBlock.appendChild(el('div', 'da-header__sub', 'Assistant IA · répond instantanément'));
   idBlock.appendChild(nameBlock);
   const closeBtn = el('button', 'da-close', ICON_CLOSE);
   closeBtn.setAttribute('aria-label', 'Fermer');
@@ -175,7 +177,7 @@ function mountWidget({ config, api, colorOverride, side }) {
   body.style.flex = '1';
   body.style.minHeight = '0';
   panel.appendChild(body);
-  panel.appendChild(el('div', 'da-powered', 'Propulsé par Devis AI'));
+  panel.appendChild(el('div', 'da-powered', 'Propulsé par Quotra'));
 
   root.appendChild(launcher);
   root.appendChild(panel);

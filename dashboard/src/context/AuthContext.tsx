@@ -1,12 +1,12 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { api } from '@/lib/api';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api, SESSION_EXPIRED_EVENT } from '@/lib/api';
 import type { Company, Membership, Plan, Role, User } from '@/types';
 import type { TradeId } from '@/lib/trades';
 import { AuthContext, type AuthContextValue, type NewCompanyInput } from './auth-context';
 
-const STORAGE_KEY = 'devis-ai-auth';
+const STORAGE_KEY = 'quotra-auth';
 // Compte démo public en lecture seule.
-const DEMO_CREDENTIALS = { email: 'demo@devis-ai.fr', password: 'demo1234' };
+const DEMO_CREDENTIALS = { email: 'demo@quotra.com', password: 'demo1234' };
 
 // Fiche entreprise renvoyée par l'API (camelCase, cf. CompanyDetailOut).
 type ApiCompany = {
@@ -28,6 +28,7 @@ type MeResponse = {
   email: string;
   first_name: string | null;
   last_name: string | null;
+  email_verified: boolean;
   memberships: { company: ApiCompany; role: Role }[];
 };
 
@@ -77,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: String(me.id),
         name: [me.first_name, me.last_name].filter(Boolean).join(' ') || me.email,
         email: me.email,
+        emailVerified: me.email_verified,
       };
       const memberships: Membership[] = me.memberships.map((m) => ({
         company: toCompany(m.company),
@@ -108,6 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email,
         password,
         company_name: 'Mon entreprise',
+        // Le formulaire bloque sans la case cochée ; le serveur trace version + date.
+        accept_terms: true,
       });
       await loadSession(access_token);
     },
@@ -137,8 +141,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persist(null);
   }, [persist]);
 
+  // Token expiré ou invalide côté API : on ferme la session au lieu d'afficher
+  // « Réessayer » ; ProtectedRoute redirige alors vers /login.
+  useEffect(() => {
+    const onExpired = () => {
+      if (load()?.token) persist(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [persist]);
+
   const switchCompany = useCallback((companyId: string) => {
-    // Miroir dans devis-ai-auth pour l'en-tête X-Company-Id des appels API.
+    // Miroir dans quotra-auth pour l'en-tête X-Company-Id des appels API.
     setState((prev) => {
       if (!prev) return prev;
       const next = { ...prev, activeCompanyId: companyId };

@@ -1,10 +1,12 @@
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
-from app.models import Company, Membership
+from app.models import AuditLog, Company, Conversation, Lead, Membership, Quote, User
 from app.schemas.company import CompanyCreateIn, CompanyDetailOut, CompanyUpdateIn
 from app.services.company_setup import (
     is_known_metier,
@@ -167,3 +169,64 @@ def create_company(
     db.commit()
     db.refresh(company)
     return serialize_company(company)
+
+
+def _row(obj: Any, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for col in obj.__table__.columns:
+        if col.key in exclude:
+            continue
+        value = getattr(obj, col.key)
+        out[col.key] = value if value is None or isinstance(value, (int, bool, str, dict, list)) else str(value)
+    return out
+
+
+# Portabilité (RGPD art. 20) : toutes les données de l'entreprise en JSON.
+@router.get("/current/export")
+def export_current_company(db: DbSession, membership: ActiveMembership) -> dict[str, Any]:
+    require_admin(membership)
+    cid = membership.company_id
+    company = db.get(Company, cid)
+    if company is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
+    members = db.execute(
+        select(Membership, User).join(User, User.id == Membership.user_id).where(Membership.company_id == cid)
+    ).all()
+    quotes = db.scalars(select(Quote).where(Quote.company_id == cid)).all()
+    return {
+        "company": _row(company),
+        "members": [
+            {"email": u.email, "first_name": u.first_name, "last_name": u.last_name, "role": m.role}
+            for m, u in members
+        ],
+        "leads": [_row(x) for x in db.scalars(select(Lead).where(Lead.company_id == cid))],
+        "conversations": [
+            _row(x, exclude=("flow_state",))
+            for x in db.scalars(select(Conversation).where(Conversation.company_id == cid))
+        ],
+        "quotes": [
+            {**_row(q, exclude=("sent_pdf",)), "lines": [_row(line) for line in q.lines]}
+            for q in quotes
+        ],
+        "audit_logs": [_row(x) for x in db.scalars(select(AuditLog).where(AuditLog.company_id == cid))],
+    }
+
+
+class CompanyDeleteIn(BaseModel):
+    confirm: str
+
+
+# Effacement (RGPD art. 17) : supprime l'entreprise et toutes ses données (cascade).
+@router.delete("/current", status_code=status.HTTP_204_NO_CONTENT)
+def delete_current_company(
+    payload: CompanyDeleteIn, db: DbSession, membership: ActiveMembership
+) -> None:
+    if membership.role != "owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Action réservée aux administrateurs")
+    company = db.get(Company, membership.company_id)
+    if company is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
+    if payload.confirm.strip() != company.name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Confirmation invalide")
+    db.delete(company)
+    db.commit()

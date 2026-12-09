@@ -11,6 +11,7 @@ from tests.conftest import register
 QUOTE_BODY = {
     "clientName": "Client Test",
     "clientEmail": "client@example.fr",
+    "clientAddress": "3 rue des Lilas, 69001 Lyon",
     "vatRate": 0.2,
     "lines": [{"label": "Peinture", "quantity": 10, "unitPrice": 28, "unit": "m2"}],
 }
@@ -215,7 +216,7 @@ def test_envoi_devis_par_email(client, monkeypatch):
     )
     # Le rendu WeasyPrint exige des deps système : mocké ici (couvert par test_quote_pdf).
     monkeypatch.setattr(
-        "app.api.v1.quotes.render_quote_pdf", lambda quote, company: b"%PDF-fake"
+        "app.api.v1.quotes.render_quote_pdf", lambda quote, company, template=None: b"%PDF-fake"
     )
 
     headers = register(client)
@@ -251,6 +252,7 @@ def test_reset_password_flow(client, monkeypatch):
     monkeypatch.setattr("app.api.v1.auth.send_email", lambda **kw: emails.append(kw))
 
     register(client)
+    emails.clear()  # e-mail de vérification envoyé à l'inscription
     # Email inconnu : même réponse (pas d'énumération), aucun envoi.
     assert client.post("/api/v1/auth/forgot-password", json={"email": "inconnu@x.fr"}).status_code == 204
     assert emails == []
@@ -259,17 +261,17 @@ def test_reset_password_flow(client, monkeypatch):
     assert len(emails) == 1
     token = emails[0]["html"].split("token=")[1].split('"')[0]
 
-    r = client.post("/api/v1/auth/reset-password", json={"token": token, "password": "nouveau-mdp-1"})
+    r = client.post("/api/v1/auth/reset-password", json={"token": token, "password": "nouveau-mdp-123"})
     assert r.status_code == 204
 
     # L'ancien mot de passe ne marche plus, le nouveau oui, le token est consommé.
-    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse"}).status_code == 401
-    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "nouveau-mdp-1"}).status_code == 200
-    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "autre-mdp-1"}).status_code == 400
+    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12"}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "nouveau-mdp-123"}).status_code == 200
+    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "autre-mdp-1234"}).status_code == 400
 
 
 def test_reset_password_token_invalide(client):
-    r = client.post("/api/v1/auth/reset-password", json={"token": "bidon", "password": "nouveau-mdp-1"})
+    r = client.post("/api/v1/auth/reset-password", json={"token": "bidon", "password": "nouveau-mdp-123"})
     assert r.status_code == 400
 
 
@@ -346,7 +348,7 @@ def test_email_devis_echappe_le_html(client, monkeypatch):
     sent: list[dict] = []
     monkeypatch.setattr("app.services.quote_mailer.send_email", lambda **kw: sent.append(kw))
     monkeypatch.setattr(
-        "app.api.v1.quotes.render_quote_pdf", lambda quote, company: b"%PDF-fake"
+        "app.api.v1.quotes.render_quote_pdf", lambda quote, company, template=None: b"%PDF-fake"
     )
 
     headers = register(client)

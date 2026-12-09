@@ -1,0 +1,60 @@
+# Reverse proxy de prod : HTTPS automatique (Let's Encrypt) géré par Caddy.
+# Variable lue depuis backend/.env.prod : DOMAIN.
+#   https://{DOMAIN}          → dashboard React (dashboard/dist)
+#   https://api.{DOMAIN}      → backend FastAPI
+#   https://cdn.{DOMAIN}      → widget embarquable (widget/src, modules ES)
+(securite) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+{$DOMAIN}, www.{$DOMAIN} {
+	import securite
+	@www host www.{$DOMAIN}
+	redir @www https://{$DOMAIN}{uri} permanent
+
+	root * /srv/dashboard
+	header X-Frame-Options "DENY"
+	# CSP : scripts du build uniquement (ni inline ni eval), API sur api.<domaine>,
+	# aperçus PDF de jsPDF (URL blob: dans une iframe : frame-src, et object-src pour
+	# les navigateurs qui les affichent comme un plugin). Styles inline autorisés : le
+	# document PDF hérite de cette politique et la visionneuse de Chrome en utilise.
+	# Logos en data:, photos de la landing (Pexels, Unsplash).
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN}; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	# SPA : toute route inconnue renvoie index.html
+	try_files {path} /index.html
+	file_server
+
+	# Fichiers versionnés (hash dans le nom) : cache long. Le reste (index.html et
+	# routes de la SPA) est revalidé : un ancien index.html réclamerait sinon, après un
+	# déploiement, des fichiers que le CD a supprimés (rsync --delete).
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@pages not path /assets/*
+	header @pages Cache-Control "no-cache"
+}
+
+api.{$DOMAIN} {
+	import securite
+	# Garde-fou global sur la taille des requêtes ; le backend applique ensuite ses
+	# limites par route (2 Mio par défaut, 12 Mio pour les modèles de devis).
+	request_body {
+		max_size 16MB
+	}
+	reverse_proxy backend:8000
+}
+
+cdn.{$DOMAIN} {
+	import securite
+	root * /srv/widget
+	# Le widget est chargé depuis les sites des artisans
+	header Access-Control-Allow-Origin "*"
+	header Cache-Control "public, max-age=300"
+	file_server
+}

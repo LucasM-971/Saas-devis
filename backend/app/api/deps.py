@@ -1,11 +1,12 @@
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import decode_token
+from app.config import settings
+from app.core.security import decode_token, token_version
 from app.database import get_db
 from app.models import Membership, User
 
@@ -13,9 +14,18 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 DbSession = Annotated[Session, Depends(get_db)]
 
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+# Compte démo public : ses identifiants sont publiés, il ne doit rien pouvoir modifier.
+def is_demo_account(user: User) -> bool:
+    demo_email = settings.demo_account_email.strip().lower()
+    return bool(demo_email) and (user.email or "").strip().lower() == demo_email
+
 
 # Récupère l'utilisateur authentifié à partir du token Bearer.
 def get_current_user(
+    request: Request,
     db: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> User:
@@ -32,6 +42,12 @@ def get_current_user(
     user = db.get(User, user_pk)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable")
+    if token_version(credentials.credentials) != (user.token_version or 0):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
+    # Lecture seule quel que soit le rôle : ni création d'entreprise, ni suppression
+    # du compte, ni déconnexion globale, ni envoi d'e-mail, ni appel à l'IA.
+    if request.method not in SAFE_METHODS and is_demo_account(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte de démonstration en lecture seule")
     return user
 
 

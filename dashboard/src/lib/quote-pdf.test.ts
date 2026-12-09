@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { companyIdentityLines, legalMentions } from './quote-pdf';
+import type { Quote } from '../types';
+import { buildQuotePdf, companyIdentityLines, legalMentions } from './quote-pdf';
 
 describe('companyIdentityLines', () => {
   it('n’affiche que les champs renseignés', () => {
@@ -9,10 +10,7 @@ describe('companyIdentityLines', () => {
       apeCode: '4334Z',
       address: '1 rue des Artisans, Paris',
     });
-    expect(lines).toEqual([
-      '1 rue des Artisans, Paris',
-      'SIRET 12345678900010 · APE 4334Z',
-    ]);
+    expect(lines).toEqual(['1 rue des Artisans, Paris', 'SIRET 12345678900010 · APE 4334Z']);
   });
 
   it('assemble forme juridique et capital social', () => {
@@ -60,5 +58,24 @@ describe('legalMentions', () => {
       mediatorUrl: 'https://cm2c.net',
     });
     expect(mentions.some((m) => m.includes('CM2C') && m.includes('https://cm2c.net'))).toBe(true);
+  });
+});
+
+describe('buildQuotePdf', () => {
+  it('écrit la remise dans un encodage que la police du PDF sait afficher', () => {
+    const quote: Quote = {
+      id: 'q1',
+      reference: 'DEV-TEST',
+      clientName: 'Client',
+      status: 'en_attente',
+      vatRate: 0.1,
+      discountType: 'percent',
+      discountValue: 5,
+      createdAt: '2026-01-15',
+      lines: [{ id: '1', label: 'Peinture', unit: 'flat', quantity: 1, unitPrice: 2469 }],
+    };
+    // Un caractère hors WinAnsi fait passer la ligne en UTF-16 : les chiffres
+    // ne se suivent plus dans le flux du PDF.
+    expect(buildQuotePdf(quote, 'Acme').output()).toContain('123,45');
   });
 });

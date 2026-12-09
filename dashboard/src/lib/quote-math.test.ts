@@ -25,11 +25,17 @@ describe('computeQuoteTotals', () => {
       lines: [line(2, 100), line(1, 50)],
       vatRate: 0.2,
     });
-    expect(totals).toEqual({ subtotal: 250, discount: 0, netSubtotal: 250, vat: 50, total: 300 });
+    expect(totals).toMatchObject({
+      subtotal: 250,
+      discount: 0,
+      netSubtotal: 250,
+      vat: 50,
+      total: 300,
+    });
   });
 
   it('gère un devis vide', () => {
-    expect(computeQuoteTotals({ lines: [], vatRate: 0.2 })).toEqual({
+    expect(computeQuoteTotals({ lines: [], vatRate: 0.2 })).toMatchObject({
       subtotal: 0,
       discount: 0,
       netSubtotal: 0,
@@ -92,5 +98,31 @@ describe('remises', () => {
     expect(computeDiscount(100, null, 10)).toBe(0);
     expect(computeDiscount(100, 'percent', 0)).toBe(0);
     expect(computeDiscount(100, 'amount', -5)).toBe(0);
+  });
+});
+
+describe('TVA par ligne', () => {
+  it('ventile la TVA par taux et répartit la remise', () => {
+    const totals = computeQuoteTotals({
+      vatRate: 0.2,
+      discountType: 'amount',
+      discountValue: 10.01,
+      lines: [
+        { id: '1', label: 'Fourniture', quantity: 1, unitPrice: 100 },
+        { id: '2', label: 'Pose', quantity: 1, unitPrice: 100, vatRate: 0.1 },
+      ],
+    });
+    expect(totals.vatBreakdown.map((b) => b.rate)).toEqual([0.2, 0.1]);
+    expect(totals.vatBreakdown.reduce((s, b) => s + b.base, 0)).toBeCloseTo(189.99, 2);
+    expect(totals.total).toBeCloseTo(totals.netSubtotal + totals.vat, 2);
+  });
+
+  it('garde un seul taux quand les lignes suivent le devis', () => {
+    const totals = computeQuoteTotals({
+      vatRate: 0.2,
+      lines: [{ id: '1', label: 'x', quantity: 2, unitPrice: 50 }],
+    });
+    expect(totals.vatBreakdown).toEqual([{ rate: 0.2, base: 100, amount: 20 }]);
+    expect(totals.total).toBe(120);
   });
 });

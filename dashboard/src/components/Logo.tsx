@@ -2,7 +2,7 @@ import { cn } from '@/lib/cn';
 
 type Props = { showText?: boolean; className?: string };
 
-// Marque Devis AI : pastille indigo (lignes = un devis) + nom du produit.
+// Marque Quotra : pastille indigo (lignes = un devis) + nom du produit.
 export function Logo({ showText = true, className }: Props) {
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
@@ -18,7 +18,7 @@ export function Logo({ showText = true, className }: Props) {
       </span>
       {showText && (
         <span className="text-[15px] font-medium text-slate-900">
-          Devis AI
+          Quotra
         </span>
       )}
     </span>

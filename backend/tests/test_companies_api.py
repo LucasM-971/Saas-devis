@@ -76,7 +76,7 @@ def test_mise_a_jour_mentions_legales(client):
 
 def test_valeurs_par_defaut_mentions_legales(client):
     """Une entreprise fraîche n'a aucune mention légale (hors franchise TVA = false)."""
-    headers = register(client)
+    headers = register(client, legal=False)
     body = client.get("/api/v1/companies/current", headers=headers).json()
     assert body["legalForm"] is None
     assert body["insuranceName"] is None

@@ -6,10 +6,12 @@ from app.schemas.company import CompanyDetailOut
 # Longueurs alignées sur les colonnes
 class RegisterIn(BaseModel):
     email: EmailStr = Field(max_length=255)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
     company_name: str = Field(min_length=1, max_length=150)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
+    # Case « J'accepte les CGU/CGV » : doit valoir True, tracée avec sa version.
+    accept_terms: bool = False
 
 
 class LoginIn(BaseModel):
@@ -32,6 +34,7 @@ class UserOut(BaseModel):
     email: str
     first_name: str | None = None
     last_name: str | None = None
+    email_verified: bool = False
     notification_prefs: dict[str, bool] = {}
     memberships: list[MembershipOut] = []
 

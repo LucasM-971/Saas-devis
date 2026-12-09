@@ -2,12 +2,13 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, DbSession
+from app.core.rate_limit import PREVIEW_LIMITER, check_llm_budget, check_rate_limit
 from app.llm import client as llm
 from app.llm.schemas import ChatPreviewRequest, ChatResponse
 from app.models import Company, WidgetSettings
 from app.schemas.widget import WidgetSettingsIn, WidgetSettingsOut
 from app.services import audit_service
-from app.services.permissions import require_admin
+from app.services.permissions import require_admin, require_writer
 from app.services.widget_kb import kb_from_config
 
 router = APIRouter(prefix="/api/v1/widget", tags=["widget"])
@@ -75,6 +76,10 @@ def put_settings(
 def preview_message(
     payload: ChatPreviewRequest, db: DbSession, membership: ActiveMembership
 ) -> ChatResponse:
+    # Chaque aperçu est un appel IA payant : pas pour les lecteurs, et plafonné.
+    require_writer(membership)
+    check_rate_limit(PREVIEW_LIMITER, f"user:{membership.user_id}")
+    check_llm_budget(membership.company_id)
     company = db.get(Company, membership.company_id)
     try:
         return llm.generate_reply(

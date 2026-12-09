@@ -1,10 +1,9 @@
-import os
 import uuid
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
@@ -13,16 +12,13 @@ from app.llm import extractor
 from app.llm.schemas import ExtractedCustomer, ExtractedLineItem, ExtractionResult
 from app.main import app
 from app.models import Company, Lead, PriceItem, Quote, Service, ServiceZone
-
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
-)
+from tests.conftest import drop_test_tables, make_test_engine
 
 
 @pytest.fixture
 def env():
     try:
-        engine = create_engine(TEST_URL)
+        engine = make_test_engine()
         engine.connect().close()
     except Exception:
         pytest.skip("MySQL de test indisponible")
@@ -40,7 +36,7 @@ def env():
     app.dependency_overrides[get_db] = override_get_db
     yield TestingSession, TestClient(app)
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
+    drop_test_tables(engine)
 
 
 def _seed(TestingSession):
@@ -82,7 +78,7 @@ def test_conversation_donne_un_devis(env, monkeypatch):
         return ExtractionResult(
             service_slug="peinture",
             postal_code="75016",
-            customer=ExtractedCustomer(first_name="Alice", email="alice@example.fr"),
+            customer=ExtractedCustomer(first_name="Alice", last_name="Martin", email="alice@example.fr"),
             items=[ExtractedLineItem(price_item_id=str(item_id), quantity=24)],
         )
 
@@ -117,7 +113,7 @@ def test_hors_zone_donne_un_lead(env, monkeypatch):
         return ExtractionResult(
             service_slug="peinture",
             postal_code="13001",  # hors zone desservie
-            customer=ExtractedCustomer(first_name="Bob", phone="0600000000"),
+            customer=ExtractedCustomer(first_name="Bob", last_name="Durand", phone="0600000000"),
             items=[ExtractedLineItem(price_item_id=str(item_id), quantity=10)],
         )
 
@@ -170,7 +166,7 @@ def test_quota_atteint_donne_un_lead(env, monkeypatch):
         return ExtractionResult(
             service_slug="peinture",
             postal_code="75016",
-            customer=ExtractedCustomer(first_name="Chloé", email="chloe@example.fr"),
+            customer=ExtractedCustomer(first_name="Chloé", last_name="Petit", email="chloe@example.fr"),
             items=[ExtractedLineItem(price_item_id=str(item_id), quantity=12)],
         )
 

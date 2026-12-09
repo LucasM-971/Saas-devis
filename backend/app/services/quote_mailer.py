@@ -11,7 +11,9 @@ def _eur(value: Decimal | float) -> str:
     return f"{Decimal(value):.2f}".replace(".", ",") + " €"
 
 
-def send_quote_email(quote: Quote, company: Company, pdf: bytes) -> None:
+def send_quote_email(
+    quote: Quote, company: Company, pdf: bytes, *, reply_to: str | None = None
+) -> None:
     assert quote.customer_email, "e-mail client requis"
     client_name = " ".join(
         p for p in [quote.customer_first_name, quote.customer_last_name] if p
@@ -37,4 +39,5 @@ def send_quote_email(quote: Quote, company: Company, pdf: bytes) -> None:
         subject=f"Votre devis {quote.reference} — {company.name}",
         html=html,
         attachments=[(f"devis-{quote.reference}.pdf", pdf, "application/pdf")],
+        reply_to=reply_to,
     )

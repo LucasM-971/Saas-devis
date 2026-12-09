@@ -63,7 +63,7 @@ export default function Register() {
             id="password"
             type="password"
             autoComplete="new-password"
-            placeholder="8 caractères minimum"
+            placeholder="12 caractères minimum"
             invalid={!!errors.password}
             {...register('password')}
           />
@@ -88,9 +88,15 @@ export default function Register() {
         <div>
           <Checkbox
             id="rgpd"
-            label="J'accepte les conditions d'utilisation et la politique RGPD"
+            label="J'accepte les conditions générales d'utilisation et de vente"
             {...register('rgpd')}
           />
+          <p className="mt-1 text-xs text-stone-500">
+            Lire les{' '}
+            <Link to="/cgu" target="_blank" className="underline">CGU / CGV</Link>. Vos données
+            sont traitées pour gérer votre compte, voir la{' '}
+            <Link to="/confidentialite" target="_blank" className="underline">politique de confidentialité</Link>.
+          </p>
           {errors.rgpd && <p className="mt-1 text-xs text-danger">{errors.rgpd.message}</p>}
         </div>
 

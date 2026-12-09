@@ -74,6 +74,8 @@ class WidgetSettingsOut(BaseModel):
 class WidgetConfigOut(BaseModel):
     company_public_id: str
     company_name: str
+    # Politique de confidentialité affichée avant la collecte (RGPD art. 13).
+    privacy_url: str = ""
     primary_color: str = "#2563EB"
     greeting_message: str | None = None
     avatar_url: str | None = None

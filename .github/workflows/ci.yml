@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [dev, staging, prod]
+    branches: [main, dev, staging, prod]
   pull_request:
-    branches: [dev, staging, prod]
+    branches: [main, dev, staging, prod]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,9 @@ jobs:
       - name: Tests unitaires
         run: npm run test
       - name: Build de production
+        env:
+          # Valeur factice : la CI vérifie seulement que le build passe.
+          VITE_API_URL: https://api.example.invalid
         run: npm run build
       - name: Audit des dépendances (prod, high+)
         run: npm audit --omit=dev --audit-level=high

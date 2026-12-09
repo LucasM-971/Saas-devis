@@ -1,7 +1,11 @@
 // Client HTTP de l'API ; ajoute token et entreprise active.
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
-const STORAGE_KEY = 'devis-ai-auth';
+// URL de l'API (https://api.<domaine> en prod, imposée au build par vite.config.ts).
+// Vide = même origine (proxy Vite en dev Docker). Sans variable, seul le dev local
+// vise http://localhost:8000 : un build de production ne pointe jamais sur localhost.
+const CONFIGURED_API_URL = import.meta.env.VITE_API_URL as string | undefined;
+export const BASE_URL = CONFIGURED_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
+const STORAGE_KEY = 'quotra-auth';
 
 function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -43,6 +47,14 @@ const MESSAGES: Record<number, string> = {
   10005: 'Un compte existe déjà avec cet e-mail. Connectez-vous.',
   10006: 'Ce lien est invalide ou a expiré. Demandez-en un nouveau.',
   10008: 'Mot de passe incorrect pour ce compte existant.',
+  10009: 'Vous devez accepter les conditions générales pour créer un compte.',
+  10010: 'Trop de tentatives échouées : compte bloqué 15 minutes.',
+  10011:
+    "Vous êtes seul propriétaire d'une entreprise : supprimez-la ou transmettez-la avant de supprimer votre compte.",
+  10012: 'Confirmation incorrecte.',
+  10013: 'Le mot de passe doit contenir au moins 12 caractères.',
+  10014:
+    "Confirmez d'abord votre adresse e-mail (lien envoyé à l'inscription) pour envoyer des e-mails.",
   10429: 'Trop de tentatives. Réessayez dans quelques minutes.',
   11001: 'Aucune entreprise active. Sélectionnez ou créez une entreprise.',
   11002: 'Action réservée aux administrateurs.',
@@ -51,9 +63,12 @@ const MESSAGES: Record<number, string> = {
   11005: "Seul le propriétaire peut changer d'abonnement.",
   11006: 'Seul un propriétaire peut modifier un propriétaire.',
   11007: 'Seul un propriétaire peut retirer un propriétaire.',
+  11008:
+    'Compte de démonstration : lecture seule. Créez un compte gratuit pour essayer cette action.',
   12001: 'Quota atteint. Passez au plan Premium dans Paramètres pour continuer.',
   12002: 'Fonctionnalité Premium : passez au plan Premium dans Paramètres.',
   12003: 'Gérer plusieurs entreprises nécessite le plan Premium.',
+  12005: "Limite quotidienne d'envois atteinte. Réessayez demain ou contactez le support.",
   20003: 'Code postal invalide.',
   21003: "L'entreprise doit garder au moins un propriétaire.",
   21005: "Cette personne fait déjà partie de l'équipe.",
@@ -65,8 +80,11 @@ const MESSAGES: Record<number, string> = {
   30005: "Renseignez l'e-mail du client avant d'envoyer le devis.",
   30006: "Validez le devis avant de l'envoyer.",
   30007: 'Seul un brouillon peut être supprimé.',
+  30008:
+    "Mentions obligatoires manquantes : complétez dans Paramètres l'adresse, le SIRET, l'assurance décennale (assureur, contrat, couverture) et le médiateur de la consommation, et l'adresse du client sur le devis.",
   31002: 'Ce prospect a déjà été converti.',
   50002: "L'envoi d'e-mails n'est pas configuré.",
+  90413: 'Contenu trop volumineux : réduisez la taille du fichier ou des images, puis réessayez.',
   90422: 'Certaines informations saisies sont invalides. Vérifiez le formulaire.',
   [NETWORK_ERROR_CODE]: 'Connexion impossible. Vérifiez votre réseau et réessayez.',
 };
@@ -84,6 +102,10 @@ export function extractCode(body: unknown, status: number): number {
   return 90000 + status;
 }
 
+// Codes signifiant que le token n'est plus utilisable : la session doit être fermée.
+export const SESSION_EXPIRED_CODES: ReadonlySet<number> = new Set([10001, 10002, 10003]);
+export const SESSION_EXPIRED_EVENT = 'quotra:session-expired';
+
 async function toApiError(res: Response): Promise<ApiError> {
   let body: unknown;
   try {
@@ -91,7 +113,12 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     /* corps non-JSON */
   }
-  return new ApiError(extractCode(body, res.status), res.status);
+  const error = new ApiError(extractCode(body, res.status), res.status);
+  // Prévient l'AuthProvider : il déconnecte et le routeur renvoie vers /login.
+  if (SESSION_EXPIRED_CODES.has(error.code) && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return error;
 }
 
 // fetch sans message navigateur exposé (« Failed to fetch »…)
@@ -131,7 +158,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
-  delete: <T = null>(path: string) => request<T>('DELETE', path),
+  delete: <T = null>(path: string, body?: unknown) => request<T>('DELETE', path, body),
   upload,
 };
 

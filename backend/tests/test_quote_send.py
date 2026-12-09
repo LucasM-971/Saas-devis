@@ -12,6 +12,7 @@ from tests.conftest import register
 BODY = {
     "clientName": "Alice Martin",
     "clientEmail": "alice@example.fr",
+    "clientAddress": "3 rue des Lilas, 69001 Lyon",
     "vatRate": 0.2,
     "lines": [{"label": "Peinture murs", "quantity": 24, "unitPrice": 45, "unit": "m2"}],
 }
@@ -27,7 +28,7 @@ def _quote_pret(client, headers) -> str:
 
 
 def test_envoi_reussi_stocke_le_pdf_et_les_statuts(client, db_sessionmaker, monkeypatch):
-    monkeypatch.setattr(quotes_api, "render_quote_pdf", lambda quote, company: FAKE_PDF)
+    monkeypatch.setattr(quotes_api, "render_quote_pdf", lambda quote, company, template=None: FAKE_PDF)
     headers = register(client)
     quote_id = _quote_pret(client, headers)
 
@@ -45,11 +46,11 @@ def test_envoi_reussi_stocke_le_pdf_et_les_statuts(client, db_sessionmaker, monk
 
 
 def test_echec_smtp_ne_marque_jamais_envoye(client, db_sessionmaker, monkeypatch):
-    monkeypatch.setattr(quotes_api, "render_quote_pdf", lambda quote, company: FAKE_PDF)
+    monkeypatch.setattr(quotes_api, "render_quote_pdf", lambda quote, company, template=None: FAKE_PDF)
     headers = register(client)
     quote_id = _quote_pret(client, headers)
 
-    def boom(quote, company, pdf):
+    def boom(quote, company, pdf, **kwargs):
         raise smtplib.SMTPException("connexion refusée")
 
     monkeypatch.setattr(quotes_api, "send_quote_email", boom)
@@ -66,7 +67,7 @@ def test_echec_smtp_ne_marque_jamais_envoye(client, db_sessionmaker, monkeypatch
 
     # Un nouveau clic réessaie : l'envoi redevenu possible aboutit.
     monkeypatch.setattr(
-        quotes_api, "send_quote_email", lambda quote, company, pdf: None
+        quotes_api, "send_quote_email", lambda quote, company, pdf, **kwargs: None
     )
     retry = client.post(f"/api/v1/quotes/{quote_id}/send", headers=headers)
     assert retry.status_code == 200
@@ -76,7 +77,7 @@ def test_echec_smtp_ne_marque_jamais_envoye(client, db_sessionmaker, monkeypatch
 def test_pdf_indisponible_renvoie_503(client, monkeypatch):
     from app.services.quote_pdf import PdfUnavailable
 
-    def boom(quote, company):
+    def boom(quote, company, template=None):
         raise PdfUnavailable("pango absent")
 
     monkeypatch.setattr(quotes_api, "render_quote_pdf", boom)

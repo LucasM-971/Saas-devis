@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { ApiError, CLIENT_ERROR_CODE, extractCode, userMessage } from './api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  api,
+  ApiError,
+  CLIENT_ERROR_CODE,
+  extractCode,
+  SESSION_EXPIRED_EVENT,
+  userMessage,
+} from './api';
 
 // L'utilisateur ne voit qu'un code, jamais le message technique.
 describe('extractCode', () => {
@@ -28,5 +35,33 @@ describe('userMessage', () => {
     const msg = userMessage(new TypeError('Cannot read properties of undefined'));
     expect(msg).toBe(`Une erreur est survenue (code ${CLIENT_ERROR_CODE}).`);
     expect(msg).not.toContain('undefined');
+  });
+});
+
+describe('session expirée', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const respond = (status: number, code: number) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ code }), { status })),
+    );
+
+  it('émet l’événement de déconnexion sur un token expiré', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    respond(401, 10002);
+    await expect(api.get('/api/v1/quotes')).rejects.toBeInstanceOf(ApiError);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne déconnecte pas sur un mauvais mot de passe', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    respond(401, 10004);
+    await expect(api.post('/api/v1/auth/login', {})).rejects.toBeInstanceOf(ApiError);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+    expect(listener).not.toHaveBeenCalled();
   });
 });

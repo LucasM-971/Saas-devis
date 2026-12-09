@@ -12,12 +12,14 @@ from sqlalchemy import select
 from app.api.deps import ActiveMembership, DbSession
 from app.config import settings
 from app.core.rate_limit import AUTH_LIMITER, rate_limited
+from app.core.legal import TERMS_VERSION
 from app.core.security import create_access_token, hash_password, verify_password
 from app.email.sender import render_template, send_email
 from app.models import Company, Invitation, Membership, User
 from app.schemas.auth import TokenOut
 from app.services import audit_service
-from app.services.permissions import require_admin
+from app.services.permissions import require_admin, require_verified_email
+from app.services.send_caps import assert_invitation_cap
 
 router = APIRouter(prefix="/api/v1/invitations", tags=["invitations"])
 
@@ -64,7 +66,9 @@ class LookupOut(BaseModel):
 class AcceptIn(BaseModel):
     token: str = Field(max_length=64)
     # Nouveau compte : mot de passe à créer ; compte existant : mot de passe actuel.
-    password: str = Field(min_length=8, max_length=128)
+    # Longueur minimale (12) vérifiée seulement à la création : un compte existant
+    # peut avoir un mot de passe antérieur plus court.
+    password: str = Field(min_length=1, max_length=128)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
 
@@ -73,6 +77,8 @@ class AcceptIn(BaseModel):
 @router.post("", response_model=InviteOut, status_code=status.HTTP_201_CREATED)
 def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> InviteOut:
     require_admin(membership)
+    require_verified_email(db.get(User, membership.user_id))
+    assert_invitation_cap(db, membership.company_id)
     if payload.role not in INVITABLE_ROLES:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Rôle non attribuable")
 
@@ -115,13 +121,14 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
     )
     send_email(
         to=payload.email,
-        subject=f"Invitation à rejoindre {company.name} sur Devis AI",
+        subject=f"Invitation à rejoindre {company.name} sur Quotra",
         html=render_template(
             "invite_user.html",
             company_name=html.escape(company.name),
             inviter_name=html.escape(inviter_name),
             role_label=ROLE_LABELS[payload.role],
             invite_url=f"{settings.frontend_url}/accept-invite?token={token}",
+            privacy_url=f"{settings.frontend_url}/confidentialite",
         ),
     )
 
@@ -197,11 +204,18 @@ def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
 
     user = db.scalar(select(User).where(User.email == invitation.email))
     if user is None:
+        if len(payload.password) < 12:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Mot de passe trop court"
+            )
         user = User(
             email=invitation.email,
             password_hash=hash_password(payload.password),
             first_name=payload.first_name,
             last_name=payload.last_name,
+            # Acceptation des CGU par le clic « Accepter l'invitation » (mention affichée).
+            terms_version=TERMS_VERSION,
+            terms_accepted_at=datetime.now(timezone.utc).replace(tzinfo=None),
             email_verified_at=_now(),  # le lien d'invitation prouve l'adresse
         )
         db.add(user)
@@ -231,4 +245,4 @@ def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
         actor_user_id=user.id,
     )
     db.commit()
-    return TokenOut(access_token=create_access_token(str(user.id)))
+    return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))

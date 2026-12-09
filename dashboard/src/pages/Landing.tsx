@@ -49,7 +49,7 @@ function Reveal({
 
 // ─── Logo : wordmark seul ──────────────────────────────────────────────────────
 
-function DevisAILogo({ inverted = false }: { inverted?: boolean }) {
+function QuotraLogo({ inverted = false }: { inverted?: boolean }) {
   return (
     <span
       className={cn(
@@ -60,7 +60,7 @@ function DevisAILogo({ inverted = false }: { inverted?: boolean }) {
       <svg viewBox="0 0 24 24" className="size-5 text-orange-600" fill="none" aria-hidden="true">
         <path d="M6 7h11M6 12h13M6 17h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      Devis AI
+      Quotra
     </span>
   );
 }
@@ -183,7 +183,7 @@ function Header() {
       >
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center px-6 md:grid-cols-[1fr_auto_1fr]">
           <Link to="/" className="shrink-0">
-            <DevisAILogo />
+            <QuotraLogo />
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex">
@@ -410,7 +410,7 @@ function Metiers() {
 // Renseigner DEMO_VIDEO_SRC (ex. '/landing/dashboard-demo.mp4') suffit à basculer.
 const DEMO_VIDEO_SRC: string | null = null;
 const DEMO_POSTER_SRC = '/landing/dashboard-demo.webp';
-const DEMO_MEDIA_LABEL = "Tableau de bord Devis AI : demandes en attente, devis à valider, derniers devis et répartition par statut";
+const DEMO_MEDIA_LABEL = "Tableau de bord Quotra : demandes en attente, devis à valider, derniers devis et répartition par statut";
 
 function DemoMedia({ large = false }: { large?: boolean }) {
   const cls = cn('block h-auto w-full', large ? 'max-h-[90dvh] !w-auto max-w-[96vw]' : 'aspect-[16/10] object-cover object-left-top');
@@ -663,6 +663,12 @@ function Pricing() {
             );
           })}
         </div>
+        <p className="mx-auto mt-10 max-w-2xl text-center text-sm text-stone-500">
+          Pendant la bêta, l'offre Premium est gratuite. Vous serez prévenu au moins 30 jours
+          avant la fin de la bêta, avec le prix applicable ; aucun paiement ne sera demandé sans
+          votre accord. Prix indiqués hors taxes,{' '}
+          <Link to="/cgu" className="underline">voir les CGV</Link>.
+        </p>
       </div>
     </section>
   );
@@ -697,7 +703,7 @@ function Footer() {
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="grid gap-8 sm:grid-cols-3 sm:gap-12">
           <div>
-            <DevisAILogo />
+            <QuotraLogo />
             <p className="mt-3 text-sm text-stone-500">Le devis automatisé pour les artisans</p>
           </div>
 
@@ -714,16 +720,20 @@ function Footer() {
           <div>
             <h3 className="text-sm font-medium text-stone-900">Légal</h3>
             <ul className="mt-4 space-y-2 text-sm">
-              {['Mentions légales', 'CGU', 'Confidentialité'].map((l) => (
-                <li key={l}>
-                  <a href="#" className={linkCls}>{l}</a>
+              {[
+                ['Mentions légales', '/mentions-legales'],
+                ['CGU / CGV', '/cgu'],
+                ['Confidentialité', '/confidentialite'],
+              ].map(([l, to]) => (
+                <li key={to}>
+                  <Link to={to} className={linkCls}>{l}</Link>
                 </li>
               ))}
             </ul>
           </div>
         </div>
 
-        <p className="mt-12 border-t border-stone-900/10 pt-6 text-sm text-stone-400">© 2026 Devis AI</p>
+        <p className="mt-12 border-t border-stone-900/10 pt-6 text-sm text-stone-400">© 2026 Quotra</p>
       </div>
     </footer>
   );

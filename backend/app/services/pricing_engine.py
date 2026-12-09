@@ -22,6 +22,15 @@ class LineInput:
     unit: str
     unit_price: Decimal
     quantity: Decimal
+    # Taux propre à la ligne en % (None = taux du devis). Ex. 10 pour la rénovation.
+    tax_rate: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class VatBucket:
+    rate: Decimal  # en %
+    base: Decimal  # HT après remise répartie
+    amount: Decimal
 
 
 @dataclass(frozen=True)
@@ -31,6 +40,7 @@ class ComputedLine:
     unit_price: Decimal
     quantity: Decimal
     line_total: Decimal
+    tax_rate: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +52,7 @@ class QuoteComputation:
     tax_rate: Decimal
     tax_amount: Decimal
     total: Decimal
+    vat_breakdown: tuple[VatBucket, ...] = ()
 
 
 def compute_line_total(unit_price: Decimal, quantity: Decimal) -> Decimal:
@@ -75,13 +86,15 @@ def compute_quote(
             unit_price=line.unit_price,
             quantity=line.quantity,
             line_total=compute_line_total(line.unit_price, line.quantity),
+            tax_rate=line.tax_rate,
         )
         for line in lines
     ]
     subtotal = _money(sum((line.line_total for line in computed), Decimal(0)))
     discount_amount = compute_discount(subtotal, discount_type, discount_value)
     net_subtotal = _money(subtotal - discount_amount)
-    tax_amount = _money(net_subtotal * tax_rate / Decimal(100))
+    breakdown = compute_vat_breakdown(computed, tax_rate, subtotal, discount_amount)
+    tax_amount = _money(sum((b.amount for b in breakdown), Decimal(0)))
     total = _money(net_subtotal + tax_amount)
     return QuoteComputation(
         lines=computed,
@@ -91,4 +104,30 @@ def compute_quote(
         tax_rate=tax_rate,
         tax_amount=tax_amount,
         total=total,
+        vat_breakdown=breakdown,
     )
+
+
+# TVA ventilée par taux (CGI art. 242 nonies A). La remise globale est répartie
+# au prorata du HT de chaque taux ; le dernier taux absorbe l'écart d'arrondi.
+def compute_vat_breakdown(
+    lines: list[ComputedLine], default_rate: Decimal, subtotal: Decimal, discount: Decimal
+) -> tuple[VatBucket, ...]:
+    gross: dict[Decimal, Decimal] = {}
+    for line in lines:
+        rate = Decimal(line.tax_rate if line.tax_rate is not None else default_rate)
+        gross[rate] = gross.get(rate, Decimal(0)) + line.line_total
+    if not gross:
+        gross[Decimal(default_rate)] = Decimal(0)
+    rates = sorted(gross, reverse=True)
+    buckets: list[VatBucket] = []
+    remaining = discount
+    for i, rate in enumerate(rates):
+        if i == len(rates) - 1:
+            share = remaining
+        else:
+            share = _money(discount * gross[rate] / subtotal) if subtotal else Decimal(0)
+            remaining -= share
+        base = _money(gross[rate] - share)
+        buckets.append(VatBucket(rate=rate, base=base, amount=_money(base * rate / Decimal(100))))
+    return tuple(buckets)

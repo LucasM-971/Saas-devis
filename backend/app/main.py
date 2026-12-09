@@ -1,5 +1,4 @@
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
@@ -23,6 +22,13 @@ from app.api.v1 import (
 )
 from app.config import settings
 from app.core.errors import install_error_handlers
+from app.core.http_security import (
+    PUBLIC_API_PREFIXES,
+    BodySizeLimitMiddleware,
+    PathCORSMiddleware,
+    SecurityHeadersMiddleware,
+    scrub_event,
+)
 from app.database import engine
 
 # Sentry optionnel
@@ -30,20 +36,47 @@ if settings.sentry_dsn:
     try:
         import sentry_sdk
 
-        sentry_sdk.init(dsn=settings.sentry_dsn, traces_sample_rate=0)
+        sentry_sdk.init(
+            dsn=settings.sentry_dsn,
+            traces_sample_rate=0,
+            send_default_pii=False,
+            before_send=scrub_event,
+        )
     except ImportError:  # pragma: no cover — sentry-sdk absent de l'environnement
         pass
 
-app = FastAPI(title="Devis AI API", version="0.1.0")
 
-# CORS ouvert pour le widget ; auth Bearer donc pas de credentials
+# Swagger, ReDoc et schéma OpenAPI en dev seulement : en prod, ils donneraient à
+# n'importe qui la carte complète de l'API (routes, paramètres, schémas).
+def docs_urls(environment: str) -> dict[str, None]:
+    if environment == "prod":
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {}
+
+
+app = FastAPI(title="Quotra API", version="0.1.0", **docs_urls(settings.environment))
+
+MIB = 1024 * 1024
+# Taille des requêtes : 2 Mio par défaut ; plus pour les modèles de devis (logo et fond
+# en data URL, 10 M caractères au plus) et pour l'import de fichier. Ajoutée avant le
+# CORS (donc à l'intérieur) pour que le navigateur puisse lire la réponse 413.
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    BodySizeLimitMiddleware,
+    default=2 * MIB,
+    limits=(
+        (quote_templates.router.prefix, 12 * MIB),
+        (f"{quotes.router.prefix}/import", quotes.MAX_IMPORT_BYTES + MIB // 4),
+    ),
 )
+
+# CORS : ouvert uniquement pour le chat public (widget sur les sites des artisans),
+# restreint au dashboard pour le reste de l'API.
+app.add_middleware(
+    PathCORSMiddleware,
+    public_prefixes=PUBLIC_API_PREFIXES,
+    dashboard_origins=[settings.frontend_url.rstrip("/")],
+)
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Erreurs → {"code": N} uniquement ; détail journalisé côté serveur
 install_error_handlers(app)

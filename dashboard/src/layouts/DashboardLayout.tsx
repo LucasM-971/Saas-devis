@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { PageTransition } from '@/components/PageTransition';
 import { Sidebar } from '@/components/Sidebar';
 import { Topbar } from '@/components/Topbar';
+import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function DashboardLayout() {
@@ -62,6 +63,7 @@ export default function DashboardLayout() {
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Topbar onMenuToggle={() => setSidebarOpen((v) => !v)} />
+          <VerifyEmailBanner />
           <main className={`flex-1 ${noScroll ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-6 xl:px-8`}>
             <div className="mx-auto max-w-6xl">
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}

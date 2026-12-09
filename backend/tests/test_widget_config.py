@@ -1,24 +1,19 @@
-import os
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
 from app.database import Base, get_db
 from app.main import app
-
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
-)
+from tests.conftest import drop_test_tables, make_test_engine
 
 
 @pytest.fixture
 def client():
     try:
-        engine = create_engine(TEST_URL)
+        engine = make_test_engine()
         engine.connect().close()
     except Exception:
         pytest.skip("MySQL de test indisponible")
@@ -36,13 +31,13 @@ def client():
     app.dependency_overrides[get_db] = override_get_db
     yield TestClient(app)
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
+    drop_test_tables(engine)
 
 
 def _register(client, email="pro@acme.fr"):
     token = client.post(
         "/api/v1/auth/register",
-        json={"email": email, "password": "motdepasse", "company_name": "Acme"},
+        json={"accept_terms": True, "email": email, "password": "motdepasse12", "company_name": "Acme"},
     ).json()["access_token"]
     return token
 

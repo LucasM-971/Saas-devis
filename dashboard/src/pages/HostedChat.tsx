@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Bot, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ChatThread } from '@/components/chat/ChatThread';
@@ -117,7 +117,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
             </span>
             <div>
               <p className="text-sm font-semibold leading-none">{cfg.companyName}</p>
-              <p className="mt-0.5 text-xs text-white/70">Assistant · répond instantanément</p>
+              <p className="mt-0.5 text-xs text-white/70">Assistant IA · répond instantanément</p>
             </div>
           </div>
           <button
@@ -171,9 +171,13 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
         />
 
         <p className="bg-slate-50 px-4 py-2 text-center text-[11px] text-slate-400">
-          Vos coordonnées servent uniquement à l'établissement de votre devis par{' '}
-          {cfg.companyName} et sont conservées 12 mois.{' '}
-          Propulsé par <span className="font-semibold text-slate-500">Devis AI</span>
+          Vous échangez avec un assistant automatisé (IA). Vos réponses, dont vos coordonnées, sont
+          transmises à {cfg.companyName}, responsable du traitement, pour établir votre devis, via
+          Quotra (sous-traitant). Ne communiquez pas d'informations de santé.{' '}
+          <Link to="/confidentialite" target="_blank" className="underline">
+            Vos données et vos droits
+          </Link>
+          .{' '}Propulsé par <span className="font-semibold text-slate-500">Quotra</span>
         </p>
       </div>
     </div>

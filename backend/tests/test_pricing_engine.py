@@ -96,3 +96,31 @@ def test_sans_remise_le_ht_net_egale_le_ht():
     quote = compute_quote([line("45", "24")], tax_rate=Decimal("20"))
     assert quote.discount_amount == Decimal("0.00")
     assert quote.net_subtotal == quote.subtotal
+
+
+def test_tva_par_ligne_ventilee_par_taux():
+    lines = [line("1000", "1"), LineInput("pose", "unit", Decimal("500"), Decimal("1"), Decimal("10")),
+             LineInput("isolation", "unit", Decimal("200"), Decimal("1"), Decimal("5.5"))]
+    quote = compute_quote(lines, tax_rate=Decimal("20"))
+    rates = {b.rate: (b.base, b.amount) for b in quote.vat_breakdown}
+    assert rates[Decimal("20")] == (Decimal("1000.00"), Decimal("200.00"))
+    assert rates[Decimal("10")] == (Decimal("500.00"), Decimal("50.00"))
+    assert rates[Decimal("5.5")] == (Decimal("200.00"), Decimal("11.00"))
+    assert quote.tax_amount == Decimal("261.00")
+    assert quote.total == Decimal("1961.00")
+
+
+def test_remise_repartie_au_prorata_des_taux():
+    lines = [line("100", "1"), LineInput("b", "unit", Decimal("100"), Decimal("1"), Decimal("10"))]
+    quote = compute_quote(lines, tax_rate=Decimal("20"), discount_type="amount",
+                          discount_value=Decimal("10.01"))
+    bases = sum(b.base for b in quote.vat_breakdown)
+    assert bases == quote.net_subtotal == Decimal("189.99")
+    assert quote.total == quote.net_subtotal + quote.tax_amount
+
+
+def test_taux_unique_inchange():
+    quote = compute_quote([line("45", "24")], tax_rate=Decimal("20"), discount_type="percent",
+                          discount_value=Decimal("10"))
+    assert len(quote.vat_breakdown) == 1
+    assert quote.tax_amount == Decimal("194.40")

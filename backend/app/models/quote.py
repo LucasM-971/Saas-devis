@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import CHAR, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
@@ -27,6 +27,12 @@ class Quote(IdMixin, TimestampMixin, Base):
     customer_last_name: Mapped[str | None] = mapped_column(String(100))
     customer_email: Mapped[str | None] = mapped_column(String(255))
     customer_phone: Mapped[str | None] = mapped_column(String(30))
+    # Mentions de l'arrêté du 24/01/2017 : adresses, validité, délais, paiement.
+    customer_address: Mapped[str | None] = mapped_column(String(255))
+    site_address: Mapped[str | None] = mapped_column(String(255))
+    valid_until: Mapped[date | None]
+    execution_delay: Mapped[str | None] = mapped_column(String(160))
+    payment_terms: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(Enum(*QUOTE_STATUSES), default="draft")
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     # Remise globale : pourcentage ou montant en euros (null = pas de remise).
@@ -74,4 +80,6 @@ class QuoteLine(IdMixin, Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=1)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    # Taux de TVA de la ligne en % (NULL = taux du devis).
+    tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     position: Mapped[int] = mapped_column(Integer, default=0)

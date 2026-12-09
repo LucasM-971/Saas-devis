@@ -1,7 +1,8 @@
 name: CD
 
-# Déclenché seulement si la CI passe sur staging ou prod.
-# Secrets : DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_PATH ; option : HEALTHCHECK_URL
+# Déclenché seulement si la CI passe sur staging ou prod (docs/deploiement-oracle.md, section 8).
+# Secrets : DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_PATH.
+# Variables : VITE_API_URL (dépôt, obligatoire) ; option : HEALTHCHECK_URL.
 
 on:
   workflow_run:
@@ -61,6 +62,11 @@ jobs:
           cache-dependency-path: dashboard/package-lock.json
       - name: Build dashboard
         working-directory: dashboard
+        env:
+          # Obligatoire (le build échoue sinon), ex. https://api.votre-domaine.fr (cf. Caddyfile).
+          # Variable de dépôt (Settings → Secrets and variables → Actions → Variables) :
+          # ce job n'a pas d'environnement, une variable d'environnement GitHub n'y serait pas lue.
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: npm ci && npm run build
       - uses: actions/upload-artifact@v4
         with:
@@ -80,6 +86,18 @@ jobs:
           name: dashboard-dist
           path: dist
 
+      # Fichiers servis ou montés sur le serveur (chemins de docker-compose.prod.yml).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: repo
+          sparse-checkout: |
+            /Caddyfile
+            /docker-compose.prod.yml
+            /widget/src/
+            /backend/scripts/backup_mysql.sh
+          sparse-checkout-cone-mode: false
+
       - name: Vérifier la configuration
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -98,13 +116,22 @@ jobs:
           echo "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
 
-      - name: Envoyer le dashboard
+      - name: Envoyer le dashboard, le widget et la configuration
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
           DIR: ${{ secrets.DEPLOY_PATH }}
-        run: rsync -az --delete -e "ssh -i ~/.ssh/id_deploy" dist/ "$TARGET:$DIR/dashboard-dist/"
+        # Même arborescence que le dépôt (chemins de docker-compose.prod.yml).
+        # --inplace : Caddyfile et backup_mysql.sh sont montés fichier par fichier ; un
+        # remplacement par renommage laisserait les conteneurs sur l'ancienne version.
+        run: |
+          SSH="ssh -i $HOME/.ssh/id_deploy"
+          $SSH "$TARGET" mkdir -p "$DIR/dashboard/dist" "$DIR/widget/src" "$DIR/backend/scripts"
+          rsync -az --delete -e "$SSH" dist/ "$TARGET:$DIR/dashboard/dist/"
+          rsync -az --delete -e "$SSH" repo/widget/src/ "$TARGET:$DIR/widget/src/"
+          rsync -az --inplace -e "$SSH" repo/Caddyfile repo/docker-compose.prod.yml "$TARGET:$DIR/"
+          rsync -az --inplace -e "$SSH" repo/backend/scripts/backup_mysql.sh "$TARGET:$DIR/backend/scripts/"
 
-      - name: Mettre à jour le backend
+      - name: Mettre à jour les conteneurs
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
           DIR: ${{ secrets.DEPLOY_PATH }}
@@ -120,6 +147,13 @@ jobs:
           docker compose -f docker-compose.prod.yml pull backend
           docker compose -f docker-compose.prod.yml up -d --no-build
           docker logout ghcr.io
+          # Caddyfile envoyé à l'étape précédente : rechargement à chaud. Config invalide :
+          # Caddy garde l'ancienne et le déploiement échoue ici.
+          for i in \$(seq 1 10); do
+            docker compose -f docker-compose.prod.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && break
+            [ "\$i" = 10 ] && { echo "Rechargement de Caddy impossible" >&2; exit 1; }
+            sleep 2
+          done
           for i in \$(seq 1 30); do
             curl -fsS http://127.0.0.1:8000/health && exit 0
             sleep 2

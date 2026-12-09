@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     secret_key: str = "change-me"
     # "dev" ou "prod" ; en prod, les comptes seedés à privilèges ont un mot de passe aléatoire
     environment: str = "dev"
-    access_token_expire_minutes: int = 60 * 24
+    # Session de 12 h (recommandation CNIL : durée limitée, révocable via token_version).
+    access_token_expire_minutes: int = 60 * 12
     # Fournisseur LLM : "anthropic" (défaut), "gemini", "mistral" ou "ollama" (local).
     llm_provider: str = "anthropic"
     anthropic_api_key: str = ""
@@ -21,13 +22,22 @@ class Settings(BaseSettings):
     ollama_url: str = "http://host.docker.internal:11434"
     ollama_model: str = "qwen2.5:7b"
     frontend_url: str = "http://localhost:5173"
+    # Compte de démonstration public (identifiants affichés sur la landing) :
+    # lecture seule côté serveur et jamais bloqué par les échecs de connexion.
+    demo_account_email: str = "demo@quotra.com"
     # Limitation de débit des endpoints publics / auth (désactivable en local).
     rate_limit_enabled: bool = True
+    # Plafond d'appels IA par entreprise sur 24 h glissantes (chat public, aperçu,
+    # import) : borne la facture même si les requêtes viennent de milliers d'IP.
+    llm_daily_calls_per_company: int = 1000
+    # Plafonds d'e-mails par entreprise sur 24 h glissantes (anti-spam, réputation du domaine).
+    daily_quote_emails_per_company: int = 100
+    daily_invitations_per_company: int = 20
     # Lire X-Forwarded-For uniquement derrière un proxy de confiance
     trust_proxy_headers: bool = False
     # E-mails : "console" (dev, affiche dans les logs) ou "smtp" (production).
     email_mode: str = "console"
-    email_from: str = "Devis AI <no-reply@devis-ai.fr>"
+    email_from: str = "Quotra <no-reply@quotra.com>"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -48,6 +58,9 @@ class Settings(BaseSettings):
                     "SECRET_KEY faible ou par défaut en production : définir une clé "
                     "aléatoire d'au moins 32 caractères (python -c \"import secrets; print(secrets.token_urlsafe(48))\")."
                 )
+            # En console, le contenu complet des e-mails (données clients) part dans les logs.
+            if self.email_mode != "smtp":
+                raise ValueError("EMAIL_MODE=smtp obligatoire en production (console = données dans les logs).")
         return self
 
 

@@ -1,10 +1,26 @@
-from app.core.security import create_access_token, decode_token, hash_password, verify_password
+import base64
+import json
+from datetime import datetime, timedelta, timezone
+
+import jwt
+
+from app.core.security import (
+    create_access_token,
+    decode_token,
+    hash_password,
+    token_version,
+    verify_password,
+)
+
+
+def _b64(data: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
 
 
 def test_hash_verify_roundtrip():
-    h = hash_password("motdepasse")
-    assert h != "motdepasse"
-    assert verify_password("motdepasse", h)
+    h = hash_password("motdepasse12")
+    assert h != "motdepasse12"
+    assert verify_password("motdepasse12", h)
     assert not verify_password("mauvais", h)
 
 
@@ -20,3 +36,23 @@ def test_decode_invalid_token():
 def test_expired_token_is_rejected():
     token = create_access_token("42", expires_minutes=-1)
     assert decode_token(token) is None
+
+
+def test_token_signed_with_another_key_is_rejected():
+    exp = datetime.now(timezone.utc) + timedelta(minutes=5)
+    other_key = "une-autre-cle-secrete-de-test-assez-longue"
+    token = jwt.encode({"sub": "42", "exp": exp}, other_key, algorithm="HS256")
+    assert decode_token(token) is None
+    assert token_version(token) == -1
+
+
+def test_unsigned_token_is_rejected():
+    # alg « none » : jeton sans signature, à refuser quel que soit son contenu.
+    exp = int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp())
+    token = f"{_b64({'alg': 'none', 'typ': 'JWT'})}.{_b64({'sub': '42', 'ver': 0, 'exp': exp})}."
+    assert decode_token(token) is None
+    assert token_version(token) == -1
+
+
+def test_token_version_is_carried():
+    assert token_version(create_access_token("42", version=3)) == 3

@@ -1,7 +1,7 @@
 """Remplit la base avec des données de démo (réinitialise d'abord).
 
 Usage (depuis backend/) : python -m scripts.seed
-Démo publique : demo@devis-ai.fr / demo1234 (viewer, lecture seule).
+Démo publique : demo@quotra.com / demo1234 (viewer, lecture seule).
 Autres comptes : « motdepasse » en dev, aléatoire en prod.
 """
 
@@ -33,7 +33,7 @@ from app.models import (
 from app.services.pricing_engine import LineInput, compute_quote
 
 # ─── Compte démo public (lecture seule) ───
-DEMO_VIEWER_EMAIL = "demo@devis-ai.fr"
+DEMO_VIEWER_EMAIL = settings.demo_account_email
 DEMO_VIEWER_PASSWORD = "demo1234"
 
 
@@ -90,7 +90,7 @@ LEADS = [
 # ─── Journal d'activité ───────────────────────────────────────────────────────
 AUDIT = [
     ("quote", "Lucas Martin", "a validé le devis", "DEV-2026-0041", "2026-06-27"),
-    ("ai", "IA Devis AI", "a généré le devis (brouillon)", "DEV-2026-0042", "2026-06-27"),
+    ("ai", "IA Quotra", "a généré le devis (brouillon)", "DEV-2026-0042", "2026-06-27"),
     ("lead", "Widget", "a enregistré un nouveau prospect", "Lucie Girard", "2026-07-02"),
     ("quote", "Lucas Martin", "a envoyé le devis", "DEV-2026-0040", "2026-06-26"),
     ("pricing", "Sophie Bernard", "a modifié la grille tarifaire", "Pose de carrelage sol", "2026-06-26"),
@@ -192,9 +192,9 @@ def run() -> None:
         lucas = User(email="lucas@atelier-dupont.fr", password_hash=staff_pw, first_name="Lucas",
                      last_name="Martin", email_verified_at=datetime.now())
         sophie = User(email="sophie.bernard@atelier-dupont.fr", password_hash=staff_pw,
-                      first_name="Sophie", last_name="Bernard")
+                      first_name="Sophie", last_name="Bernard", email_verified_at=datetime.now())
         karim = User(email="karim.haddad@atelier-dupont.fr", password_hash=staff_pw,
-                     first_name="Karim", last_name="Haddad")
+                     first_name="Karim", last_name="Haddad", email_verified_at=datetime.now())
         # Compte de démonstration public : rôle viewer (lecture seule), mot de passe public.
         demo = User(email=DEMO_VIEWER_EMAIL, password_hash=hash_password(DEMO_VIEWER_PASSWORD),
                     first_name="Démo", last_name="Invité", email_verified_at=datetime.now())

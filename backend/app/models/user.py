@@ -20,3 +20,11 @@ class User(IdMixin, TimestampMixin, Base):
     # Préférences d'e-mails de notification (null = valeurs par défaut).
     notification_prefs: Mapped[Any | None] = mapped_column(JSON)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Preuve de l'acceptation des CGU/CGV (RGPD art. 7.1, C. civ. 1119).
+    terms_version: Mapped[str | None] = mapped_column(String(20))
+    terms_accepted_at: Mapped[datetime | None]
+    # Anti-brute-force par compte (délibération CNIL 2022-100).
+    failed_logins: Mapped[int] = mapped_column(default=0, server_default="0")
+    locked_until: Mapped[datetime | None]
+    # Incrémenté à chaque réinitialisation de mot de passe ou « déconnecter partout ».
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")

@@ -54,8 +54,8 @@ export default function AcceptInvite() {
 
   const accept = async () => {
     if (state.status !== 'ready') return;
-    if (password.length < 8) {
-      setError('Le mot de passe doit contenir au moins 8 caractères.');
+    if (!state.invite.userExists && password.length < 12) {
+      setError('Le mot de passe doit contenir au moins 12 caractères.');
       return;
     }
     setAccepting(true);
@@ -71,7 +71,7 @@ export default function AcceptInvite() {
         },
       );
       // Ouvre la session avec le token renvoyé puis recharge le profil.
-      localStorage.setItem('devis-ai-auth', JSON.stringify({ token: access_token }));
+      localStorage.setItem('quotra-auth', JSON.stringify({ token: access_token }));
       await refreshSession();
       navigate('/app');
     } catch (e) {
@@ -161,6 +161,17 @@ export default function AcceptInvite() {
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
         <div className="flex flex-col gap-2">
+          {!invite.userExists && (
+            <p className="text-xs text-slate-500">
+              En acceptant, vous acceptez les{' '}
+              <Link to="/cgu" target="_blank" className="underline">CGU</Link>. Votre nom et votre
+              e-mail sont traités pour gérer votre accès à l'espace de l'entreprise, voir la{' '}
+              <Link to="/confidentialite" target="_blank" className="underline">
+                politique de confidentialité
+              </Link>
+              .
+            </p>
+          )}
           <Button size="lg" className="w-full" onClick={accept} loading={accepting}>
             Accepter l'invitation
           </Button>

@@ -25,7 +25,24 @@ import Settings from '@/pages/Settings';
 import Subscription from '@/pages/Subscription';
 import ChatAI from '@/pages/ChatAI';
 
+import Maintenance from '@/pages/Maintenance';
+import { Cgu, Confidentialite, MentionsLegales } from '@/pages/legal/LegalPages';
+
+// Mode maintenance : VITE_MAINTENANCE_MODE=true au build → toutes les routes affichent la page de maintenance.
+const MAINTENANCE_MODE = import.meta.env.VITE_MAINTENANCE_MODE === 'true';
+
 export default function App() {
+  if (MAINTENANCE_MODE) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Maintenance />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
+
   return (
     <AuthProvider>
       <BrowserRouter>
@@ -60,10 +77,27 @@ export default function App() {
 
           {/* Chat hébergé — lien partageable donné aux clients (sans site web) */}
           <Route path="/c/:publicId" element={<HostedChat />} />
+          <Route path="/mentions-legales" element={<MentionsLegales />} />
+          <Route path="/confidentialite" element={<Confidentialite />} />
+          <Route path="/cgu" element={<Cgu />} />
 
           {/* Page d'accueil publique */}
-          <Route path="/" element={<PageTransition><Landing /></PageTransition>} />
-          <Route path="/demo" element={<PageTransition><DemoEntry /></PageTransition>} />
+          <Route
+            path="/"
+            element={
+              <PageTransition>
+                <Landing />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/demo"
+            element={
+              <PageTransition>
+                <DemoEntry />
+              </PageTransition>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

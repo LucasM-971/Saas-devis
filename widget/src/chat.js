@@ -51,12 +51,33 @@ function greeting(config) {
   return { content, buttons: buttons.length ? buttons : ['Obtenir un devis', 'Devis gratuit ?'] };
 }
 
+// Mention fixe, non personnalisable : IA (AI Act art. 50) + information RGPD (art. 13).
+function privacyNotice(config) {
+  const box = el('div', 'da-notice');
+  const company = config.company_name || "l'entreprise";
+  box.appendChild(document.createTextNode(
+    'Vous échangez avec un assistant automatisé (IA). Vos réponses, dont vos coordonnées, sont ' +
+      'transmises à ' + company + ', responsable du traitement, pour établir votre devis, via ' +
+      'Quotra (sous-traitant). Ne communiquez pas d\'informations de santé. '
+  ));
+  if (config.privacy_url) {
+    const link = document.createElement('a');
+    link.href = config.privacy_url;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = 'Vos données et vos droits';
+    box.appendChild(link);
+  }
+  return box;
+}
+
 export function createChat(mount, { config, api }) {
   const history = []; // [{ role: 'user' | 'assistant', content }]
   let busy = false;
   let quoted = false;
 
   const thread = el('div', 'da-thread');
+  thread.appendChild(privacyNotice(config));
   const footer = el('div', 'da-footer');
   const composer = el('form', 'da-composer');
   const field = el('input', 'da-input');

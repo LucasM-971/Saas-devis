@@ -1,11 +1,9 @@
 import json
-import os
 import types
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
@@ -16,10 +14,8 @@ from app.llm.prompts import build_system_prompt
 from app.llm.schemas import BlocItem, ChatResponse, HistoryMessage, QAItem
 from app.main import app
 from app.models import Company, WidgetSettings
+from tests.conftest import drop_test_tables, make_test_engine
 
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
-)
 
 QAS = [QAItem(question="Le devis est-il gratuit ?", answer="Oui, c'est gratuit.")]
 BLOCS = [
@@ -34,7 +30,7 @@ BLOCS = [
 @pytest.fixture
 def env():
     try:
-        engine = create_engine(TEST_URL)
+        engine = make_test_engine()
         engine.connect().close()
     except Exception:
         pytest.skip("MySQL de test indisponible")
@@ -52,7 +48,7 @@ def env():
     app.dependency_overrides[get_db] = override_get_db
     yield TestingSession, TestClient(app)
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
+    drop_test_tables(engine)
 
 
 # Entreprise active avec sa base de connaissances persistée dans WidgetSettings.
@@ -228,7 +224,7 @@ def test_preview_utilise_la_kb_du_corps(env, monkeypatch):
     _TestingSession, api = env
     token = api.post(
         "/api/v1/auth/register",
-        json={"email": "pro@acme.fr", "password": "motdepasse", "company_name": "Acme"},
+        json={"accept_terms": True, "email": "pro@acme.fr", "password": "motdepasse12", "company_name": "Acme"},
     ).json()["access_token"]
     captured: dict = {}
     _fake_llm(monkeypatch, captured)

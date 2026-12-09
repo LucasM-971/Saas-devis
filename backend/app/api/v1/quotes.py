@@ -5,9 +5,12 @@ from decimal import Decimal
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 
+from app.core.legal import missing_quote_mentions
+from app.core.rate_limit import IMPORT_LIMITER, check_llm_budget, check_rate_limit
 from app.api.deps import ActiveMembership, DbSession
+from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
-from app.models import Company, Quote, QuoteLine
+from app.models import Company, Quote, QuoteLine, User
 from app.schemas.quote import (
     QuoteCreate,
     QuoteDraftLine,
@@ -17,7 +20,8 @@ from app.schemas.quote import (
     StatusUpdate,
 )
 from app.services import audit_service, quote_import
-from app.services.permissions import require_writer
+from app.services.permissions import require_verified_email, require_writer
+from app.services.send_caps import assert_quote_send_cap
 from app.services.pricing_engine import LineInput, compute_quote
 from app.services.quota import quote_quota
 from app.services.quote_mailer import send_quote_email
@@ -59,6 +63,11 @@ def _serialize(quote: Quote) -> QuoteOut:
         discountType=quote.discount_type,
         discountValue=float(quote.discount_value or 0),
         notes=quote.notes,
+        clientAddress=quote.customer_address,
+        siteAddress=quote.site_address,
+        validUntil=quote.valid_until.isoformat() if quote.valid_until else None,
+        executionDelay=quote.execution_delay,
+        paymentTerms=quote.payment_terms,
         createdAt=quote.created_at.date().isoformat(),
         conversationId=str(quote.conversation_id) if quote.conversation_id else None,
         lines=[
@@ -68,6 +77,7 @@ def _serialize(quote: Quote) -> QuoteOut:
                 quantity=float(line.quantity),
                 unitPrice=float(line.unit_price),
                 unit=line.unit,
+                vatRate=None if line.tax_rate is None else float(line.tax_rate) / 100,
             )
             for line in sorted(quote.lines, key=lambda x: x.position)
         ],
@@ -79,7 +89,10 @@ def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
     tax_rate = Decimal(str(payload.vatRate * 100))
     computed = compute_quote(
         [
-            LineInput(l.label, l.unit, Decimal(str(l.unitPrice)), Decimal(str(l.quantity)))
+            LineInput(
+                l.label, l.unit, Decimal(str(l.unitPrice)), Decimal(str(l.quantity)),
+                tax_rate=None if l.vatRate is None else Decimal(str(l.vatRate * 100)),
+            )
             for l in payload.lines
         ],
         tax_rate,
@@ -95,6 +108,11 @@ def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
     quote.discount_type = payload.discountType
     quote.discount_value = Decimal(str(payload.discountValue))
     quote.notes = payload.notes
+    quote.customer_address = (payload.clientAddress or "").strip() or None
+    quote.site_address = (payload.siteAddress or "").strip() or None
+    quote.valid_until = payload.validUntil
+    quote.execution_delay = (payload.executionDelay or "").strip() or None
+    quote.payment_terms = (payload.paymentTerms or "").strip() or None
     quote.subtotal = computed.subtotal
     quote.total = computed.total
     quote.lines = [
@@ -104,6 +122,7 @@ def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
             quantity=c.quantity,
             unit_price=c.unit_price,
             line_total=c.line_total,
+            tax_rate=c.tax_rate,
             position=i,
         )
         for i, c in enumerate(computed.lines)
@@ -170,6 +189,9 @@ def import_quote(
     file: UploadFile = File(...),
 ) -> QuoteDraftOut:
     require_writer(membership)
+    # L'analyse passe par l'IA : débit par utilisateur et budget de l'entreprise.
+    check_rate_limit(IMPORT_LIMITER, f"user:{membership.user_id}")
+    check_llm_budget(membership.company_id)
     content = file.file.read(MAX_IMPORT_BYTES + 1)
     if not content:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Fichier vide.")
@@ -267,6 +289,8 @@ def update_status(
 @router.post("/{quote_id}/send", response_model=QuoteOut)
 def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> QuoteOut:
     require_writer(membership)
+    sender = db.get(User, membership.user_id)
+    require_verified_email(sender)
     quote = _get_owned_quote(db, membership, quote_id)
     if not quote.customer_email:
         raise HTTPException(
@@ -280,8 +304,18 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
         )
 
     company = db.get(Company, membership.company_id)
+    missing = missing_quote_mentions(company)
+    if not quote.customer_address:
+        missing.append("adresse du client (sur le devis)")
+    if missing:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Mentions obligatoires manquantes dans Paramètres avant d'envoyer un devis : "
+            + ", ".join(missing) + ".",
+        )
+    assert_quote_send_cap(db, company.id)
     try:
-        pdf = render_quote_pdf(quote, company)
+        pdf = render_quote_pdf(quote, company, template=active_template_config(db, company))
     except PdfUnavailable as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -289,7 +323,9 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
         ) from exc
 
     try:
-        send_quote_email(quote, company, pdf)
+        # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
+        reply_to = company.contact_email or (sender.email if sender else None)
+        send_quote_email(quote, company, pdf, reply_to=reply_to)
     except EmailNotConfigured as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,

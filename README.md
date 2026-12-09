@@ -1,8 +1,8 @@
-# Devis AI
+# Quotra
 
 > 🛠️ **Projet perso, fait pour le kiff.** Ce n'est pas un produit commercial : je l'ai construit pour apprendre, expérimenter et m'amuser.
 
-**Devis AI** est un SaaS B2B pour artisans et PME du bâtiment (peintres, etc.) qui **transforme une
+**Quotra** est un SaaS B2B pour artisans et PME du bâtiment (peintres, etc.) qui **transforme une
 conversation de chat en devis chiffré**. Le client final discute avec un **chatbot** (intégré au site
 de l'entreprise ou via un lien hébergé) ; l'IA qualifie sa demande, et le système génère un **devis
 brouillon** calculé à partir de la **grille tarifaire** de l'entreprise. L'artisan le relit, l'ajuste
@@ -36,7 +36,7 @@ et l'envoie depuis son **dashboard**.
 ## 1. Fonctionnement global
 
 ```
- Client final                     Devis AI                                    Artisan
+ Client final                     Quotra                                    Artisan
  ────────────                     ────────                                    ───────
  Site de l'artisan  ─┐
  (widget embarqué)   ├─► POST /api/v1/chat/message ─► LLM : répond en s'appuyant sur
@@ -120,7 +120,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 | Backend    | Python 3.13, FastAPI, SQLAlchemy 2, Alembic, PyMySQL, Pydantic 2              |
 | Base       | MySQL 8.4                                                                      |
 | IA         | Anthropic Claude (défaut), Gemini, Mistral ou Ollama (local) — au choix        |
-| Auth       | JWT (python-jose) + bcrypt, Bearer uniquement (aucun cookie)                   |
+| Auth       | JWT (PyJWT) + bcrypt, Bearer uniquement (aucun cookie)                         |
 | PDF        | WeasyPrint (serveur) · jsPDF (aperçu côté dashboard)                           |
 | Import     | pypdf, python-docx (import d'un devis existant)                                |
 | Dashboard  | React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router 7, react-hook-form + Zod, lucide-react |
@@ -234,7 +234,7 @@ devis, prospects et conversations d'exemple) :
 | `lucas@atelier-dupont.fr`           | `motdepasse`  | owner                   |
 | `sophie.bernard@atelier-dupont.fr`  | `motdepasse`  | équipe                  |
 | `karim.haddad@atelier-dupont.fr`    | `motdepasse`  | équipe                  |
-| `demo@devis-ai.fr`                  | `demo1234`    | viewer (lecture seule)  |
+| `demo@quotra.com`                  | `demo1234`    | viewer (lecture seule)  |
 
 En `ENVIRONMENT=prod`, les comptes à privilèges reçoivent un mot de passe fort aléatoire :
 seul le compte viewer garde un mot de passe public.
@@ -313,7 +313,8 @@ Migrations Alembic : `001_schema_initial` → `002_notifications` → `003_menti
 | `audit`            | `GET ""` (journal paginé) |
 | hors préfixe       | `GET /health` · `GET /health/db` |
 
-Documentation complète et testable : http://localhost:8000/docs.
+Documentation complète et testable : http://localhost:8000/docs (en dev seulement : `/docs`,
+`/redoc` et `/openapi.json` sont désactivés quand `ENVIRONMENT=prod`).
 
 ### Services métier clés (`app/services/`)
 
@@ -392,15 +393,15 @@ style avec la page hôte). À placer juste avant `</body>` :
 
 ```html
 <script type="module"
-        src="https://cdn.devis-ai.fr/widget.js"
+        src="https://cdn.quotra.com/widget.js"
         data-company="VOTRE_PUBLIC_ID"
-        data-api="https://api.devis-ai.fr"></script>
+        data-api="https://api.quotra.com"></script>
 ```
 
 | Attribut        | Requis | Rôle |
 | --------------- | ------ | ---- |
 | `data-company`  | oui    | identifiant public de l'entreprise (`demo` = mode démo sans backend) |
-| `data-api`      | non    | base de l'API (défaut `https://api.devis-ai.fr`) |
+| `data-api`      | non    | base de l'API (défaut `https://api.quotra.com`) |
 | `data-color`    | non    | force la couleur d'accent |
 | `data-position` | non    | `left` pour ancrer la bulle à gauche |
 
