@@ -10,7 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { cn } from '@/lib/cn';
-import type { CanvasEl, QuoteTemplate } from '@/types';
+import type { CanvasEl, PlanInfo, QuoteTemplate } from '@/types';
 
 // Devis fictif pour l'aperçu du modèle.
 const SAMPLE_QUOTE = {
@@ -77,9 +77,13 @@ export function QuoteTemplateEditor() {
         activeMembership.company.insuranceName ||
         activeMembership.company.vatNumber),
   );
-  // Personnalisation incluse à partir de l'offre Pro
-  const canCustomize = activeMembership?.company.plan === 'pro' ||
-    activeMembership?.company.plan === 'entreprise';
+  // Personnalisation incluse à partir de l'offre Pro. L'offre en session peut être périmée
+  // (changement fait ailleurs) : on suit le serveur dès qu'il a répondu.
+  const { data: planInfo } = useApi<PlanInfo>('/api/v1/billing/plan');
+  const sessionPlan = activeMembership?.company.plan;
+  const canCustomize = planInfo
+    ? Boolean(planInfo.features.quote_customization)
+    : sessionPlan === 'pro' || sessionPlan === 'entreprise';
   const { data: savedTpl } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const [tab, setTab] = useState<EditorTab>('style');
