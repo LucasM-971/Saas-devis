@@ -43,9 +43,13 @@ def _extraction_schema(catalog: list[CatalogItem], services: list[ServiceRef]) -
                     "additionalProperties": False,
                 },
             },
+            "materials": {"type": ["string", "null"]},
+            "budget": {"type": ["string", "null"]},
             "notes": {"type": ["string", "null"]},
         },
-        "required": ["service_slug", "postal_code", "customer", "items", "notes"],
+        "required": [
+            "service_slug", "postal_code", "customer", "items", "materials", "budget", "notes",
+        ],
         "additionalProperties": False,
     }
 
@@ -58,9 +62,10 @@ def extract(
     history: list[HistoryMessage],
     catalog: list[CatalogItem],
     services: list[ServiceRef],
+    glossary: str = "",
 ) -> ExtractionResult:
     data = _structured_call(
-        system=build_extraction_prompt(company_name, catalog, services),
+        system=build_extraction_prompt(company_name, catalog, services, glossary),
         # Historique complet pour ne rien perdre des premiers tours
         messages=_conversation(history, message, limit=None),
         schema=_extraction_schema(catalog, services),

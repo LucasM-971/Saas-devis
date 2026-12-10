@@ -2,6 +2,7 @@ from app.models.api_key import ApiKey
 from app.models.audit_log import AuditLog
 from app.models.company import Company
 from app.models.conversation import Conversation
+from app.models.conversation_photo import ConversationPhoto
 from app.models.invitation import Invitation
 from app.models.lead import Lead
 from app.models.login_challenge import LoginChallenge
@@ -20,6 +21,7 @@ __all__ = [
     "AuditLog",
     "Company",
     "Conversation",
+    "ConversationPhoto",
     "EmailVerificationToken",
     "Invitation",
     "Lead",

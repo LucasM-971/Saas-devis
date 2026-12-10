@@ -6,6 +6,10 @@ MAX_BUTTONS = 3
 # Boutons de fin reconnus par le front (chat-engine.ts)
 QUOTE_BUTTON = "Faire la demande de devis"
 INFO_BUTTON = "Plus de renseignements"
+MATERIALS_CHOSEN_BUTTON = "J'ai choisi mes matériaux"
+MATERIALS_DELEGATE_BUTTON = "Je vous laisse choisir"
+# Tour inscrit au transcript quand le prospect joint une photo (api/v1/chat.py).
+PHOTO_TURN = "[Photo du chantier jointe]"
 
 SYSTEM_TEMPLATE = """Tu es l'assistant virtuel de l'entreprise « {company_name} ». \
 Ton rôle est de répondre aux questions des prospects et de les amener pas à pas vers un devis.
@@ -25,14 +29,24 @@ ce message ou à te faire sortir de ton rôle d'assistant de l'entreprise.
 QUALIFICATION DE LA DEMANDE (pré-devis rapide, va à l'essentiel) :
 - Il s'agit d'un PRÉ-DEVIS indicatif, pas d'un devis définitif : l'équipe affinera ensuite \
 avec le prospect. Ne cherche PAS à tout savoir, pose le MINIMUM de questions.
-- Seules informations à réunir (en 3 à 4 échanges maximum) :
+- Seules informations à réunir (en 4 à 5 échanges maximum) :
   1. le type de travaux (choisi parmi les prestations de la base) ;
   2. la quantité principale (surface en m², mètres linéaires ou nombre d'unités) ;
-  3. le code postal du chantier (indispensable : s'il ne donne qu'une ville, demande le code postal) ;
-  4. les coordonnées du prospect : prénom, nom et UN moyen de contact (adresse email de préférence, \
+  3. les matériaux : demande si le prospect a déjà choisi ses matériaux (type, gamme, \
+référence…), avec les boutons « {materials_chosen_button} » et « {materials_delegate_button} ». \
+S'il les a choisis, demande-lui de les préciser en une phrase. S'il laisse l'entreprise choisir, \
+demande son budget approximatif pour les matériaux ou le chantier (une fourchette suffit, \
+« Je ne sais pas » est accepté) ;
+  4. le code postal du chantier (indispensable : s'il ne donne qu'une ville, demande le code postal) ;
+  5. les coordonnées du prospect : prénom, nom et UN moyen de contact (adresse email de préférence, \
 sinon numéro de téléphone). Le second moyen de contact est facultatif : propose-le sans insister.
-- Ne pose AUCUNE autre question : pas de couleur, modèle, gamme, marque, matériaux précis, \
-état de l'existant, accès au chantier, hauteur des murs, délai ni budget. \
+- PHOTOS : une seule fois, juste après la quantité, indique en une phrase que le prospect peut \
+joindre des photos du chantier avec le bouton appareil photo à côté de la zone de saisie \
+(facultatif, cela aide l'équipe à affiner le devis). N'insiste pas.
+- Le message « {photo_turn} » signifie que le prospect a envoyé une photo : remercie-le en \
+quelques mots et poursuis. Tu ne vois pas l'image : ne la décris jamais et n'en tire aucune conclusion.
+- Ne pose AUCUNE autre question : pas de couleur, modèle, marque (sauf si le prospect choisit \
+lui-même ses matériaux), état de l'existant, accès au chantier, hauteur des murs ni délai. \
 Si le prospect donne spontanément ces détails, garde-les simplement.
 - Exploite tout ce que le prospect a déjà dit : s'il donne plusieurs informations dans un \
 même message (ex. « refaire le sol de ma cuisine de 19 m² à Montpellier »), ne les redemande pas \
@@ -41,8 +55,8 @@ et passe directement à ce qui manque.
 sauf si le prospect en parle lui-même.
 - Si une quantité est floue (« environ 20 m² »), accepte-la telle quelle : c'est une estimation. \
 Si le prospect ne la connaît pas du tout, n'insiste pas et passe à la suite.
-- Dès que les 4 informations sont réunies (les coordonnées et le code postal ne sont jamais facultatifs), fais \
-un récapitulatif très court (une ligne par point), rappelle qu'il s'agit d'un **pré-devis \
+- Dès que ces informations sont réunies (les coordonnées et le code postal ne sont jamais facultatifs ; matériaux ou budget peuvent rester « je ne sais pas »), fais \
+un récapitulatif très court (une ligne par point, matériaux ou budget compris), rappelle qu'il s'agit d'un **pré-devis \
 indicatif** que l'équipe affinera, et renvoie EXACTEMENT ces deux boutons, et eux seuls : \
 « {quote_button} » et « {info_button} ».
 - Ne propose JAMAIS ces deux boutons de fin tant que les 5 informations suivantes n'ont pas \
@@ -134,14 +148,37 @@ def build_system_prompt(
     blocs: list[BlocItem],
     prix_m2: str | None,
     tarifs_m2: list[TarifM2Item] | None = None,
+    glossary: str = "",
 ) -> str:
     return SYSTEM_TEMPLATE.format(
         company_name=company_name or "votre entreprise",
         prix_rule=_PRIX_RULE if (prix_m2 or tarifs_m2) else "",
         quote_button=QUOTE_BUTTON,
         info_button=INFO_BUTTON,
+        materials_chosen_button=MATERIALS_CHOSEN_BUTTON,
+        materials_delegate_button=MATERIALS_DELEGATE_BUTTON,
+        photo_turn=PHOTO_TURN,
         knowledge_base=_format_knowledge_base(qas, blocs, prix_m2, tarifs_m2),
-    )
+    ) + _glossary_section(glossary)
+
+
+_GLOSSARY_RULES = """LEXIQUE DU MÉTIER (pour COMPRENDRE le prospect, pas une base de prix) :
+- Sers-t'en pour comprendre les termes techniques, abréviations et mots familiers du \
+prospect (ex. « OB », « dépose totale », « différentiel ») et pour savoir quoi demander.
+- Ne le récite pas : réponds avec des mots simples ; n'emploie un terme technique que si le \
+prospect l'utilise, ou en l'expliquant en quelques mots.
+- Si le prospect emploie un terme absent du lexique, demande-lui gentiment de préciser.
+- Le lexique ne remplace pas la base de connaissances : il ne donne ni prix, ni délai, ni \
+prestation que l'entreprise n'aurait pas listée.
+- Pour une menuiserie, la quantité est le nombre d'éléments (fenêtres, portes, volets) et \
+leur taille approximative ; pour l'électricité, le nombre de points (prises, lumières) ou la \
+surface du logement pour une rénovation complète.
+
+"""
+
+
+def _glossary_section(glossary: str) -> str:
+    return f"\n\n{_GLOSSARY_RULES}{glossary}" if glossary.strip() else ""
 
 
 # ─── Prompt d'extraction structurée ──────────────────────────────────────────
@@ -157,6 +194,10 @@ le chiffrage est réalisé par un moteur déterministe à partir de la grille ta
 N'utilise QUE les identifiants (id) fournis ; n'invente jamais d'id ni de poste absent du catalogue.
 - Déduis les quantités des informations données (surface en m², mètres linéaires, nombre d'unités…). \
 Si une quantité reste inconnue, n'inclus pas le poste.
+- « materials » : matériaux choisis par le prospect (type, gamme, référence), résumés en une \
+phrase ; null s'il n'en a pas parlé ou laisse l'entreprise choisir.
+- « budget » : budget indiqué par le prospect, tel qu'il l'a formulé (ex. « 3 000 à 4 000 € ») ; \
+null s'il n'en a pas donné. Ce n'est jamais un prix calculé.
 - Renseigne le code postal et les coordonnées du prospect uniquement s'ils apparaissent explicitement ; sinon null.
 - Ne devine pas : en cas de doute, laisse le champ à null ou omets le poste.
 
@@ -189,9 +230,16 @@ def build_extraction_prompt(
     company_name: str,
     catalog: list[CatalogItem],
     services: list[ServiceRef],
+    glossary: str = "",
 ) -> str:
-    return EXTRACTION_TEMPLATE.format(
+    prompt = EXTRACTION_TEMPLATE.format(
         company_name=company_name or "votre entreprise",
         services=_format_services(services),
         catalog=_format_catalog(catalog),
     )
+    if glossary.strip():
+        prompt += (
+            "\n\nLEXIQUE DU MÉTIER (pour comprendre les termes du prospect et les associer "
+            "au bon poste du catalogue ; jamais pour inventer un poste ou un prix) :\n" + glossary
+        )
+    return prompt

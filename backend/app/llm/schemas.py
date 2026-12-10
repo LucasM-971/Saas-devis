@@ -112,4 +112,7 @@ class ExtractionResult(BaseModel):
     postal_code: str | None = None
     customer: ExtractedCustomer = Field(default_factory=ExtractedCustomer)
     items: list[ExtractedLineItem] = Field(default_factory=list)
+    # Matériaux choisis par le prospect, ou budget s'il laisse l'artisan choisir.
+    materials: str | None = None
+    budget: str | None = None
     notes: str | None = None

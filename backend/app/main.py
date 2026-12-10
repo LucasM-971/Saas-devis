@@ -66,6 +66,7 @@ app.add_middleware(
     limits=(
         (quote_templates.router.prefix, 12 * MIB),
         (f"{quotes.router.prefix}/import", quotes.MAX_IMPORT_BYTES + MIB // 4),
+        ("/api/v1/chat/photo", 5 * MIB + MIB // 4),
     ),
 )
 

@@ -64,8 +64,14 @@ def _conversation(
     history: list[HistoryMessage], message: str, *, limit: int | None = MAX_HISTORY
 ) -> list[dict]:
     kept = history if limit is None else history[-limit:]
-    messages = [{"role": m.role, "content": m.content} for m in kept]
-    messages.append({"role": "user", "content": message})
+    messages: list[dict] = []
+    # Tours consécutifs du même rôle fusionnés (ex. photo jointe puis message) :
+    # certains fournisseurs exigent l'alternance user / assistant.
+    for role, content in [(m.role, m.content) for m in kept] + [("user", message)]:
+        if messages and messages[-1]["role"] == role:
+            messages[-1]["content"] += "\n" + content
+        else:
+            messages.append({"role": role, "content": content})
     return messages
 
 
@@ -308,8 +314,9 @@ def generate_reply(
     history: list[HistoryMessage],
     prix_m2: str | None,
     tarifs_m2: list[TarifM2Item] | None = None,
+    glossary: str = "",
 ) -> ChatResponse:
-    system = build_system_prompt(company_name, qas, blocs, prix_m2, tarifs_m2)
+    system = build_system_prompt(company_name, qas, blocs, prix_m2, tarifs_m2, glossary)
     messages = _conversation(history, message)
 
     key = _cache_key(system, messages)
