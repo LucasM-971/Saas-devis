@@ -976,21 +976,14 @@ function Player({
                   type="button"
                   onClick={() => setT(c.at)}
                   aria-current={i === chapter ? 'step' : undefined}
-                  className="group block w-full cursor-pointer py-1 text-left"
+                  aria-label={`${i + 1}. ${c.label}`}
+                  className="group block w-full cursor-pointer py-2"
                 >
-                  <span className="block h-1 overflow-hidden rounded-full bg-slate-700">
+                  <span className="block h-1 overflow-hidden rounded-full bg-slate-700 transition-colors group-hover:bg-slate-600">
                     <span
                       className="block h-full rounded-full bg-white"
                       style={{ width: `${fill * 100}%` }}
                     />
-                  </span>
-                  <span
-                    className={cn(
-                      'mt-1.5 hidden truncate text-[12px] transition-colors sm:block',
-                      i === chapter ? 'text-white' : 'text-slate-400 group-hover:text-slate-200',
-                    )}
-                  >
-                    {i + 1}. {c.label}
                   </span>
                 </button>
               </li>
