@@ -322,10 +322,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     >
       {/* Onglets */}
       <div className="mb-3 flex gap-1 rounded-lg bg-slate-100 p-1">
-        {(quote?.conversationId
-          ? (['edit', 'preview', 'chat'] as const)
-          : (['edit', 'preview'] as const)
-        ).map((id) => (
+        {(['edit', 'preview', 'chat'] as const).map((id) => (
           <button
             key={id}
             type="button"
@@ -649,10 +646,18 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
 
           {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
         </div>
-      ) : tab === 'chat' && quote?.conversationId ? (
-        <div className="max-h-[60vh] overflow-y-auto">
-          <ConversationThread conversationId={quote.conversationId} />
-        </div>
+      ) : tab === 'chat' ? (
+        quote?.conversationId ? (
+          <div className="max-h-[60vh] overflow-y-auto">
+            <ConversationThread conversationId={quote.conversationId} />
+          </div>
+        ) : (
+          <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-200 px-4 text-center text-sm text-slate-500">
+            {quote
+              ? 'Aucune transcription : ce devis n’a pas été généré depuis une conversation.'
+              : 'La transcription apparaîtra ici quand le devis provient d’une conversation.'}
+          </div>
+        )
       ) : (
         <iframe
           title="Aperçu du devis (PDF)"

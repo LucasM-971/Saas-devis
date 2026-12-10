@@ -157,6 +157,28 @@ CONV_LEAD_LUCIE = [
 ]
 
 
+def _generic_quote_conv(first: str, last: str, email: str | None, lines: list) -> list[dict]:
+    """Transcription plausible pour un devis de démo sans conversation écrite à la main."""
+    travaux = ", ".join(lbl.lower() for lbl, qty, _price, unit in lines if unit != "flat")
+    surface = next((qty for _lbl, qty, _price, unit in lines if unit == "m2"), None)
+    contact = f"{first} {last}" + (f", {email}" if email else "")
+    conv = [
+        {"role": "assistant", "content": "Bonjour 👋 Je suis l'assistant de l'Atelier Dupont. Quel est votre projet ?"},
+        {"role": "user", "content": f"Bonjour, j'aurais besoin d'un devis : {travaux or 'travaux de rénovation'}."},
+    ]
+    if surface:
+        conv += [
+            {"role": "assistant", "content": "Très bien ! Quelle est la surface approximative ?"},
+            {"role": "user", "content": f"Environ {surface:g} m²."},
+        ]
+    conv += [
+        {"role": "assistant", "content": "Merci. Quel est le code postal du chantier et vos coordonnées ?"},
+        {"role": "user", "content": f"75011. {contact}"},
+        {"role": "assistant", "content": f"Merci {first} ! Voici votre devis estimatif. Un conseiller le finalise avec vous."},
+    ]
+    return conv
+
+
 def run() -> None:
     db = SessionLocal()
     try:
@@ -262,6 +284,21 @@ def run() -> None:
         db.flush()
 
         conv_by_ref = {"DEV-2026-0041": conversations["q0041"], "DEV-2026-0042": conversations["q0042"]}
+        # Démo : chaque devis a sa transcription consultable.
+        for ref, first, last, email, _st, _vat, dstr, lines in QUOTES:
+            if ref in conv_by_ref:
+                continue
+            conv = Conversation(
+                company_id=dupont.id,
+                session_uid=str(uuid.uuid4()),
+                transcript=_generic_quote_conv(first, last, email, lines),
+                status="completed",
+                created_at=datetime.fromisoformat(dstr),
+                completed_at=datetime.fromisoformat(dstr),
+            )
+            db.add(conv)
+            conv_by_ref[ref] = conv
+        db.flush()
 
         for ref, first, last, email, st, vat, dstr, lines in QUOTES:
             tax = Decimal(str(vat * 100))
@@ -310,7 +347,7 @@ def run() -> None:
         print(
             f"Seed terminé : 2 entreprises (pro + essentiel), 4 users, {len(QUOTES)} devis, "
             f"{len(PRICE_ITEMS)} postes (peinture), {len(POSTAL_CODES)} zones, "
-            f"{len(LEADS)} leads, 3 conversations, base de connaissances publiée.\n"
+            f"{len(LEADS)} leads, {len(QUOTES) + 1} conversations, base de connaissances publiée.\n"
             f"Démo publique (lecture seule) : {DEMO_VIEWER_EMAIL} / {DEMO_VIEWER_PASSWORD}\n"
             f"Compte propriétaire : {staff_login}"
         )
