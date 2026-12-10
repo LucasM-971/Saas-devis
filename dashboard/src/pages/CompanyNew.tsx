@@ -33,7 +33,7 @@ export default function CompanyNew() {
       await addCompany(values);
       navigate('/app');
     } catch (e) {
-      // Notamment la gate premium : plusieurs entreprises = plan Premium.
+      // Notamment la gate multi-entreprises : réservée à l'offre Entreprise.
       setApiError(userMessage(e));
     }
   };

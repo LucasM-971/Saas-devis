@@ -1,4 +1,4 @@
-"""Le PDF envoyé au client reprend le modèle Premium (logo, couleur, fond, pied de page)."""
+"""Le PDF envoyé au client reprend le modèle de l'offre Pro (logo, couleur, fond, pied de page)."""
 
 import base64
 import io
@@ -91,9 +91,9 @@ def _envoyer(client, headers, monkeypatch) -> dict:
     return captured
 
 
-def test_envoi_premium_utilise_le_modele_et_reply_to(client, monkeypatch):
+def test_envoi_pro_utilise_le_modele_et_reply_to(client, monkeypatch):
     headers = register(client)
-    assert client.post("/api/v1/billing/plan", json={"plan": "premium"}, headers=headers).status_code == 200
+    assert client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers).status_code == 200
     r = client.patch("/api/v1/quote-templates", json={"accentColor": "#ea580c"}, headers=headers)
     assert r.status_code == 200, r.text
 
@@ -111,7 +111,7 @@ def test_envoi_gratuit_sans_modele(client, monkeypatch):
 
 def test_modele_trop_lourd_refuse(client):
     headers = register(client)
-    client.post("/api/v1/billing/plan", json={"plan": "premium"}, headers=headers)
+    client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers)
     r = client.patch(
         "/api/v1/quote-templates", json={"footerText": "x" * 501}, headers=headers
     )

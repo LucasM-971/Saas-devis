@@ -108,7 +108,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 ├── docker-compose.yml        dev : db + backend + dashboard (+ seed)
 ├── docker-compose.prod.yml   prod pilote : db + backend + backup
 ├── .env.prod.example         modèle des secrets de prod
-└── .github/workflows/        ci.yml · cd.yml · codeql.yml
+└── .github/workflows/        ci.yml · cd.yml
 ```
 
 ---
@@ -126,7 +126,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 | Dashboard  | React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router 7, react-hook-form + Zod, lucide-react |
 | Widget     | JavaScript ES modules, Shadow DOM, sans dépendance                             |
 | Tests      | pytest + httpx · Vitest + Testing Library                                      |
-| Qualité    | ESLint 9, Prettier, ruff, pip-audit, npm audit, CodeQL, Dependabot             |
+| Qualité    | ESLint 9, Prettier, ruff, pip-audit, npm audit, Dependabot                     |
 | Infra      | Docker / Docker Compose, GitHub Actions, GHCR, Sentry (optionnel)              |
 
 ---
@@ -493,7 +493,7 @@ Trois environnements : `dev` → `staging` → `prod`. Chaque changement se fait
 - **Widget** : vérification de syntaxe des modules.
 - **Backend** : MySQL de service, ruff (erreurs bloquantes), import de l'app, pytest, `pip-audit`.
 - **Docker** : build de l'image backend.
-- + **CodeQL** et **Dependabot**.
+- + **Dependabot**.
 
 ### CD (`.github/workflows/cd.yml`)
 

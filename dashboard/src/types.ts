@@ -21,7 +21,7 @@ export type User = {
   emailVerified?: boolean;
 };
 
-export type Plan = 'free' | 'premium';
+export type Plan = 'essentiel' | 'pro' | 'entreprise';
 
 export type Company = {
   id: string;
@@ -34,7 +34,7 @@ export type Company = {
   defaultVatRate?: number; // ex. 0.20
   metier?: TradeId; // métier principal (pilote le catalogue de prestations)
   metiers?: TradeId[]; // tous les métiers exercés (le premier est le principal)
-  plan?: Plan; // tier d'abonnement (gates premium)
+  plan?: Plan; // offre d'abonnement (gates par offre)
   // ── Mentions légales françaises affichées sur les devis ──────────────────
   legalForm?: string; // forme juridique (SARL, SASU, auto-entrepreneur…)
   shareCapital?: string; // capital social (ex. « 5 000 € »)
@@ -63,6 +63,8 @@ export type PublicPlan = {
   tagline: string;
   features: string[];
   quoteLimit: number | null; // devis / mois ; null = illimité
+  priceMonthly: number; // € HT / mois, sans engagement
+  priceYearly: number; // € HT / mois, facturé à l'année
   featured: boolean;
 };
 

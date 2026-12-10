@@ -175,14 +175,14 @@ def run() -> None:
             contact_phone="01 42 00 00 00",
             default_vat_rate=Decimal("0.100"),
             metier="peinture",
-            plan="premium",
+            plan="pro",
         )
         bativert = Company(
             public_id=str(uuid.uuid4()),
             name="BâtiVert SARL",
             slug="bativert",
             metier="reno",
-            plan="free",
+            plan="essentiel",
         )
         db.add_all([dupont, bativert])
         db.flush()
@@ -206,7 +206,7 @@ def run() -> None:
             Membership(user_id=lucas.id, company_id=bativert.id, role="owner"),
             Membership(user_id=sophie.id, company_id=dupont.id, role="admin"),
             Membership(user_id=karim.id, company_id=dupont.id, role="member"),
-            # Le compte de démo voit l'entreprise premium en lecture seule.
+            # Le compte de démo voit l'entreprise Pro en lecture seule.
             Membership(user_id=demo.id, company_id=dupont.id, role="viewer"),
         ])
         db.add(Invitation(
@@ -308,7 +308,7 @@ def run() -> None:
             else "lucas@atelier-dupont.fr / <mot de passe aléatoire, non exporté>"
         )
         print(
-            f"Seed terminé : 2 entreprises (premium + free), 4 users, {len(QUOTES)} devis, "
+            f"Seed terminé : 2 entreprises (pro + essentiel), 4 users, {len(QUOTES)} devis, "
             f"{len(PRICE_ITEMS)} postes (peinture), {len(POSTAL_CODES)} zones, "
             f"{len(LEADS)} leads, 3 conversations, base de connaissances publiée.\n"
             f"Démo publique (lecture seule) : {DEMO_VIEWER_EMAIL} / {DEMO_VIEWER_PASSWORD}\n"

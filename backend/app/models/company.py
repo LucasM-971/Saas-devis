@@ -6,8 +6,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 from app.models.base import IdMixin, TimestampMixin
 
-# Tiers d'abonnement (Stripe gelé : le passage premium est simulé côté API).
-PLANS = ("free", "premium")
+# Offres d'abonnement (Stripe gelé : le changement d'offre est simulé côté API).
+PLANS = ("essentiel", "pro", "entreprise")
 
 
 class Company(IdMixin, TimestampMixin, Base):
@@ -24,7 +24,7 @@ class Company(IdMixin, TimestampMixin, Base):
     default_vat_rate: Mapped[Decimal] = mapped_column(Numeric(4, 3), default=Decimal("0.200"))
     # Métiers du bâtiment, séparés par des virgules ; le premier est le principal.
     metier: Mapped[str | None] = mapped_column(String(120))
-    plan: Mapped[str] = mapped_column(Enum(*PLANS), default="free")
+    plan: Mapped[str] = mapped_column(Enum(*PLANS), default="essentiel")
     is_active: Mapped[bool] = mapped_column(default=True)
 
     # ── Mentions légales (facultatives) ──

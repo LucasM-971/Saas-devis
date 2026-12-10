@@ -50,19 +50,23 @@ def test_billing_plans_sans_auth(client):
     res = client.get("/api/v1/billing/plans")
     assert res.status_code == 200
     plans = res.json()
-    assert [p["id"] for p in plans] == ["free", "premium"]
+    assert [p["id"] for p in plans] == ["essentiel", "pro", "entreprise"]
 
 
 def test_billing_plans_refletent_les_gates(client):
     plans = {p["id"]: p for p in client.get("/api/v1/billing/plans").json()}
 
-    free, premium = plans["free"], plans["premium"]
+    ess, pro, ent = plans["essentiel"], plans["pro"], plans["entreprise"]
     # Le quota affiché est celui réellement appliqué par l'API (features.py).
-    assert free["quoteLimit"] == 10
-    assert any("10 devis" in f for f in free["features"])
-    assert premium["quoteLimit"] is None
-    assert any("illimités" in f for f in premium["features"])
-    # Les fonctionnalités gated premium n'apparaissent pas sur le plan gratuit.
-    assert not any("Personnalisation" in f for f in free["features"])
-    assert any("Personnalisation" in f for f in premium["features"])
-    assert premium["featured"] is True
+    assert ess["quoteLimit"] == 40
+    assert any("40 devis" in f for f in ess["features"])
+    assert pro["quoteLimit"] == 200
+    assert ent["quoteLimit"] is None
+    assert any("illimités" in f for f in ent["features"])
+    assert not any("Personnalisation" in f for f in ess["features"])
+    assert any("Personnalisation" in f for f in pro["features"])
+    assert not any("Plusieurs espaces" in f for f in pro["features"])
+    assert any("Plusieurs espaces" in f for f in ent["features"])
+    assert [ess["priceMonthly"], pro["priceMonthly"], ent["priceMonthly"]] == [29, 59, 129]
+    assert [ess["priceYearly"], pro["priceYearly"], ent["priceYearly"]] == [24, 49, 109]
+    assert pro["featured"] is True and not ess["featured"] and not ent["featured"]
