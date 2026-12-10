@@ -949,6 +949,15 @@ function Player({
         >
           <Stage t={t} showCursor={!reduced} />
         </div>
+        {onExpand && (
+          <button
+            type="button"
+            onClick={onExpand}
+            tabIndex={-1}
+            aria-hidden="true"
+            className="absolute inset-0 cursor-zoom-in"
+          />
+        )}
       </div>
 
       {/* Commandes : lecture, chapitres, agrandissement */}
