@@ -115,24 +115,22 @@
   animation-delay: calc(var(--i, 0) * 150ms);
 }
 
-@keyframes lp-press {
-  0%,
-  55% {
-    opacity: 1;
-    transform: none;
-  }
-  70% {
-    opacity: 1;
-    transform: scale(0.96);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.96);
-  }
+/* Toucher du doigt sur « Générer mon devis estimatif ». */
+.lp-tap {
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.7);
+  animation: lp-tap 600ms ease-out both;
 }
 
-.lp-cta {
-  animation: lp-press 700ms var(--lp-ease-out) both;
+@keyframes lp-tap {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
 }
 
 /* Menu mobile et changement d'offre. */
@@ -180,7 +178,7 @@
   .lp-phone,
   .lp-msg,
   .lp-dot,
-  .lp-cta,
+  .lp-tap,
   .lp-drop,
   .lp-swap {
     animation: none;
