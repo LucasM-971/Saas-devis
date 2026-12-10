@@ -1017,7 +1017,7 @@ function Player({
     return () => cancelAnimationFrame(raf);
   }, [running]);
 
-  const chapter = CHAPTERS.findLastIndex((c) => t >= c.at);
+  const chapter = CHAPTERS.reduce((last, c, i) => (t >= c.at ? i : last), -1);
   const btn =
     'flex h-9 items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2.5 text-[13px] text-white transition-colors hover:bg-slate-700 active:bg-slate-900';
 
