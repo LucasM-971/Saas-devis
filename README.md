@@ -263,6 +263,8 @@ Le backend lit `backend/.env` (jamais commité). Toutes les variables sont optio
 | `EMAIL_MODE`             | `console`                                            | `console` (log) ou `smtp` (envoi réel) |
 | `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TIMEOUT_SECONDS` | — | SMTP (ex. Resend : `smtp.resend.com`, user `resend`) |
 | `SENTRY_DSN`             | —                                                    | active Sentry si renseigné |
+| `VITE_SENTRY_DSN` (dashboard, au build) | —                                   | active Sentry dans le dashboard (projet `quotra-frontend`) ; en local dans `dashboard/.env.local` |
+| `SENTRY_AUTH_TOKEN` (dashboard, au build) | —                                 | envoie les source maps à Sentry (CI : secret GitHub) |
 | `TEST_DATABASE_URL`      | base `devis_ai_test`                                 | base utilisée par pytest |
 
 **Sans aucun LLM configuré** : le chat du widget bascule sur un matching local (FAQ/blocs) et
