@@ -19,7 +19,7 @@ bcrypt>=4.0
 PyJWT>=2.10
 
 # LLM (assistant chat)
-anthropic>=0.69
+anthropic>=2.17.0
 
 # PDF du devis (nécessite pango/cairo côté système — voir Dockerfile)
 weasyprint>=63
