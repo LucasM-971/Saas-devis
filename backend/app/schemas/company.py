@@ -14,7 +14,7 @@ class CompanyDetailOut(BaseModel):
     defaultVatRate: float = 0.2
     metier: str | None = None  # métier principal
     metiers: list[str] = []
-    plan: str = "essentiel"
+    plan: str = "free"
     # Mentions légales françaises (affichées sur les devis).
     legalForm: str | None = None
     shareCapital: str | None = None

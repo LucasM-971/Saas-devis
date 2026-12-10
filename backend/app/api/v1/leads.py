@@ -1,7 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from app.services.features import DEFAULT_PLAN
 from app.api.deps import ActiveMembership, DbSession
 from app.models import Company, Conversation, Lead, Quote
 from app.schemas.lead import LeadOut
@@ -45,12 +44,12 @@ def convert_lead(lead_id: int, db: DbSession, membership: ActiveMembership) -> L
         raise HTTPException(status.HTTP_409_CONFLICT, "Prospect déjà converti")
 
     company = db.get(Company, membership.company_id)
-    quota = quote_quota(db, membership.company_id, company.plan if company else DEFAULT_PLAN)
+    quota = quote_quota(db, membership.company_id, company.plan if company else "free")
     if quota.exhausted:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             f"Quota atteint ({quota.limit} devis/mois en plan gratuit). "
-            "Passez à une offre supérieure pour créer plus de devis ce mois-ci.",
+            "Passez au plan Premium pour créer des devis en illimité.",
         )
 
     quote = Quote(

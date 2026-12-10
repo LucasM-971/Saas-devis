@@ -5,7 +5,7 @@ from app.api.deps import ActiveMembership, DbSession
 from app.models import Company
 from app.models.company import PLANS
 from app.services import audit_service
-from app.services.features import PLAN_PRICES, monthly_quote_limit, plan_features
+from app.services.features import monthly_quote_limit, plan_features
 from app.services.quota import quote_quota
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
@@ -32,19 +32,16 @@ class PublicPlanOut(BaseModel):
     tagline: str
     features: list[str]  # libellés affichables (dérivés des drapeaux réels)
     quoteLimit: int | None  # devis / mois ; null = illimité
-    priceMonthly: int  # € HT / mois, sans engagement
-    priceYearly: int  # € HT / mois, facturé à l'année
     featured: bool
 
 
 # Habillage marketing des plans ; les capacités viennent de features.py.
 _PLAN_MARKETING: dict[str, dict] = {
-    "essentiel": {"name": "Essentiel", "tagline": "Pour l'artisan qui se lance", "featured": False},
-    "pro": {"name": "Pro", "tagline": "Pour la plupart des artisans", "featured": True},
-    "entreprise": {
-        "name": "Entreprise",
-        "tagline": "Pour les PME et structures multi-sociétés",
-        "featured": False,
+    "free": {"name": "Gratuit", "tagline": "Pour démarrer", "featured": False},
+    "premium": {
+        "name": "Premium",
+        "tagline": "Toutes les fonctionnalités",
+        "featured": True,
     },
 }
 
@@ -73,8 +70,6 @@ def list_plans() -> list[PublicPlanOut]:
             id=plan,
             features=_plan_feature_labels(plan),
             quoteLimit=monthly_quote_limit(plan),
-            priceMonthly=PLAN_PRICES[plan]["monthly"],
-            priceYearly=PLAN_PRICES[plan]["yearly"],
             **_PLAN_MARKETING[plan],
         )
         for plan in PLANS
@@ -115,7 +110,7 @@ def change_plan(payload: PlanChangeIn, db: DbSession, membership: ActiveMembersh
     audit_service.record(
         db, company_id=company.id, type_="pricing",
         action="a changé l'abonnement",
-        target=_PLAN_MARKETING[payload.plan]["name"],
+        target="Premium" if payload.plan == "premium" else "Gratuit",
         actor_user_id=membership.user_id,
     )
     db.commit()

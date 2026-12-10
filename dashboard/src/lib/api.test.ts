@@ -24,7 +24,7 @@ describe('extractCode', () => {
 describe('userMessage', () => {
   it('traduit un code connu en message actionnable', () => {
     expect(userMessage(new ApiError(10004, 401))).toBe('E-mail ou mot de passe incorrect.');
-    expect(userMessage(new ApiError(12001, 403))).toContain('offre supérieure');
+    expect(userMessage(new ApiError(12001, 403))).toContain('Premium');
   });
 
   it('garde le message générique avec code pour une erreur serveur', () => {

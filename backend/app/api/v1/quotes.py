@@ -5,7 +5,6 @@ from decimal import Decimal
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 
-from app.services.features import DEFAULT_PLAN
 from app.core.legal import missing_quote_mentions
 from app.core.rate_limit import IMPORT_LIMITER, check_llm_budget, check_rate_limit
 from app.api.deps import ActiveMembership, DbSession
@@ -149,12 +148,12 @@ def _get_owned_quote(db: DbSession, membership: ActiveMembership, quote_id: int)
 # Refuse la création si le quota mensuel de devis est atteint (plan gratuit).
 def _assert_quota(db: DbSession, membership: ActiveMembership) -> None:
     company = db.get(Company, membership.company_id)
-    quota = quote_quota(db, membership.company_id, company.plan if company else DEFAULT_PLAN)
+    quota = quote_quota(db, membership.company_id, company.plan if company else "free")
     if quota.exhausted:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             f"Quota atteint ({quota.limit} devis/mois en plan gratuit). "
-            "Passez à une offre supérieure pour créer plus de devis ce mois-ci.",
+            "Passez au plan Premium pour créer des devis en illimité.",
         )
 
 

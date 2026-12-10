@@ -2,39 +2,19 @@
 
 from dataclasses import dataclass
 
-# Offre attribuée par défaut (inscription, plan inconnu).
-DEFAULT_PLAN = "essentiel"
-
-# Nombre d'espaces entreprise possédés (rôle owner) sans l'option multi_company.
+# Nombre de devis créables par mois calendaire en plan gratuit.
+FREE_MONTHLY_QUOTE_LIMIT = 10
+# Nombre d'espaces entreprise possédés (rôle owner) en plan gratuit.
 FREE_MAX_OWNED_COMPANIES = 1
-
-# Devis créables par mois calendaire ; None = illimité.
-_QUOTE_LIMITS: dict[str, int | None] = {
-    "essentiel": 40,
-    "pro": 200,
-    "entreprise": None,
-}
-
-# Prix HT en euros : mensuel sans engagement, et équivalent mensuel en annuel.
-PLAN_PRICES: dict[str, dict[str, int]] = {
-    "essentiel": {"monthly": 29, "yearly": 24},
-    "pro": {"monthly": 59, "yearly": 49},
-    "entreprise": {"monthly": 129, "yearly": 109},
-}
 
 # Drapeaux par plan. Chaque clé correspond à une gate serveur ET un verrou UI.
 _FEATURES: dict[str, dict[str, bool]] = {
-    "essentiel": {
+    "free": {
         "quote_customization": False,  # modèle de devis (logo, couleurs, mise en page)
-        "unlimited_quotes": False,
+        "unlimited_quotes": False,  # sinon FREE_MONTHLY_QUOTE_LIMIT devis / mois
         "multi_company": False,  # sinon FREE_MAX_OWNED_COMPANIES espace(s)
     },
-    "pro": {
-        "quote_customization": True,
-        "unlimited_quotes": False,
-        "multi_company": False,
-    },
-    "entreprise": {
+    "premium": {
         "quote_customization": True,
         "unlimited_quotes": True,
         "multi_company": True,
@@ -53,7 +33,7 @@ class QuoteQuota:
 
 
 def plan_features(plan: str) -> dict[str, bool]:
-    return dict(_FEATURES.get(plan, _FEATURES[DEFAULT_PLAN]))
+    return dict(_FEATURES.get(plan, _FEATURES["free"]))
 
 
 def has_feature(plan: str, feature: str) -> bool:
@@ -61,4 +41,4 @@ def has_feature(plan: str, feature: str) -> bool:
 
 
 def monthly_quote_limit(plan: str) -> int | None:
-    return _QUOTE_LIMITS.get(plan, _QUOTE_LIMITS[DEFAULT_PLAN])
+    return None if has_feature(plan, "unlimited_quotes") else FREE_MONTHLY_QUOTE_LIMIT

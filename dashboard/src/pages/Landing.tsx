@@ -209,7 +209,7 @@ function Header() {
                   Se connecter
                 </Link>
                 <Link to="/register" className={cn(btnDark, 'h-9 px-4 text-sm')}>
-                  Essai gratuit 14 jours
+                  Démarrer gratuitement
                 </Link>
               </>
             )}
@@ -253,7 +253,7 @@ function Header() {
                       Se connecter
                     </Link>
                     <Link to="/register" className={cn(btnDark, 'h-10 text-sm')}>
-                      Essai gratuit 14 jours
+                      Démarrer gratuitement
                     </Link>
                   </>
                 )}
@@ -292,7 +292,7 @@ function Hero() {
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
             <Link to="/register" className={cn(btnPrimary, 'h-12 px-6 text-base')}>
-              Essai gratuit 14 jours
+              Démarrer gratuitement
             </Link>
             <a
               href="#demo"
@@ -542,7 +542,8 @@ function DemoSection() {
   );
 }
 
-// Offres servies par l'API (prix et capacités viennent de features.py).
+// Offres servies par l'API (Premium offert pendant la bêta), plus une offre
+// Entreprise illustrative ajoutée côté front.
 type PlanCard = {
   id: string;
   name: string;
@@ -554,20 +555,39 @@ type PlanCard = {
   featured: boolean;
 };
 
+const ENTERPRISE_PLAN: PlanCard = {
+  id: 'entreprise',
+  name: 'Entreprise',
+  tagline: 'Pour les groupes et les structures multi-agences',
+  price: '89 €',
+  period: 'HT par mois',
+  cta: 'Nous contacter',
+  features: [
+    'Tout Premium inclus',
+    "Jusqu'à 10 agences",
+    'Export comptable et accès API',
+    'Accompagnement à la mise en place',
+  ],
+  featured: false,
+};
+
 function Pricing() {
   const { data: plans } = useApi<PublicPlan[]>('/api/v1/billing/plans');
   if (!plans || plans.length === 0) return null;
 
-  const cards: PlanCard[] = plans.map((plan) => ({
-    id: String(plan.id),
-    name: plan.name,
-    tagline: plan.tagline,
-    price: `${plan.priceMonthly} €`,
-    period: `HT / mois · ${plan.priceYearly} € en annuel`,
-    cta: plan.featured ? 'Essayer 14 jours gratuitement' : `Choisir ${plan.name}`,
-    features: plan.features,
-    featured: plan.featured,
-  }));
+  const cards: PlanCard[] = [
+    ...plans.map((plan) => ({
+      id: String(plan.id),
+      name: plan.name,
+      tagline: plan.tagline,
+      price: '0 €',
+      period: plan.featured ? 'pendant la bêta' : 'par mois',
+      cta: plan.featured ? `Choisir ${plan.name}` : 'Démarrer',
+      features: plan.features,
+      featured: plan.featured,
+    })),
+    ENTERPRISE_PLAN,
+  ];
 
   return (
     <section id="tarifs" className="bg-stone-50 py-24">
@@ -644,8 +664,9 @@ function Pricing() {
           })}
         </div>
         <p className="mx-auto mt-10 max-w-2xl text-center text-sm text-stone-500">
-          Essai gratuit de 14 jours, sans engagement. Paiement mensuel, ou annuel avec environ
-          2 mois offerts. Prix indiqués hors taxes,{' '}
+          Pendant la bêta, l'offre Premium est gratuite. Vous serez prévenu au moins 30 jours
+          avant la fin de la bêta, avec le prix applicable ; aucun paiement ne sera demandé sans
+          votre accord. Prix indiqués hors taxes,{' '}
           <Link to="/cgu" className="underline">voir les CGV</Link>.
         </p>
       </div>
@@ -668,7 +689,7 @@ function CtaBand() {
           Répondez à vos prospects en quelques minutes, pas en plusieurs jours
         </h2>
         <Link to="/register" className={cn(btnPrimary, 'mt-8 h-12 px-6 text-base')}>
-          Essayer 14 jours gratuitement
+          Démarrer gratuitement
         </Link>
       </div>
     </section>

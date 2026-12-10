@@ -9,7 +9,7 @@ def test_fiche_entreprise_courante(client):
     assert r.status_code == 200
     body = r.json()
     assert body["name"] == "Acme"
-    assert body["plan"] == "essentiel"
+    assert body["plan"] == "free"
     assert body["defaultVatRate"] == 0.2
 
 

@@ -76,9 +76,8 @@ export function QuoteTemplateEditor() {
         activeMembership.company.insuranceName ||
         activeMembership.company.vatNumber),
   );
-  // Personnalisation incluse à partir de l'offre Pro
-  const canCustomize = activeMembership?.company.plan === 'pro' ||
-    activeMembership?.company.plan === 'entreprise';
+  // Personnalisation réservée au premium
+  const isPremium = activeMembership?.company.plan === 'premium';
   const { data: savedTpl } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const [tab, setTab] = useState<EditorTab>('style');
@@ -149,8 +148,8 @@ export function QuoteTemplateEditor() {
 
   const status = saved_
     ? 'Enregistré'
-    : !canCustomize
-      ? 'Enregistrement avec l\'offre Pro'
+    : !isPremium
+      ? 'Enregistrement avec le plan Premium'
       : dirty
         ? 'Modifications non enregistrées'
         : 'Aucune modification';
@@ -161,7 +160,7 @@ export function QuoteTemplateEditor() {
         <span role="alert" className="text-danger">{saveError}</span>
       ) : (
         <span className="flex items-center gap-2 text-slate-500">
-          {!canCustomize ? (
+          {!isPremium ? (
             <Crown className="size-4 text-amber-600" />
           ) : (
             <span className={cn('size-2 rounded-full', dirty && !saved_ ? 'bg-brand-600' : 'bg-slate-300')} />
@@ -178,8 +177,8 @@ export function QuoteTemplateEditor() {
         size="sm"
         onClick={save}
         loading={saving}
-        disabled={!canCustomize || (!dirty && !saved_)}
-        title={canCustomize ? undefined : 'Offre Pro requise'}
+        disabled={!isPremium || (!dirty && !saved_)}
+        title={isPremium ? undefined : 'Plan Premium requis'}
       >
         {saved_ ? (
           <>

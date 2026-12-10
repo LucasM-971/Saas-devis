@@ -7,21 +7,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { Plan, PlanInfo } from '@/types';
+import type { PlanInfo } from '@/types';
 
-// Libellés des fonctionnalités affichés sur la page Abonnement.
+// Libellés des fonctionnalités premium affichés sur la page Abonnement.
 const FEATURE_LABELS: Record<string, string> = {
-  quote_customization: 'Personnalisation du modèle de devis (offre Pro)',
-  unlimited_quotes: 'Devis illimités (offre Entreprise)',
-  multi_company: 'Plusieurs espaces entreprise (offre Entreprise)',
+  unlimited_quotes: 'Devis illimités (10/mois en gratuit)',
+  quote_customization: 'Personnalisation du modèle de devis (logo, couleurs, mise en page)',
+  multi_company: 'Plusieurs espaces entreprise',
 };
-
-// Offres dans l'ordre croissant, avec prix HT mensuel.
-const PLANS: { id: Plan; name: string; price: number }[] = [
-  { id: 'essentiel', name: 'Essentiel', price: 29 },
-  { id: 'pro', name: 'Pro', price: 59 },
-  { id: 'entreprise', name: 'Entreprise', price: 129 },
-];
 
 // Abonnement de l'entreprise active ; modifiable par l'owner.
 export function PlanManager() {
@@ -31,7 +24,7 @@ export function PlanManager() {
   const [changeError, setChangeError] = useState('');
   const isOwner = activeMembership?.role === 'owner';
 
-  const changePlan = async (target: Plan) => {
+  const changePlan = async (target: 'free' | 'premium') => {
     setChanging(true);
     setChangeError('');
     try {
@@ -49,8 +42,7 @@ export function PlanManager() {
   if (error || !plan)
     return <p className="py-10 text-center text-sm text-danger">Impossible de charger l'abonnement.</p>;
 
-  const current = PLANS.find((p) => p.id === plan.plan) ?? PLANS[0];
-  const isTop = current.id === 'entreprise';
+  const isPremium = plan.plan === 'premium';
   const { used, limit } = plan.quoteQuota;
 
   return (
@@ -60,16 +52,20 @@ export function PlanManager() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold text-slate-900">
-                Offre {current.name}
+                Plan {isPremium ? 'Premium' : 'Gratuit'}
               </h2>
-              <Badge tone={current.id === 'essentiel' ? 'slate' : 'brand'}>
-                {current.id !== 'essentiel' && <Crown className="size-3" />} {current.price} € HT / mois
-              </Badge>
+              {isPremium ? (
+                <Badge tone="brand">
+                  <Crown className="size-3" /> Premium
+                </Badge>
+              ) : (
+                <Badge tone="slate">Gratuit</Badge>
+              )}
             </div>
             <p className="mt-1 text-sm text-slate-500">
-              {isTop
+              {isPremium
                 ? 'Toutes les fonctionnalités sont débloquées pour cette entreprise.'
-                : 'Passez à une offre supérieure pour débloquer plus de fonctionnalités.'}
+                : 'Passez au plan Premium pour débloquer toutes les fonctionnalités.'}
             </p>
           </div>
         </div>
@@ -114,21 +110,21 @@ export function PlanManager() {
         </ul>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
-          {PLANS.filter((p) => p.id !== current.id).map((p) => {
-            const upgrade = PLANS.indexOf(p) > PLANS.indexOf(current);
-            return (
-              <Button
-                key={p.id}
-                variant={upgrade ? undefined : 'secondary'}
-                onClick={() => changePlan(p.id)}
-                loading={changing}
-                disabled={!isOwner}
-              >
-                {upgrade && <Sparkles className="size-4" />}
-                {upgrade ? 'Passer' : 'Revenir'} à l'offre {p.name} ({p.price} €)
-              </Button>
-            );
-          })}
+          {isPremium ? (
+            <Button
+              variant="secondary"
+              onClick={() => changePlan('free')}
+              loading={changing}
+              disabled={!isOwner}
+            >
+              Repasser en gratuit
+            </Button>
+          ) : (
+            <Button onClick={() => changePlan('premium')} loading={changing} disabled={!isOwner}>
+              <Sparkles className="size-4" />
+              Passer au plan Premium
+            </Button>
+          )}
           {!isOwner && (
             <span className="text-xs text-slate-400">
               Seul le propriétaire peut changer d'abonnement.
