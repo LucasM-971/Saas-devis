@@ -265,7 +265,7 @@ def test_reset_password_flow(client, monkeypatch):
     assert r.status_code == 204
 
     # L'ancien mot de passe ne marche plus, le nouveau oui, le token est consommé.
-    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12"}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12!"}).status_code == 401
     assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "nouveau-mdp-123"}).status_code == 200
     assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "autre-mdp-1234"}).status_code == 400
 

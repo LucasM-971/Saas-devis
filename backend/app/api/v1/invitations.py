@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
+from app.core.password_policy import password_problem
 from app.api.deps import ActiveMembership, DbSession
 from app.config import settings
 from app.core.rate_limit import AUTH_LIMITER, rate_limited
@@ -66,7 +67,7 @@ class LookupOut(BaseModel):
 class AcceptIn(BaseModel):
     token: str = Field(max_length=64)
     # Nouveau compte : mot de passe à créer ; compte existant : mot de passe actuel.
-    # Longueur minimale (12) vérifiée seulement à la création : un compte existant
+    # Règle de complexité vérifiée seulement à la création : un compte existant
     # peut avoir un mot de passe antérieur plus court.
     password: str = Field(min_length=1, max_length=128)
     first_name: str | None = Field(default=None, max_length=100)
@@ -204,10 +205,9 @@ def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
 
     user = db.scalar(select(User).where(User.email == invitation.email))
     if user is None:
-        if len(payload.password) < 12:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "Mot de passe trop court"
-            )
+        problem = password_problem(payload.password)
+        if problem:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
         user = User(
             email=invitation.email,
             password_hash=hash_password(payload.password),

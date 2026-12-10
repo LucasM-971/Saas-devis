@@ -34,7 +34,7 @@ def test_invitation_puis_acceptation_nouveau_compte(client, emails):
     # L'invité crée son compte et ouvre une session sur l'espace Acme.
     r = client.post(
         "/api/v1/invitations/accept",
-        json={"token": token, "password": "motdepasse12", "first_name": "Karim"},
+        json={"token": token, "password": "motdepasse12!", "first_name": "Karim"},
     )
     assert r.status_code == 200
     invited_headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
@@ -63,7 +63,7 @@ def test_acceptation_compte_existant_verifie_le_mot_de_passe(client, emails):
     r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "mauvais-mdp"})
     assert r.status_code == 401
 
-    r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12"})
+    r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12!"})
     assert r.status_code == 200
     bob_headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
     me = client.get("/api/v1/auth/me", headers=bob_headers).json()
@@ -84,7 +84,7 @@ def test_revocation_invalide_le_lien(client, emails):
 
     assert client.get(f"/api/v1/invitations/lookup/{token}").status_code == 400
     assert (
-        client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12"}).status_code
+        client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12!"}).status_code
         == 400
     )
 

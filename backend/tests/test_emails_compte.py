@@ -23,7 +23,7 @@ def sent(monkeypatch):
     return box
 
 
-def _login(client, email="alice@acme.fr", password="motdepasse12"):
+def _login(client, email="alice@acme.fr", password="motdepasse12!"):
     return client.post("/api/v1/auth/login", json={"email": email, "password": password})
 
 
@@ -75,7 +75,7 @@ def test_a2f_activation_puis_connexion_par_code(client, sent):
     r = client.post("/api/v1/auth/login/2fa", json={"challenge_token": body["challenge_token"], "code": code})
     assert r.status_code == 400
 
-    r = client.post("/api/v1/auth/2fa/disable", json={"password": "motdepasse12"}, headers=headers)
+    r = client.post("/api/v1/auth/2fa/disable", json={"password": "motdepasse12!"}, headers=headers)
     assert r.status_code == 204
     assert _login(client).json()["access_token"]
 
@@ -96,7 +96,7 @@ def test_reset_du_mot_de_passe_envoie_une_confirmation(client, sent, monkeypatch
     monkeypatch.setattr(auth_api.secrets, "token_urlsafe", lambda n: "jeton-de-test")
     assert client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"}).status_code == 204
     sent.clear()
-    r = client.post("/api/v1/auth/reset-password", json={"token": "jeton-de-test", "password": "nouveaumotdepasse"})
+    r = client.post("/api/v1/auth/reset-password", json={"token": "jeton-de-test", "password": "nouveau-motdepasse"})
     assert r.status_code == 204
     assert len(sent) == 1 and "Mot de passe modifié" in sent[0]["subject"]
 

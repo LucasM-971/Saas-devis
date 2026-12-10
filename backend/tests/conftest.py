@@ -105,7 +105,7 @@ def register(
 ) -> dict[str, str]:
     r = client.post(
         "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse12", "company_name": company_name},
+        json={"accept_terms": True, "email": email, "password": "motdepasse12!", "company_name": company_name},
     )
     assert r.status_code == 201, r.text
     headers = {"Authorization": f"Bearer {r.json()['access_token']}"}

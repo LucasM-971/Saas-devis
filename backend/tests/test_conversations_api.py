@@ -38,7 +38,7 @@ def env():
 def _register(client, email, company_name):
     resp = client.post(
         "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse12", "company_name": company_name},
+        json={"accept_terms": True, "email": email, "password": "motdepasse12!", "company_name": company_name},
     )
     token = resp.json()["access_token"]
     me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})

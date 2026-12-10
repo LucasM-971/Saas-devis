@@ -52,7 +52,7 @@ const MESSAGES: Record<number, string> = {
   10011:
     "Vous êtes seul propriétaire d'une entreprise : supprimez-la ou transmettez-la avant de supprimer votre compte.",
   10012: 'Confirmation incorrecte.',
-  10013: 'Le mot de passe doit contenir au moins 12 caractères.',
+  10013: 'Le mot de passe doit contenir au moins 8 caractères, dont un caractère spécial.',
   10014:
     "Confirmez d'abord votre adresse e-mail (lien envoyé à l'inscription) pour envoyer des e-mails.",
   10429: 'Trop de tentatives. Réessayez dans quelques minutes.',

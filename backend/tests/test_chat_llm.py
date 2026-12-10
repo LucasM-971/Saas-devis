@@ -224,7 +224,7 @@ def test_preview_utilise_la_kb_du_corps(env, monkeypatch):
     _TestingSession, api = env
     token = api.post(
         "/api/v1/auth/register",
-        json={"accept_terms": True, "email": "pro@acme.fr", "password": "motdepasse12", "company_name": "Acme"},
+        json={"accept_terms": True, "email": "pro@acme.fr", "password": "motdepasse12!", "company_name": "Acme"},
     ).json()["access_token"]
     captured: dict = {}
     _fake_llm(monkeypatch, captured)

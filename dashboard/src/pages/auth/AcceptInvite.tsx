@@ -1,3 +1,4 @@
+import { passwordSchema } from '@/lib/validation/auth';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
@@ -54,9 +55,12 @@ export default function AcceptInvite() {
 
   const accept = async () => {
     if (state.status !== 'ready') return;
-    if (!state.invite.userExists && password.length < 12) {
-      setError('Le mot de passe doit contenir au moins 12 caractères.');
-      return;
+    if (!state.invite.userExists) {
+      const check = passwordSchema.safeParse(password);
+      if (!check.success) {
+        setError(check.error.issues[0].message);
+        return;
+      }
     }
     setAccepting(true);
     setError('');

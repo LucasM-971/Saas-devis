@@ -74,7 +74,7 @@ def test_deconnexion_partout(client):
     headers = register(client)
     assert client.post("/api/v1/auth/logout-all", headers=headers).status_code == 204
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
-    r = client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12"})
+    r = client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12!"})
     fresh = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=fresh).status_code == 200
 
@@ -96,7 +96,7 @@ def test_suppression_compte_anonymise_le_journal(client, db_sessionmaker):
     db.commit()
     db.close()
 
-    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12"}, headers=bob)
+    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=bob)
     assert r.status_code == 204, r.text
     db = db_sessionmaker()
     log = db.scalar(select(AuditLog).where(AuditLog.action == "x"))
