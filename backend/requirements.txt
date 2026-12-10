@@ -5,8 +5,8 @@ python-multipart>=0.0.12
 
 # Base de données (MySQL)
 sqlalchemy>=2.0
-pymysql>=1.1
-cryptography>=43          # auth PyMySQL (caching_sha2_password)
+pymysql>=1.2.4
+cryptography>=51.0.1          # auth PyMySQL (caching_sha2_password)
 alembic>=1.14
 
 # Validation & config
@@ -19,16 +19,16 @@ bcrypt>=4.0
 PyJWT>=2.10
 
 # LLM (assistant chat)
-anthropic>=0.69
+anthropic>=2.17.0
 
 # PDF du devis (nécessite pango/cairo côté système — voir Dockerfile)
 weasyprint>=63
 
 # Observabilité (no-op sans SENTRY_DSN)
-sentry-sdk[fastapi]>=2.19,<3
+sentry-sdk[fastapi]>=3.0.2,<4
 
 # Import de devis (extraction de texte depuis un fichier)
-pypdf>=5.0               # extraction de texte des PDF
+pypdf>=7.3.0               # extraction de texte des PDF
 python-docx>=1.1         # extraction de texte des .docx
 
 # Paiement en ligne
