@@ -151,6 +151,9 @@ jobs:
           cd "$DIR"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
           export BACKEND_IMAGE="$IMAGE"
+          # Mémorisée dans .env (lu par Compose) : un « docker compose up » lancé à la main
+          # garde l'image déployée au lieu de retomber sur quotra-backend:local.
+          touch .env && sed -i '/^BACKEND_IMAGE=/d' .env && echo "BACKEND_IMAGE=$IMAGE" >> .env
           docker compose -f docker-compose.prod.yml pull backend
           docker compose -f docker-compose.prod.yml up -d --no-build
           docker logout ghcr.io
