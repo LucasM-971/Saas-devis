@@ -10,7 +10,6 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession, is_demo_account
-from app.api.v1.admin import is_superadmin
 from app.api.v1.companies import serialize_company
 from app.config import settings
 from app.core.legal import TERMS_VERSION
@@ -105,7 +104,6 @@ def _user_out(db: DbSession, user: User) -> UserOut:
         last_name=user.last_name,
         email_verified=user.email_verified_at is not None,
         two_factor_enabled=bool(user.two_factor_enabled),
-        is_superadmin=is_superadmin(user),
         notification_prefs={**DEFAULT_NOTIFICATION_PREFS, **(user.notification_prefs or {})},
         memberships=memberships,
     )

@@ -40,7 +40,6 @@ class UserOut(BaseModel):
     last_name: str | None = None
     email_verified: bool = False
     two_factor_enabled: bool = False
-    is_superadmin: bool = False
     notification_prefs: dict[str, bool] = {}
     memberships: list[MembershipOut] = []
 
