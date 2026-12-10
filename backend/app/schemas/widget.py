@@ -50,7 +50,7 @@ class TarifM2ItemIn(TarifM2Item):
 # Corps envoyé par le dashboard pour publier la configuration du chatbot.
 class WidgetSettingsIn(BaseModel):
     # Colonne String(9) : "#RRGGBBAA" au plus.
-    primary_color: str = Field(default="#2563EB", max_length=9)
+    primary_color: str = Field(default="#EA580C", max_length=9)
     greeting_message: str | None = Field(default=None, max_length=500)
     avatar_url: str | None = Field(default=None, max_length=500)
     qas: list[QAItemIn] = Field(default_factory=list, max_length=100)
@@ -61,7 +61,7 @@ class WidgetSettingsIn(BaseModel):
 
 # Configuration renvoyée au dashboard (édition authentifiée).
 class WidgetSettingsOut(BaseModel):
-    primary_color: str = "#2563EB"
+    primary_color: str = "#EA580C"
     greeting_message: str | None = None
     avatar_url: str | None = None
     qas: list[QAItem] = Field(default_factory=list)
@@ -76,7 +76,7 @@ class WidgetConfigOut(BaseModel):
     company_name: str
     # Politique de confidentialité affichée avant la collecte (RGPD art. 13).
     privacy_url: str = ""
-    primary_color: str = "#2563EB"
+    primary_color: str = "#EA580C"
     greeting_message: str | None = None
     avatar_url: str | None = None
     qas: list[QAItem] = Field(default_factory=list)

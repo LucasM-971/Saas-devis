@@ -194,7 +194,7 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
         privacy_url=f"{app_settings.frontend_url.rstrip('/')}/confidentialite",
         company_public_id=company.public_id,
         company_name=company.name,
-        primary_color=settings.primary_color if settings else "#2563EB",
+        primary_color=settings.primary_color if settings else "#EA580C",
         greeting_message=settings.greeting_message if settings else None,
         avatar_url=settings.avatar_url if settings else None,
         qas=qas,

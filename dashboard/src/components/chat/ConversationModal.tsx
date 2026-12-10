@@ -66,7 +66,7 @@ export function ConversationThread({ conversationId }: { conversationId: string 
       )}
 
       {!loading && !error && data && data.messages.length > 0 && (
-        <div style={accentStyle('#2563EB')}>
+        <div style={accentStyle('#EA580C')}>
           <p className="mb-4 text-xs text-slate-400">Reçue le {formatDate(data.createdAt)}</p>
           <div className="flex flex-col gap-4">
             {data.messages.map((msg, i) => (
