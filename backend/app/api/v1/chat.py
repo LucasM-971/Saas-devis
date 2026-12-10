@@ -1,10 +1,12 @@
 import dataclasses
+import io
 import logging
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from PIL import Image, ImageOps, UnidentifiedImageError
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 
@@ -12,12 +14,17 @@ from app.api.deps import DbSession
 from app.config import settings as app_settings
 from app.core.rate_limit import (
     CHAT_MESSAGE_LIMITER,
+    CHAT_PHOTO_COMPANY_DAILY_LIMITER,
+    CHAT_PHOTO_LIMITER,
     CHAT_QUOTE_LIMITER,
     check_llm_budget,
+    check_rate_limit,
     rate_limited,
 )
 from app.llm import client as llm
 from app.llm import extractor
+from app.llm.glossary import glossary_for
+from app.llm.prompts import PHOTO_TURN
 from app.llm.schemas import (
     MAX_HISTORY_MESSAGES,
     MAX_MESSAGE_CHARS,
@@ -31,6 +38,7 @@ from app.llm.schemas import (
 from app.models import (
     Company,
     Conversation,
+    ConversationPhoto,
     Lead,
     PriceItem,
     Quote,
@@ -41,6 +49,7 @@ from app.models import (
     WidgetSettings,
 )
 from app.schemas.conversation import (
+    ChatPhotoResponse,
     ChatQuoteResponse,
     QuoteFromChatRequest,
     QuoteLineResult,
@@ -60,6 +69,7 @@ from app.services.quote_builder import (
 )
 from app.services.references import next_quote_reference
 from app.services.vat import applicable_tax_rate
+from app.services.company_setup import parse_metiers
 from app.services.widget_kb import kb_from_config
 
 logger = logging.getLogger(__name__)
@@ -169,6 +179,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
             history=_server_history(conversation, payload.message),
             prix_m2=prix_m2,
             tarifs_m2=tarifs_m2,
+            glossary=glossary_for(parse_metiers(company.metier)),
         )
     except llm.LLMUnavailable as exc:
         # 503 → le front affiche une erreur avec réessai (page hébergée).
@@ -266,6 +277,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
             history=history,
             catalog=catalog,
             services=service_refs,
+            glossary=glossary_for(parse_metiers(company.metier)),
         )
     except llm.LLMUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
@@ -359,6 +371,148 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
             "Un conseiller peut le finaliser avec vous."
         ),
     )
+
+
+# ─── Photos du chantier ───────────────────────────────────────────────────────
+
+# Le widget réduit les photos (≈ 1600 px, JPEG) avant envoi : 5 Mo laisse de la marge.
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+MAX_PHOTOS_PER_CONVERSATION = 8
+# PHOTO_TURN (llm/prompts.py) est inscrit au transcript : l'IA sait qu'une photo a été
+# jointe, sans la voir.
+
+
+MAX_PHOTO_SIDE = 1600
+# Au-delà (≈ 40 Mpx), refus : protège la mémoire contre les « bombes » d'image.
+MAX_PHOTO_PIXELS = 40_000_000
+
+
+# Réencode la photo en JPEG : vérifie que c'est une vraie image, applique l'orientation,
+# réduit la taille et retire toutes les métadonnées (position GPS, appareil…).
+def _normalize_photo(data: bytes) -> bytes | None:
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.format not in ("JPEG", "PNG", "WEBP"):
+                return None
+            if img.width * img.height > MAX_PHOTO_PIXELS:
+                return None
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((MAX_PHOTO_SIDE, MAX_PHOTO_SIDE))
+            out = io.BytesIO()
+            img.convert("RGB").save(out, "JPEG", quality=82, optimize=True)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return None
+
+
+# Public : photo du chantier jointe à la conversation (visible par l'artisan seulement).
+@router.post(
+    "/photo",
+    response_model=ChatPhotoResponse,
+    dependencies=[Depends(rate_limited(CHAT_PHOTO_LIMITER))],
+)
+def chat_photo(
+    db: DbSession,
+    company_public_id: str = Form(max_length=36),
+    session_uid: str = Form(min_length=1, max_length=36),
+    file: UploadFile = File(...),
+    # Le client ne le demande que pour la dernière photo d'un envoi groupé :
+    # une seule réponse de l'IA par lot.
+    reply: bool = Form(default=True),
+) -> ChatPhotoResponse:
+    company = _get_company(db, company_public_id)
+    data = file.file.read(MAX_PHOTO_BYTES + 1)
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Fichier vide.")
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Photo trop volumineuse (5 Mo maximum)."
+        )
+    check_rate_limit(CHAT_PHOTO_COMPANY_DAILY_LIMITER, f"company:{company.id}")
+    data = _normalize_photo(data)
+    if data is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Format non pris en charge (JPEG, PNG ou WebP)."
+        )
+
+    conversation = _get_or_create_conversation(db, company.id, session_uid)
+    count = db.scalar(
+        select(func.count())
+        .select_from(ConversationPhoto)
+        .where(ConversationPhoto.conversation_id == conversation.id)
+    )
+    if (count or 0) >= MAX_PHOTOS_PER_CONVERSATION:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{MAX_PHOTOS_PER_CONVERSATION} photos maximum par demande.",
+        )
+
+    photo = ConversationPhoto(
+        company_id=company.id,
+        conversation_id=conversation.id,
+        content_type="image/jpeg",
+        size=len(data),
+        data=data,
+    )
+    db.add(photo)
+    db.flush()
+    now = _utcnow()
+    conversation.transcript = list(conversation.transcript or []) + [
+        {"role": "user", "content": PHOTO_TURN, "photo_id": photo.id, "ts": now.isoformat()}
+    ]
+    conversation.last_activity_at = now
+    db.commit()
+
+    answer, buttons = _photo_reply(db, company, conversation) if reply else (None, [])
+    return ChatPhotoResponse(
+        photo_id=str(photo.id),
+        session_uid=conversation.session_uid,
+        photos_left=MAX_PHOTOS_PER_CONVERSATION - (count or 0) - 1,
+        answer=answer,
+        buttons=buttons,
+    )
+
+
+_PHOTO_THANKS = "Merci pour la photo, elle est bien transmise à l'équipe."
+
+
+# Réponse du bot à une photo. La photo est déjà enregistrée : en cas d'échec de l'IA,
+# on renvoie un simple accusé de réception plutôt qu'une erreur.
+def _photo_reply(
+    db: DbSession, company: Company, conversation: Conversation
+) -> tuple[str, list[str]]:
+    settings = db.scalar(
+        select(WidgetSettings).where(WidgetSettings.company_id == company.id)
+    )
+    config = settings.config if settings else None
+
+    # Arbre de qualification en cours : on remercie et on repose la question courante.
+    tree = _load_tree(config)
+    state = _flow_state(conversation) if tree is not None else None
+    if tree is not None and state is not None and state.node_id in tree.nodes and not state.complete:
+        node = flow.current_node(tree, state)
+        answer, buttons = f"{_PHOTO_THANKS} {node.prompt}", [o.label for o in node.options]
+    else:
+        qas, blocs, prix_m2, tarifs_m2 = kb_from_config(config)
+        try:
+            check_llm_budget(company.id)
+            generated = llm.generate_reply(
+                message=PHOTO_TURN,
+                company_name=company.name,
+                qas=qas,
+                blocs=blocs,
+                history=_server_history(conversation, PHOTO_TURN),
+                prix_m2=prix_m2,
+                tarifs_m2=tarifs_m2,
+                glossary=glossary_for(parse_metiers(company.metier)),
+            )
+            answer, buttons = generated.answer, generated.buttons
+        except (llm.LLMUnavailable, HTTPException):
+            answer, buttons = _PHOTO_THANKS, []
+
+    _append_turns(conversation, [("assistant", answer)])
+    db.commit()
+    return answer, buttons
 
 
 # ─── Arbre de qualification ───────────────────────────────────────────────────
@@ -622,6 +776,17 @@ def _to_extracted_items(extraction: ExtractionResult) -> list[ExtractedItem]:
     return items
 
 
+# Demande du prospect pour l'artisan : notes + matériaux choisis ou budget annoncé.
+def _request_summary(extraction: ExtractionResult) -> str | None:
+    parts = [
+        extraction.notes,
+        f"Matériaux choisis : {extraction.materials}" if extraction.materials else None,
+        f"Budget indiqué : {extraction.budget}" if extraction.budget else None,
+    ]
+    text = "\n".join(p.strip() for p in parts if p and p.strip())
+    return text or None
+
+
 def _create_lead(
     db: DbSession,
     company_id: int,
@@ -636,7 +801,7 @@ def _create_lead(
         last_name=extraction.customer.last_name,
         email=extraction.customer.email,
         phone=extraction.customer.phone,
-        request_text=extraction.notes,
+        request_text=_request_summary(extraction),
         reason=reason or "other",
     )
     db.add(lead)

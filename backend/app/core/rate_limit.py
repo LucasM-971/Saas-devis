@@ -55,6 +55,10 @@ class SlidingWindowLimiter:
 CHAT_MESSAGE_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
 CHAT_QUOTE_LIMITER = SlidingWindowLimiter(limit=5, window_seconds=60)
 AUTH_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+# Photos du chantier : par IP, et plafond par entreprise sur 24 h (la session est
+# choisie par le client, le plafond par conversation ne suffit pas contre un script).
+CHAT_PHOTO_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+CHAT_PHOTO_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(limit=300, window_seconds=24 * 3600)
 # Appels IA déclenchés depuis le dashboard : par utilisateur connecté.
 PREVIEW_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
 IMPORT_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
@@ -105,6 +109,8 @@ def reset_all_limiters() -> None:
     for limiter in (
         CHAT_MESSAGE_LIMITER,
         CHAT_QUOTE_LIMITER,
+        CHAT_PHOTO_LIMITER,
+        CHAT_PHOTO_COMPANY_DAILY_LIMITER,
         AUTH_LIMITER,
         PREVIEW_LIMITER,
         IMPORT_LIMITER,

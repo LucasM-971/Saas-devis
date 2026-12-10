@@ -88,7 +88,7 @@ export default function HostedChat() {
 }
 
 function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor: string }) {
-  const { messages, busy, send, reset, requestQuote, canQuote, failedText, retry } =
+  const { messages, busy, send, reset, requestQuote, sendPhotos, canQuote, failedText, retry } =
     useChatConversation(cfg);
   const [input, setInput] = useState('');
   const starters = useMemo(() => starterSuggestions(cfg.qas, cfg.blocs, cfg.prixM2, cfg.tarifs), [cfg]);
@@ -139,6 +139,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
           onInput={setInput}
           onSend={handleSend}
           starters={starters}
+          onPhotos={canQuote ? sendPhotos : undefined}
           footer={
             <>
               {failedText && (

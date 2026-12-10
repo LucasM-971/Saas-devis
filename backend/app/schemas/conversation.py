@@ -45,6 +45,16 @@ class ChatQuoteResponse(BaseModel):
     message: str
 
 
+# Réponse à l'envoi d'une photo du chantier.
+class ChatPhotoResponse(BaseModel):
+    photo_id: str
+    session_uid: str
+    photos_left: int
+    # Réponse du bot (absente pour les photos d'un lot sauf la dernière)
+    answer: str | None = None
+    buttons: list[str] = []
+
+
 # ─── Consultation d'une conversation côté dashboard (auth) ───────────────────
 
 
@@ -52,6 +62,8 @@ class ChatQuoteResponse(BaseModel):
 class ConversationMessageOut(BaseModel):
     role: str
     content: str
+    # Photo jointe par le prospect (GET /conversations/{id}/photos/{photoId})
+    photoId: str | None = None
 
 
 # Transcription complète rattachée à un devis ou un prospect.
@@ -61,3 +73,6 @@ class ConversationOut(BaseModel):
     createdAt: str
     completedAt: str | None = None
     messages: list[ConversationMessageOut]
+    # Extraits de la demande (artisan seulement, jamais sur le devis client)
+    materials: str | None = None
+    budget: str | None = None

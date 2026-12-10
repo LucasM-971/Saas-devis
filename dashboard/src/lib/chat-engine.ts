@@ -4,7 +4,8 @@
 // Aperçu : repli sur le matching local.
 
 import { useCallback, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, BASE_URL } from '@/lib/api';
+import { shrinkImage } from '@/lib/image';
 import { blocLabel, match, shorten, type MatchResult, type MatchSource, type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
 
 export type QuoteLineResult = {
@@ -35,6 +36,7 @@ export type ChatMsg = {
   score?: number; // confiance 0..1 (mode debug)
   via?: 'api' | 'local'; // réponse de l'IA ou du matching local
   quote?: QuoteResult; // devis chiffré rattaché (bulle spéciale)
+  imageUrl?: string; // photo du chantier jointe par le prospect
 };
 
 export type ChatConfig = {
@@ -54,6 +56,8 @@ export const MAX_HISTORY_ITEMS = 60;
 // Boutons de fin de conversation proposés par l'IA (alignés sur backend/app/llm/prompts.py).
 export const QUOTE_BUTTON = 'Faire la demande de devis';
 export const INFO_BUTTON = 'Plus de renseignements';
+// Tour enregistré côté serveur pour une photo (PHOTO_TURN dans backend/app/llm/prompts.py).
+export const PHOTO_TURN = '[Photo du chantier jointe]';
 
 // Tolère les petites variations d'un modèle (casse, ponctuation, « Faire ma demande… »).
 export function isQuoteButton(label: string): boolean {
@@ -98,6 +102,12 @@ type MessageApiResponse = {
   answer: string;
   buttons: string[];
   session_uid?: string | null;
+};
+
+type PhotoApiResponse = {
+  photo_id: string;
+  answer?: string | null;
+  buttons: string[];
 };
 
 type QuoteApiResponse = {
@@ -200,6 +210,53 @@ export function useChatConversation(cfg: ChatConfig) {
     [busy, messages, cfg, sessionUid],
   );
 
+  // Joint des photos du chantier (page hébergée) ; l'IA répond une fois, après la dernière.
+  const sendPhotos = useCallback(
+    async (files: File[]) => {
+      if (busy || !cfg.companyPublicId || files.length === 0) return;
+      setBusy(true);
+      for (const [i, file] of files.entries()) {
+        const isLast = i === files.length - 1;
+        const msgId = uid();
+        const imageUrl = URL.createObjectURL(file);
+        const loadingId = uid();
+        setMessages((p) => [
+          ...p,
+          { id: msgId, role: 'user', content: PHOTO_TURN, imageUrl },
+          ...(isLast ? [{ id: loadingId, role: 'bot' as const, content: '', loading: true }] : []),
+        ]);
+        let error: string | null = null;
+        let reply: PhotoApiResponse | null = null;
+        try {
+          const form = new FormData();
+          form.append('company_public_id', cfg.companyPublicId);
+          form.append('session_uid', sessionUid);
+          form.append('reply', isLast ? 'true' : 'false');
+          form.append('file', await shrinkImage(file), 'photo.jpg');
+          const res = await fetch(`${BASE_URL}/api/v1/chat/photo`, { method: 'POST', body: form });
+          if (res.status === 409) error = 'Vous avez atteint le nombre maximum de photos pour cette demande.';
+          else if (res.status === 429) error = 'Trop de photos envoyées en peu de temps. Réessayez dans quelques minutes.';
+          else if (!res.ok) error = "La photo n'a pas pu être envoyée (formats acceptés : JPEG, PNG ou WebP).";
+          else reply = (await res.json()) as PhotoApiResponse;
+        } catch {
+          error = "La photo n'a pas pu être envoyée. Vérifiez votre connexion et réessayez.";
+        }
+        if (error) URL.revokeObjectURL(imageUrl);
+        setMessages((p) => {
+          const kept = p.filter((m) => m.id !== loadingId && !(error && m.id === msgId));
+          if (error) return [...kept, { id: uid(), role: 'bot', content: error }];
+          if (reply?.answer) {
+            return [...kept, { id: uid(), role: 'bot', content: reply.answer, buttons: reply.buttons, via: 'api' }];
+          }
+          return kept;
+        });
+        if (error) break; // limite atteinte ou panne : inutile d'envoyer la suite
+      }
+            setBusy(false);
+    },
+    [busy, cfg.companyPublicId, sessionUid],
+  );
+
   // Relance le dernier message en échec (le serveur déduplique le tour).
   const retry = useCallback(() => {
     if (!failedText) return;
@@ -259,6 +316,7 @@ export function useChatConversation(cfg: ChatConfig) {
     send,
     reset,
     requestQuote,
+    sendPhotos,
     canQuote: Boolean(cfg.companyPublicId),
     // Échec d'envoi visible (page hébergée uniquement) + relance.
     failedText,

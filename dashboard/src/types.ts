@@ -153,6 +153,7 @@ export type Lead = {
 export type ChatTranscriptMessage = {
   role: 'user' | 'assistant';
   content: string;
+  photoId?: string | null; // photo du chantier jointe par le prospect
 };
 
 // Transcription complète d'une conversation rattachée à un devis ou un prospect.
@@ -162,6 +163,8 @@ export type Conversation = {
   createdAt: string;
   completedAt?: string | null;
   messages: ChatTranscriptMessage[];
+  materials?: string | null; // matériaux choisis par le prospect
+  budget?: string | null; // budget indiqué s'il laisse l'artisan choisir
 };
 
 export type CanvasElType =
