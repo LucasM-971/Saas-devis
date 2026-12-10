@@ -29,6 +29,34 @@ function renderRichText(target, content) {
   }
 }
 
+// Réduit une photo (≈ 1600 px, JPEG) avant envoi ; repli sur le fichier d'origine.
+async function shrinkImage(file) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    return blob || file;
+  } catch {
+    return file;
+  }
+}
+
+function newSessionUid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+// Tour enregistré côté serveur pour une photo (PHOTO_TURN, backend/app/llm/prompts.py).
+const PHOTO_TURN = '[Photo du chantier jointe]';
+
 function formatEUR(n) {
   try {
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n);
@@ -75,6 +103,8 @@ export function createChat(mount, { config, api }) {
   const history = []; // [{ role: 'user' | 'assistant', content }]
   let busy = false;
   let quoted = false;
+  // Une session par ouverture du widget : relie messages, photos et devis côté serveur.
+  let sessionUid = newSessionUid();
 
   const thread = el('div', 'da-thread');
   thread.appendChild(privacyNotice(config));
@@ -84,10 +114,25 @@ export function createChat(mount, { config, api }) {
   field.type = 'text';
   field.maxLength = MAX_MESSAGE_LEN;
   field.placeholder = 'Écrivez votre message…';
+  const photoInput = el('input');
+  photoInput.type = 'file';
+  photoInput.accept = 'image/*';
+  photoInput.multiple = true;
+  photoInput.hidden = true;
+  const photoBtn = el('button', 'da-photo');
+  photoBtn.type = 'button';
+  photoBtn.title = 'Joindre une photo du chantier';
+  photoBtn.setAttribute('aria-label', 'Joindre une photo du chantier');
+  photoBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+  photoBtn.addEventListener('click', () => photoInput.click());
   const sendBtn = el('button', 'da-send');
   sendBtn.type = 'submit';
   sendBtn.setAttribute('aria-label', 'Envoyer');
   sendBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>';
+  if (config.company_public_id) {
+    composer.appendChild(photoInput);
+    composer.appendChild(photoBtn);
+  }
   composer.appendChild(field);
   composer.appendChild(sendBtn);
 
@@ -156,6 +201,7 @@ export function createChat(mount, { config, api }) {
     busy = v;
     field.disabled = v;
     sendBtn.disabled = v;
+    photoBtn.disabled = v;
   }
 
   function renderQuoteCta() {
@@ -181,7 +227,9 @@ export function createChat(mount, { config, api }) {
         company_public_id: config.company_public_id,
         message: trimmed,
         history: boundHistory(history.slice(0, -1)),
+        session_uid: sessionUid,
       });
+      if (res.session_uid) sessionUid = res.session_uid;
       typing.remove();
       addBot(res.answer, res.buttons);
       history.push({ role: 'assistant', content: res.answer });
@@ -205,6 +253,7 @@ export function createChat(mount, { config, api }) {
         company_public_id: config.company_public_id,
         message: String((lastUser && lastUser.content) || 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
         history: boundHistory(history),
+        session_uid: sessionUid,
       });
       typing.remove();
       addBot(res.message);
@@ -217,6 +266,58 @@ export function createChat(mount, { config, api }) {
       setBusy(false);
     }
   }
+
+  // Renvoie false si l'envoi a échoué (inutile d'envoyer la suite du lot).
+  async function sendPhoto(file, wantReply) {
+    if (!config.company_public_id) return false;
+    const row = el('div', 'da-row da-row--user');
+    const img = el('img', 'da-image');
+    img.alt = 'Photo du chantier';
+    img.src = URL.createObjectURL(file);
+    row.appendChild(img);
+    thread.appendChild(row);
+    scrollToEnd();
+    const typing = wantReply ? showTyping() : null;
+    try {
+      const res = await api.sendPhoto({
+        company_public_id: config.company_public_id,
+        session_uid: sessionUid,
+        blob: await shrinkImage(file),
+        reply: wantReply,
+      });
+      history.push({ role: 'user', content: PHOTO_TURN });
+      if (typing) typing.remove();
+      if (res.answer) {
+        addBot(res.answer, res.buttons);
+        history.push({ role: 'assistant', content: res.answer });
+      }
+      return true;
+    } catch (err) {
+      if (typing) typing.remove();
+      row.remove();
+      URL.revokeObjectURL(img.src);
+      addBot(
+        err && err.status === 409
+          ? 'Vous avez atteint le nombre maximum de photos pour cette demande.'
+          : err && err.status === 429
+          ? 'Trop de photos envoyées en peu de temps. Réessayez dans quelques minutes.'
+          : "La photo n'a pas pu être envoyée (formats acceptés : JPEG, PNG ou WebP)."
+      );
+      return false;
+    }
+  }
+
+  photoInput.addEventListener('change', async () => {
+    const files = Array.from(photoInput.files || []);
+    photoInput.value = '';
+    if (busy || !files.length) return;
+    setBusy(true);
+    for (let i = 0; i < files.length; i++) {
+      if (!(await sendPhoto(files[i], i === files.length - 1))) break;
+    }
+    setBusy(false);
+    renderQuoteCta();
+  });
 
   composer.addEventListener('submit', (e) => {
     e.preventDefault();

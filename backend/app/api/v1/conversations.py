@@ -1,7 +1,7 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 
 from app.api.deps import ActiveMembership, DbSession
-from app.models import Conversation
+from app.models import Conversation, ConversationPhoto
 from app.schemas.conversation import ConversationMessageOut, ConversationOut
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["conversations"])
@@ -18,7 +18,11 @@ def get_conversation(
 
     transcript = conversation.transcript or []
     messages = [
-        ConversationMessageOut(role=m.get("role", "user"), content=m.get("content", ""))
+        ConversationMessageOut(
+            role=m.get("role", "user"),
+            content=m.get("content", ""),
+            photoId=str(m["photo_id"]) if m.get("photo_id") else None,
+        )
         for m in transcript
         if isinstance(m, dict)
     ]
@@ -28,4 +32,34 @@ def get_conversation(
         createdAt=conversation.created_at.isoformat(),
         completedAt=conversation.completed_at.isoformat() if conversation.completed_at else None,
         messages=messages,
+        materials=_extracted(conversation, "materials"),
+        budget=_extracted(conversation, "budget"),
+    )
+
+
+def _extracted(conversation: Conversation, key: str) -> str | None:
+    data = conversation.extracted_data
+    value = data.get(key) if isinstance(data, dict) else None
+    return str(value) if value else None
+
+
+# Photo du chantier jointe dans le chat (entreprise active uniquement).
+@router.get("/{conversation_id}/photos/{photo_id}")
+def get_conversation_photo(
+    conversation_id: int, photo_id: int, db: DbSession, membership: ActiveMembership
+) -> Response:
+    photo = db.get(ConversationPhoto, photo_id)
+    if (
+        photo is None
+        or photo.conversation_id != conversation_id
+        or photo.company_id != membership.company_id
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo introuvable")
+    return Response(
+        content=photo.data,
+        media_type=photo.content_type,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "Content-Disposition": f'inline; filename="photo-{photo.id}.jpg"',
+        },
     )

@@ -4,10 +4,12 @@ from sqlalchemy import select
 from app.api.deps import ActiveMembership, DbSession
 from app.core.rate_limit import PREVIEW_LIMITER, check_llm_budget, check_rate_limit
 from app.llm import client as llm
+from app.llm.glossary import glossary_for
 from app.llm.schemas import ChatPreviewRequest, ChatResponse
 from app.models import Company, WidgetSettings
 from app.schemas.widget import WidgetSettingsIn, WidgetSettingsOut
 from app.services import audit_service
+from app.services.company_setup import parse_metiers
 from app.services.permissions import require_admin, require_writer
 from app.services.widget_kb import kb_from_config
 
@@ -90,6 +92,7 @@ def preview_message(
             history=payload.history,
             prix_m2=payload.prix_m2,
             tarifs_m2=payload.tarifs_m2,
+            glossary=glossary_for(parse_metiers(company.metier if company else None)),
         )
     except llm.LLMUnavailable as exc:
         # 503 → l'aperçu bascule sur le matching local.

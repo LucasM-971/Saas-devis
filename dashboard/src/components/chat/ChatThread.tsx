@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Bot, Loader2, Send } from 'lucide-react';
+import { Bot, Camera, Loader2, Send } from 'lucide-react';
 import { formatCurrency } from '@/lib/format';
 import type { ChatMsg, QuoteResult } from '@/lib/chat-engine';
 
@@ -15,6 +15,7 @@ export function ChatThread({
   footer,
   emptyState,
   placeholder = 'Écrivez votre question…',
+  onPhotos,
 }: {
   messages: ChatMsg[];
   busy: boolean;
@@ -26,8 +27,10 @@ export function ChatThread({
   footer?: ReactNode; // ex. bouton « Générer mon devis »
   emptyState?: ReactNode; // affiché tant que l'utilisateur n'a rien envoyé
   placeholder?: string;
+  onPhotos?: (files: File[]) => void; // bouton photo du chantier (page hébergée)
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
@@ -52,7 +55,14 @@ export function ChatThread({
               )}
               {msg.role === 'bot' && msg.quote && <QuoteCard quote={msg.quote} />}
               {renderAfterBot && msg.role === 'bot' && !msg.loading && renderAfterBot(msg)}
-              {msg.role === 'user' && (
+              {msg.role === 'user' && msg.imageUrl && (
+                <img
+                  src={msg.imageUrl}
+                  alt="Photo du chantier"
+                  className="max-h-60 rounded-2xl rounded-br-sm border border-[var(--chat-accent-border)] object-cover"
+                />
+              )}
+              {msg.role === 'user' && !msg.imageUrl && (
                 <div className="rounded-2xl rounded-br-sm bg-[var(--chat-accent)] px-3.5 py-2.5 text-sm text-white">
                   {msg.content}
                 </div>
@@ -102,6 +112,32 @@ export function ChatThread({
           }}
           className="flex items-center gap-2"
         >
+          {onPhotos && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  if (files.length) onPhotos(files);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={busy}
+                title="Joindre une photo du chantier"
+                aria-label="Joindre une photo du chantier"
+                className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-300 text-slate-500 transition-colors hover:border-[var(--chat-accent)] hover:text-[var(--chat-accent)] disabled:opacity-40"
+              >
+                <Camera className="size-4" />
+              </button>
+            </>
+          )}
           <input
             value={input}
             onChange={(e) => onInput(e.target.value)}

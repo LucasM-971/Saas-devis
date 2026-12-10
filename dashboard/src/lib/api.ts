@@ -168,6 +168,13 @@ async function download(path: string, filename: string): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+// Fichier authentifié affichable (photo…) : URL locale à libérer avec revokeObjectURL.
+async function blobUrl(path: string): Promise<string> {
+  const res = await send(`${BASE_URL}${path}`, { method: 'GET', headers: authHeaders() });
+  if (!res.ok) throw await toApiError(res);
+  return URL.createObjectURL(await res.blob());
+}
+
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
@@ -176,6 +183,7 @@ export const api = {
   delete: <T = null>(path: string, body?: unknown) => request<T>('DELETE', path, body),
   upload,
   download,
+  blobUrl,
 };
 
 // Message affichable pour toute erreur attrapée : jamais le texte technique.

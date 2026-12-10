@@ -31,6 +31,9 @@ sentry-sdk[fastapi]>=2.19,<3
 pypdf>=7.3.0               # extraction de texte des PDF
 python-docx>=1.1         # extraction de texte des .docx
 
+# Photos du chantier (réencodage : métadonnées GPS retirées) — déjà requis par weasyprint
+Pillow>=11
+
 # Paiement en ligne
 stripe>=12
 

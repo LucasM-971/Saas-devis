@@ -92,7 +92,10 @@ const STYLES = `
   .da-input { flex: 1; border: 1px solid #cbd5e1; border-radius: 999px; padding: 9px 14px; font-size: 14px; outline: none; }
   .da-input:focus { border-color: var(--da-accent); box-shadow: 0 0 0 3px var(--da-soft); }
   .da-send { width: 38px; height: 38px; flex: none; border: none; border-radius: 50%; background: var(--da-accent); color: #fff; cursor: pointer; display: grid; place-items: center; }
-  .da-send:disabled, .da-input:disabled { opacity: .55; }
+  .da-send:disabled, .da-input:disabled, .da-photo:disabled { opacity: .55; }
+  .da-photo { width: 38px; height: 38px; flex: none; border: 1px solid #cbd5e1; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; display: grid; place-items: center; }
+  .da-photo:hover { border-color: var(--da-accent); color: var(--da-accent); }
+  .da-image { max-width: 100%; max-height: 220px; border-radius: 16px; border-bottom-right-radius: 4px; display: block; }
   .da-notice { font-size: 11px; line-height: 1.4; color: #475569; background: #eef2f7; border-radius: 8px; padding: 8px 10px; }
   .da-notice a { color: inherit; text-decoration: underline; }
   .da-powered { text-align: center; font-size: 10px; color: #94a3b8; padding: 6px; background: #f8fafc; }
