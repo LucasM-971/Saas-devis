@@ -1,12 +1,13 @@
 from pydantic import BaseModel, EmailStr, Field
 
+from app.core.password_policy import NewPassword
 from app.schemas.company import CompanyDetailOut
 
 
 # Longueurs alignées sur les colonnes
 class RegisterIn(BaseModel):
     email: EmailStr = Field(max_length=255)
-    password: str = Field(min_length=12, max_length=128)
+    password: NewPassword
     company_name: str = Field(min_length=1, max_length=150)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
@@ -39,6 +40,7 @@ class UserOut(BaseModel):
     last_name: str | None = None
     email_verified: bool = False
     two_factor_enabled: bool = False
+    is_superadmin: bool = False
     notification_prefs: dict[str, bool] = {}
     memberships: list[MembershipOut] = []
 

@@ -267,7 +267,7 @@ def test_reset_password_invalide_les_autres_jetons(client, monkeypatch):
 def test_register_champs_trop_longs_rejetes_en_422(client):
     r = client.post(
         "/api/v1/auth/register",
-        json={"accept_terms": True, "email": "trop@long.fr", "password": "motdepasse12", "company_name": "x" * 200},
+        json={"accept_terms": True, "email": "trop@long.fr", "password": "motdepasse12!", "company_name": "x" * 200},
     )
     assert r.status_code == 422
 
@@ -276,7 +276,7 @@ def test_register_champs_trop_longs_rejetes_en_422(client):
         json={
             "accept_terms": True,
             "email": "trop2@long.fr",
-            "password": "motdepasse12",
+            "password": "motdepasse12!",
             "company_name": "Acme",
             "first_name": "x" * 150,
         },

@@ -37,7 +37,7 @@ def client():
 def _register(client, email="pro@acme.fr"):
     token = client.post(
         "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse12", "company_name": "Acme"},
+        json={"accept_terms": True, "email": email, "password": "motdepasse12!", "company_name": "Acme"},
     ).json()["access_token"]
     return token
 

@@ -63,7 +63,7 @@ export default function Register() {
             id="password"
             type="password"
             autoComplete="new-password"
-            placeholder="12 caractères minimum"
+            placeholder="8 caractères min., dont 1 spécial"
             invalid={!!errors.password}
             {...register('password')}
           />

@@ -12,7 +12,7 @@ from tests.conftest import register
 def test_inscription_refusee_sans_acceptation_des_cgu(client):
     r = client.post(
         "/api/v1/auth/register",
-        json={"email": "x@acme.fr", "password": "motdepasse12", "company_name": "Acme"},
+        json={"email": "x@acme.fr", "password": "motdepasse12!", "company_name": "Acme"},
     )
     assert r.status_code == 422
     assert r.json()["code"] == 10009
@@ -97,7 +97,13 @@ def test_pdf_affiche_validite_conditions_et_tva_reduite(client, db_sessionmaker)
 
 def test_mot_de_passe_trop_court_refuse(client):
     r = client.post("/api/v1/auth/register", json={
-        "accept_terms": True, "email": "c@acme.fr", "password": "court12345", "company_name": "A"})
+        "accept_terms": True, "email": "c@acme.fr", "password": "court1!", "company_name": "A"})
+    assert r.status_code == 422
+
+
+def test_mot_de_passe_sans_caractere_special_refuse(client):
+    r = client.post("/api/v1/auth/register", json={
+        "accept_terms": True, "email": "c@acme.fr", "password": "motdepasse12", "company_name": "A"})
     assert r.status_code == 422
 
 
@@ -106,7 +112,7 @@ def test_compte_bloque_apres_5_echecs(client):
     for _ in range(5):
         r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "mauvais"})
         assert r.status_code == 401
-    r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "motdepasse12"})
+    r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "motdepasse12!"})
     assert r.status_code == 429
     assert r.json()["code"] == 10010
 
@@ -155,10 +161,10 @@ def test_export_puis_suppression_entreprise(client, db_sessionmaker):
 
 def test_suppression_compte_seul_proprietaire_refusee_puis_ok(client):
     headers = register(client)
-    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12"}, headers=headers)
+    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=headers)
     assert r.status_code == 409
     client.request("DELETE", "/api/v1/companies/current", json={"confirm": "Acme"}, headers=headers)
-    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12"}, headers=headers)
+    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=headers)
     assert r.status_code == 204
 
 
