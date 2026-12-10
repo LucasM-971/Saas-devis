@@ -8,14 +8,14 @@ type Props = InputHTMLAttributes<HTMLInputElement> & {
 
 export function Checkbox({ label, className, id, ...props }: Props) {
   return (
-    <label htmlFor={id} className={cn('flex items-center gap-2 text-sm text-slate-600', className)}>
+    <label htmlFor={id} className={cn('flex items-start gap-2 text-sm leading-5 text-slate-600', className)}>
       <input
         id={id}
         type="checkbox"
-        className="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+        className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
         {...props}
       />
-      {label}
+      <span>{label}</span>
     </label>
   );
 }

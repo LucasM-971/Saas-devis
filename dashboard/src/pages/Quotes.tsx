@@ -14,10 +14,10 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
 import { api } from '@/lib/api';
-import { countByStatus, filterQuotes, type QuoteFilter } from '@/lib/quotes';
+import { countByGroup, filterQuotes, type QuoteFilter } from '@/lib/quotes';
 import { computeDashboardStats } from '@/lib/stats';
 import { computeQuoteTotals } from '@/lib/quote-math';
-import { STATUS_META, STATUS_ORDER } from '@/lib/quote-status';
+import { GROUP_META, GROUP_ORDER, STATUS_ORDER, groupOf, type QuoteGroup } from '@/lib/quote-status';
 import { formatCurrency, formatDate, formatPercent } from '@/lib/format';
 import type { Quote, QuoteDraft, QuoteStatus } from '@/types';
 
@@ -27,7 +27,7 @@ const IMPORT_ACCEPT = '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlfo
 export default function Quotes() {
   const { data, loading, error, refetch } = useApi<Quote[]>('/api/v1/quotes');
   const quotes = useMemo(() => data ?? [], [data]);
-  const [filter, setFilter] = useState<QuoteFilter>('tous');
+  const [filter, setFilter] = useState<QuoteFilter>('a_traiter');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Quote | null>(null);
@@ -45,9 +45,12 @@ export default function Quotes() {
       setParams({}, { replace: true });
       return;
     }
+    // ?status= accepte un groupe ou un statut précis (ouvert sur son groupe).
     const status = params.get('status');
-    if (status && STATUS_ORDER.includes(status as QuoteStatus)) {
-      setFilter(status as QuoteStatus);
+    if (status && (GROUP_ORDER.includes(status as QuoteGroup) || STATUS_ORDER.includes(status as QuoteStatus))) {
+      setFilter(
+        GROUP_ORDER.includes(status as QuoteGroup) ? (status as QuoteGroup) : groupOf(status as QuoteStatus),
+      );
       setParams({}, { replace: true });
       return;
     }
@@ -59,7 +62,7 @@ export default function Quotes() {
   }, [params, setParams, quotes]);
 
   const stats = useMemo(() => computeDashboardStats(quotes), [quotes]);
-  const counts = useMemo(() => countByStatus(quotes), [quotes]);
+  const counts = useMemo(() => countByGroup(quotes), [quotes]);
   const visible = useMemo(
     () =>
       [...filterQuotes(quotes, filter, search)].sort((a, b) =>
@@ -172,10 +175,10 @@ export default function Quotes() {
         onChange={setFilter}
         options={[
           { id: 'tous', label: 'Tous', count: quotes.length },
-          ...STATUS_ORDER.map((status) => ({
-            id: status,
-            label: STATUS_META[status].label,
-            count: counts[status],
+          ...GROUP_ORDER.map((group) => ({
+            id: group,
+            label: GROUP_META[group].label,
+            count: counts[group],
           })),
         ]}
       />

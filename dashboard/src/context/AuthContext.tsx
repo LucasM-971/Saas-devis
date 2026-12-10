@@ -187,6 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeCompanyId: activeMembership?.company.id ?? null,
       activeMembership,
       isAuthenticated: Boolean(state?.token && state?.user),
+      isDemo: state?.user?.email === DEMO_CREDENTIALS.email,
       login,
       register,
       loginAsDev,

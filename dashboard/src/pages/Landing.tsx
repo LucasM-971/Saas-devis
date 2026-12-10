@@ -1159,6 +1159,12 @@ export default function Landing() {
   const [armed, setArmed] = useState(false);
   useLayoutEffect(() => setArmed(true), []);
 
+  // Retour sur l'accueil depuis la démo : on ferme la session démo.
+  const { isDemo, logout } = useAuth();
+  useEffect(() => {
+    if (isDemo) logout();
+  }, [isDemo, logout]);
+
   return (
     // clip plutôt que hidden pour garder le header sticky
     <div className="landing bg-canvas overflow-x-clip" data-js={armed ? '' : undefined}>

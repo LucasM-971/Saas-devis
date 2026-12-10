@@ -68,11 +68,11 @@ export default function Login() {
           />
         </Field>
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <Checkbox id="stayLogged" label="Rester connecté" {...register('stayLogged')} />
           <Link
             to="/forgot-password"
-            className="text-sm font-medium text-brand-600 hover:text-brand-700"
+            className="text-sm leading-5 font-medium text-brand-600 hover:text-brand-700"
           >
             Mot de passe oublié ?
           </Link>

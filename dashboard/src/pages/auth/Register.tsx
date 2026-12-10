@@ -91,13 +91,13 @@ export default function Register() {
             label="J'accepte les conditions générales d'utilisation et de vente"
             {...register('rgpd')}
           />
-          <p className="mt-1 text-xs text-stone-500">
+          <p className="mt-1.5 pl-6 text-xs leading-relaxed text-slate-500">
             Lire les{' '}
             <Link to="/cgu" target="_blank" className="underline">CGU / CGV</Link>. Vos données
             sont traitées pour gérer votre compte, voir la{' '}
             <Link to="/confidentialite" target="_blank" className="underline">politique de confidentialité</Link>.
           </p>
-          {errors.rgpd && <p className="mt-1 text-xs text-danger">{errors.rgpd.message}</p>}
+          {errors.rgpd && <p className="mt-1 pl-6 text-xs text-danger">{errors.rgpd.message}</p>}
         </div>
 
         {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}

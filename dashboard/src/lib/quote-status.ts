@@ -49,3 +49,20 @@ export function nextActions(status: QuoteStatus): QuoteAction[] {
 export function canTransition(from: QuoteStatus, to: QuoteStatus): boolean {
   return QUOTE_TRANSITIONS[from].some((action) => action.to === to);
 }
+
+// Groupes de filtres de la page Devis : on filtre selon ce que l'artisan doit faire,
+// le statut précis reste visible sur chaque ligne.
+export type QuoteGroup = 'a_traiter' | 'envoyes' | 'acceptes' | 'perdus';
+
+export const GROUP_META: Record<QuoteGroup, { label: string; statuses: QuoteStatus[] }> = {
+  a_traiter: { label: 'À traiter', statuses: ['brouillon', 'en_attente', 'pret'] },
+  envoyes: { label: 'Envoyés', statuses: ['envoye'] },
+  acceptes: { label: 'Acceptés', statuses: ['accepte'] },
+  perdus: { label: 'Perdus', statuses: ['refuse', 'expire'] },
+};
+
+export const GROUP_ORDER: QuoteGroup[] = ['a_traiter', 'envoyes', 'acceptes', 'perdus'];
+
+export function groupOf(status: QuoteStatus): QuoteGroup {
+  return GROUP_ORDER.find((group) => GROUP_META[group].statuses.includes(status))!;
+}

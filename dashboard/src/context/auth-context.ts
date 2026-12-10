@@ -15,6 +15,8 @@ export type AuthContextValue = {
   activeCompanyId: string | null;
   activeMembership: Membership | null;
   isAuthenticated: boolean;
+  // Session ouverte sur le compte démo public (fermée en revenant à l'accueil).
+  isDemo: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: { email: string; password: string }) => Promise<void>;
   // Compte propriétaire seedé, réservé au dev (bouton « Accès dev »).
