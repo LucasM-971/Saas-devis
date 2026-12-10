@@ -354,3 +354,74 @@ def test_sans_stripe_jamais_bloque(client, db_sessionmaker):
     _expire_trial(db_sessionmaker, _company_id(client, headers))
     assert _rename(client, headers).status_code == 200
     assert client.get("/api/v1/billing/plan", headers=headers).json()["access"] is True
+
+
+class _FakeSubscriptions:
+    """Stripe simulé pour un changement d'offre sur abonnement existant."""
+
+    def __init__(self, pending_update=None, cancel_at_period_end=False):
+        self.calls: list[dict] = []
+        self._pending = pending_update
+        self._cancel = cancel_at_period_end
+
+    def retrieve(self, sub_id, api_key=None):
+        return {
+            "id": sub_id, "status": "active", "cancel_at_period_end": self._cancel,
+            "items": {"data": [{"id": "si_1"}]},
+        }
+
+    def modify(self, sub_id, api_key=None, **kwargs):
+        self.calls.append(kwargs)
+        return {
+            "id": sub_id,
+            "pending_update": self._pending,
+            "latest_invoice": {"hosted_invoice_url": "https://invoice.stripe.com/i/x"},
+        }
+
+
+def _with_subscription(client, headers, db_sessionmaker):
+    _set_company(
+        db_sessionmaker, _company_id(client, headers),
+        stripe_subscription_id="sub_1", stripe_customer_id="cus_1", subscription_status="active",
+    )
+
+
+def test_changement_offre_encaisse_le_prorata(client, db_sessionmaker, stripe_on, monkeypatch):
+    headers = register(client)
+    _with_subscription(client, headers, db_sessionmaker)
+    fake = _FakeSubscriptions()
+    monkeypatch.setattr(stripe_billing.stripe, "Subscription", fake)
+    monkeypatch.setattr(stripe_billing, "has_live_subscription", lambda c: True)
+    monkeypatch.setattr(stripe_billing, "_price_id", lambda plan, interval: f"price_{plan}")
+    r = client.post("/api/v1/billing/checkout", json={"plan": "entreprise"}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["url"] is None
+    (call,) = fake.calls
+    # Facturé tout de suite, et appliqué seulement si le paiement passe.
+    assert call["proration_behavior"] == "always_invoice"
+    assert call["payment_behavior"] == "pending_if_incomplete"
+    assert call["items"] == [{"id": "si_1", "price": "price_entreprise"}]
+
+
+def test_changement_offre_paiement_a_regler(client, db_sessionmaker, stripe_on, monkeypatch):
+    headers = register(client)
+    _with_subscription(client, headers, db_sessionmaker)
+    fake = _FakeSubscriptions(pending_update={"expires_at": 1}, cancel_at_period_end=True)
+    monkeypatch.setattr(stripe_billing.stripe, "Subscription", fake)
+    monkeypatch.setattr(stripe_billing, "has_live_subscription", lambda c: True)
+    monkeypatch.setattr(stripe_billing, "_price_id", lambda plan, interval: f"price_{plan}")
+    r = client.post("/api/v1/billing/checkout", json={"plan": "entreprise"}, headers=headers)
+    assert r.status_code == 200
+    # Paiement non abouti : le client est envoyé sur la facture à régler.
+    assert r.json()["url"] == "https://invoice.stripe.com/i/x"
+    assert fake.calls[0] == {"cancel_at_period_end": False}
+
+
+def test_webhook_mise_a_jour_en_attente_ne_change_pas_le_plan(client, stripe_on, monkeypatch):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _send(client, monkeypatch, "customer.subscription.updated", _sub(cid, plan="pro"))
+    # Mise à jour impayée : Stripe garde les anciens items, pending_update à part.
+    pending = {**_sub(cid, plan="pro"), "pending_update": {"subscription_items": []}}
+    _send(client, monkeypatch, "customer.subscription.updated", pending)
+    assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "pro"

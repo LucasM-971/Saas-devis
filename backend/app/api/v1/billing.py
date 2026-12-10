@@ -170,7 +170,7 @@ def _require_stripe() -> None:
 
 
 # Souscription ou changement d'offre payant. Sans abonnement : URL Stripe Checkout ;
-# avec abonnement actif : changement de prix au prorata, sans redirection.
+# avec abonnement actif : prorata encaissé immédiatement, l'offre change une fois payée.
 @router.post("/checkout", response_model=RedirectOut)
 def checkout(
     payload: CheckoutIn, db: DbSession, membership: ActiveMembership, user: CurrentUser
@@ -181,8 +181,9 @@ def checkout(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Offre inconnue")
     try:
         if stripe_billing.has_live_subscription(company):
-            stripe_billing.change_subscription_price(company, payload.plan, payload.interval)
-            return RedirectOut(url=None)
+            # Prorata encaissé tout de suite ; URL de facture si le paiement reste à régler.
+            url = stripe_billing.change_subscription_price(company, payload.plan, payload.interval)
+            return RedirectOut(url=url)
         url = stripe_billing.create_checkout_url(
             db, company, payload.plan, payload.interval, user.email
         )

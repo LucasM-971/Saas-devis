@@ -104,17 +104,32 @@ def create_checkout_url(
     return session.url
 
 
-def change_subscription_price(company: Company, plan: str, interval: str) -> None:
-    """Abonnement existant : change de prix avec prorata (le webhook met le plan à jour)."""
-    sub = stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key())
+def change_subscription_price(company: Company, plan: str, interval: str) -> str | None:
+    """Abonnement existant : change de prix, prorata facturé et encaissé immédiatement.
+
+    Le changement n'est appliqué par Stripe qu'une fois la facture de prorata payée
+    (pending_if_incomplete) : sans paiement, l'abonnement garde son ancien prix et le
+    webhook ne change pas le plan. Renvoie l'URL de la facture à régler si le paiement
+    demande une action du client (3D Secure, carte refusée), sinon None.
+    """
+    sub = _as_dict(stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key()))
+    if sub.get("cancel_at_period_end"):
+        # Paramètre incompatible avec une mise à jour en attente de paiement : à part.
+        stripe.Subscription.modify(sub["id"], cancel_at_period_end=False, api_key=_key())
     item_id = sub["items"]["data"][0]["id"]
-    stripe.Subscription.modify(
-        sub.id,
+    updated = stripe.Subscription.modify(
+        sub["id"],
         items=[{"id": item_id, "price": _price_id(plan, interval)}],
-        proration_behavior="create_prorations",
-        cancel_at_period_end=False,
+        proration_behavior="always_invoice",
+        payment_behavior="pending_if_incomplete",
+        expand=["latest_invoice"],
         api_key=_key(),
     )
+    updated = _as_dict(updated)
+    if not updated.get("pending_update"):
+        return None
+    invoice = updated.get("latest_invoice")
+    return invoice.get("hosted_invoice_url") if isinstance(invoice, dict) else None
 
 
 def confirm_checkout(db: Session, company: Company, session_id: str) -> bool:
