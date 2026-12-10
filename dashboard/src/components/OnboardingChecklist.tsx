@@ -17,7 +17,7 @@ const STEPS: { key: keyof OnboardingStatus; label: string; to: string }[] = [
   { key: 'hasMetier', label: 'Choisir votre métier', to: '/app/settings?tab=catalogue' },
   { key: 'hasCatalog', label: 'Vérifier votre grille tarifaire', to: '/app/settings?tab=catalogue' },
   { key: 'hasZones', label: "Définir votre zone d'intervention", to: '/app/settings?tab=catalogue' },
-  { key: 'hasAssistant', label: 'Publier votre assistant', to: '/app/chat' },
+  { key: 'hasAssistant', label: 'Configurer votre assistant', to: '/app/chat' },
   { key: 'hasQuote', label: 'Recevoir votre premier devis', to: '/app/chat?tab=share' },
 ];
 

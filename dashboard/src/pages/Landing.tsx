@@ -192,6 +192,32 @@ const NAV_LINKS = [
   { label: 'Tarifs', href: '#tarifs' },
 ] as const;
 
+// Défilement animé vers une section ; respecte « mouvements réduits ».
+function scrollToSection(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
+  const target = document.querySelector(href);
+  if (!target) return;
+  e.preventDefault();
+  history.pushState(null, '', href);
+  const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  const startY = window.scrollY;
+  const endY = target.getBoundingClientRect().top + startY - margin;
+  const distance = endY - startY;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    window.scrollTo(0, endY);
+    return;
+  }
+  // Durée proportionnelle à la distance (entre 0,7 et 1,4 s), courbe douce au départ et à l'arrivée.
+  const duration = Math.min(1400, Math.max(700, Math.abs(distance) * 0.5));
+  const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const start = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / duration);
+    window.scrollTo(0, startY + distance * ease(t));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 // Hauteurs : 48px sur mobile, ~50px quand la racine passe à 18 puis 20px.
 const btnBase =
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background-color,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100';
@@ -259,6 +285,7 @@ function Header() {
               <a
                 key={link.href}
                 href={link.href}
+                onClick={(e) => scrollToSection(e, link.href)}
                 className="rounded-md px-3 py-2 text-sm text-slate-600 transition-colors hover:text-slate-900"
               >
                 {link.label}
@@ -308,7 +335,10 @@ function Header() {
                 <a
                   key={link.href}
                   href={link.href}
-                  onClick={() => setMenuOpen(false)}
+                  onClick={(e) => {
+                    setMenuOpen(false);
+                    scrollToSection(e, link.href);
+                  }}
                   className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900"
                 >
                   {link.label}
@@ -729,7 +759,7 @@ function Hero() {
             <Link to="/register" className={cn(btnPrimary, btnSize)}>
               Essai gratuit 14 jours
             </Link>
-            <a href="#demo" className={cn(btnSecondary, btnSize, 'border-transparent')}>
+            <a href="#demo" onClick={(e) => scrollToSection(e, '#demo')} className={cn(btnSecondary, btnSize, 'border-transparent')}>
               Voir la démo
             </a>
           </div>
@@ -1108,12 +1138,12 @@ function Footer() {
             <h3 className="text-sm font-medium text-slate-900">Produit</h3>
             <ul className="mt-4 space-y-3 text-sm">
               <li>
-                <a href="#fonctionnement" className={linkCls}>
+                <a href="#fonctionnement" onClick={(e) => scrollToSection(e, '#fonctionnement')} className={linkCls}>
                   Fonctionnement
                 </a>
               </li>
               <li>
-                <a href="#tarifs" className={linkCls}>
+                <a href="#tarifs" onClick={(e) => scrollToSection(e, '#tarifs')} className={linkCls}>
                   Tarifs
                 </a>
               </li>

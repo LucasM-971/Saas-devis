@@ -60,6 +60,8 @@ type WidgetSettings = {
 };
 
 // Sérialise la base de connaissances pour l'API (mêmes champs que WidgetSettingsIn).
+type SaveStatus = 'saved' | 'saving' | 'error';
+
 function toSettingsBody(qas: QA[], blocs: MessageBloc[], prixM2: string, tarifs: TarifM2[], primaryColor: string) {
   return {
     primary_color: primaryColor,
@@ -91,6 +93,10 @@ export default function ChatAI() {
   const [tarifs, setTarifs] = useState<TarifM2[]>([]);
   const [primaryColor, setPrimaryColor] = useState('#EA580C');
   const [dirty, setDirty] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  // Incrémenté à chaque édition : une sauvegarde ne remet « dirty » à false
+  // que si rien n'a changé pendant l'envoi.
+  const editVersion = useRef(0);
 
   const companyId = activeMembership?.company.id;
 
@@ -118,14 +124,27 @@ export default function ChatAI() {
   // Toute édition marque la base « à publier ».
   const markDirty = <T,>(setter: React.Dispatch<React.SetStateAction<T>>): React.Dispatch<React.SetStateAction<T>> =>
     ((action) => {
+      editVersion.current += 1;
       setDirty(true);
       setter(action);
     }) as React.Dispatch<React.SetStateAction<T>>;
 
-  const save = async () => {
-    await api.put('/api/v1/widget/settings', toSettingsBody(qas, blocs, prixM2, tarifs, primaryColor));
-    setDirty(false);
-  };
+  // Sauvegarde automatique : chaque modification est mise en ligne ~0,8 s après la dernière frappe.
+  useEffect(() => {
+    if (!dirty) return;
+    const timer = setTimeout(async () => {
+      const version = editVersion.current;
+      setSaveStatus('saving');
+      try {
+        await api.put('/api/v1/widget/settings', toSettingsBody(qas, blocs, prixM2, tarifs, primaryColor));
+        if (editVersion.current === version) setDirty(false);
+        setSaveStatus('saved');
+      } catch {
+        setSaveStatus('error');
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [dirty, qas, blocs, prixM2, tarifs, primaryColor]);
 
   const companyName = activeMembership?.company.name ?? 'votre entreprise';
   const publicId = activeMembership?.company.publicId;
@@ -156,14 +175,14 @@ export default function ChatAI() {
           blocs={blocs} setBlocs={markDirty(setBlocs)}
           prixM2={prixM2} setPrixM2={markDirty(setPrixM2)}
           tarifs={tarifs} setTarifs={markDirty(setTarifs)}
-          dirty={dirty} onSave={save} companyName={companyName}
+          saveStatus={dirty && saveStatus !== 'error' ? 'saving' : saveStatus} companyName={companyName}
         />
       )}
       {loadState === 'ready' && tab === 'preview' && (
         <PreviewTab qas={qas} blocs={blocs} companyName={companyName} prixM2={prixM2} tarifs={tarifs} />
       )}
       {loadState === 'ready' && tab === 'share' && (
-        <ShareTab qas={qas} blocs={blocs} prixM2={prixM2} tarifs={tarifs} primaryColor={primaryColor} publicId={publicId} onSaved={() => setDirty(false)} />
+        <ShareTab publicId={publicId} />
       )}
     </>
   );
@@ -172,7 +191,7 @@ export default function ChatAI() {
 // ─── Onglet Base de connaissances ─────────────────────────────────────────────
 
 function KnowledgeTab({
-  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, dirty, onSave, companyName,
+  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, saveStatus, companyName,
 }: {
   companyName: string;
   qas: QA[];
@@ -183,8 +202,7 @@ function KnowledgeTab({
   setPrixM2: React.Dispatch<React.SetStateAction<string>>;
   tarifs: TarifM2[];
   setTarifs: React.Dispatch<React.SetStateAction<TarifM2[]>>;
-  dirty: boolean;
-  onSave: () => Promise<void>;
+  saveStatus: SaveStatus;
 }) {
   const isEmpty = qas.length === 0 && blocs.length === 0 && !prixM2 && tarifs.length === 0;
 
@@ -200,7 +218,7 @@ function KnowledgeTab({
               <p className="mt-0.5 text-sm text-slate-500">Essayez votre assistant.</p>
             </div>
           </div>
-          <KnowledgeToolbar qas={qas} setQas={setQas} blocs={blocs} setBlocs={setBlocs} prixM2={prixM2} setPrixM2={setPrixM2} tarifs={tarifs} setTarifs={setTarifs} dirty={dirty} onSave={onSave} />
+          <KnowledgeToolbar qas={qas} setQas={setQas} blocs={blocs} setBlocs={setBlocs} prixM2={prixM2} setPrixM2={setPrixM2} tarifs={tarifs} setTarifs={setTarifs} saveStatus={saveStatus} />
         </div>
         <ChatPanel qas={qas} blocs={blocs} companyName={companyName} prixM2={prixM2} tarifs={tarifs} />
       </Card>
@@ -250,7 +268,7 @@ function SectionIcon({ icon: Icon, size = 'md' }: { icon: React.ComponentType<{ 
 type KnowledgeBackup = { version: number; prixM2: string; tarifs?: TarifM2[]; qas: QA[]; blocs: MessageBloc[] };
 
 function KnowledgeToolbar({
-  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, dirty, onSave,
+  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, saveStatus,
 }: {
   qas: QA[];
   setQas: React.Dispatch<React.SetStateAction<QA[]>>;
@@ -260,29 +278,16 @@ function KnowledgeToolbar({
   setPrixM2: React.Dispatch<React.SetStateAction<string>>;
   tarifs: TarifM2[];
   setTarifs: React.Dispatch<React.SetStateAction<TarifM2[]>>;
-  dirty: boolean;
-  onSave: () => Promise<void>;
+  saveStatus: SaveStatus;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const flash = (tone: 'ok' | 'error', text: string) => {
     setNotice({ tone, text });
     setTimeout(() => setNotice(null), 3000);
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await onSave();
-      flash('ok', 'Publié.');
-    } catch {
-      flash('error', "Échec de l'enregistrement. Vérifiez votre connexion puis réessayez.");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleExport = () => {
     const backup: KnowledgeBackup = { version: 1, prixM2, tarifs, qas, blocs };
@@ -344,9 +349,14 @@ function KnowledgeToolbar({
           </div>
         </details>
         <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={handleImport} />
-        <Button onClick={handleSave} loading={saving} disabled={!dirty && !saving} title={dirty ? 'Changements pas encore en ligne' : 'En ligne et à jour'}>
-          <Check className="size-4" /> {dirty ? 'Publier' : 'Publié'}
-        </Button>
+        <span
+          role="status"
+          className={`inline-flex items-center gap-1.5 text-sm ${saveStatus === 'error' ? 'text-red-600' : 'text-slate-500'}`}
+        >
+          {saveStatus === 'saving' && 'Enregistrement…'}
+          {saveStatus === 'saved' && (<><Check className="size-4 text-emerald-600" /> Enregistré</>)}
+          {saveStatus === 'error' && "Échec de l'enregistrement"}
+        </span>
       </div>
       {notice && (
         <p role="status" className={`text-xs font-medium ${notice.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>
@@ -672,18 +682,7 @@ function CopyRow({ value, mono }: { value: string; mono?: boolean }) {
   );
 }
 
-function ShareTab({
-  qas, blocs, prixM2, tarifs, primaryColor, publicId, onSaved,
-}: {
-  qas: QA[];
-  blocs: MessageBloc[];
-  prixM2: string;
-  tarifs: TarifM2[];
-  primaryColor: string;
-  publicId?: string;
-  onSaved: () => void;
-}) {
-  const canPublish = Boolean(publicId);
+function ShareTab({ publicId }: { publicId?: string }) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const link = `${origin}/c/${publicId ?? 'VOTRE_ID'}`;
   const snippet =
@@ -691,45 +690,12 @@ function ShareTab({
     `        data-company="${publicId ?? 'VOTRE_ID'}"\n` +
     `        data-api="${API_BASE}"></script>`;
 
-  const [status, setStatus] = useState<'idle' | 'saving' | 'ok' | 'error'>('idle');
-
-  const publish = async () => {
-    if (!canPublish) return;
-    setStatus('saving');
-    try {
-      await api.put('/api/v1/widget/settings', toSettingsBody(qas, blocs, prixM2, tarifs, primaryColor));
-      onSaved();
-      setStatus('ok');
-    } catch {
-      setStatus('error');
-    }
-  };
-
   return (
     <div className="grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-      {/* Étape 1 — publier */}
-      <Card padded={false} className="lg:col-span-2">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">1</span>
-          <div>
-            <h2 className="text-base font-medium text-slate-900">Publier votre assistant</h2>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={publish} disabled={!canPublish || status === 'saving'}>
-            {status === 'saving' ? 'Publication…' : 'Publier maintenant'}
-          </Button>
-          {status === 'ok' && <span className="text-sm font-medium text-emerald-600">Assistant publié</span>}
-          {status === 'error' && <span className="text-sm font-medium text-red-600">Échec de la publication</span>}
-        </div>
-        </div>
-      </Card>
-
-      {/* Étape 2 — lien partageable (sans site web) */}
+      {/* Étape 1 — lien partageable (sans site web) */}
       <Card padded={false}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">2</span>
+          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">1</span>
           <div>
             <h2 className="text-base font-medium text-slate-900">Lien à donner à vos clients</h2>
             <p className="mt-0.5 text-sm text-slate-500">
@@ -745,10 +711,10 @@ function ShareTab({
         </div>
       </Card>
 
-      {/* Étape 3 — widget embarqué (site web) */}
+      {/* Étape 2 — widget embarqué (site web) */}
       <Card padded={false}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">3</span>
+          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">2</span>
           <div>
             <h2 className="text-base font-medium text-slate-900">Widget sur votre site</h2>
             <p className="mt-0.5 text-sm text-slate-500">
