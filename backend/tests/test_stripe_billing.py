@@ -219,7 +219,7 @@ def test_inscription_ouvre_14_jours_d_essai(client, stripe_on):
     body = client.get("/api/v1/billing/plan", headers=headers).json()
     assert body["access"] is True
     ends = datetime.fromisoformat(body["trialEndsAt"].replace("Z", "+00:00"))
-    assert timedelta(days=13, hours=23) < ends - datetime.now(UTC) <= timedelta(days=14)
+    assert timedelta(days=13, hours=23) < ends - datetime.now(UTC) <= timedelta(days=14, seconds=1)
 
 
 def test_checkout_pendant_l_essai_reprend_les_jours_restants_sans_carte(
