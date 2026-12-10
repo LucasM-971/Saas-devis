@@ -7,7 +7,6 @@ import {
   ChevronUp,
   CircleCheck,
   Download,
-  FileText,
   Info,
   Lock,
   Maximize2,
@@ -23,6 +22,16 @@ import {
   X,
 } from 'lucide-react';
 import { accentStyle } from '@/components/chat/accent';
+import {
+  ChatBotMessage,
+  ChatComposer,
+  ChatEstimate,
+  ChatGenerate,
+  ChatPoweredBy,
+  ChatTyping,
+  ChatUserMessage,
+  type ChatEstimateData,
+} from './ChatDemo';
 import { Logo } from '@/components/Logo';
 import { PageHeader } from '@/components/PageHeader';
 import { PipelinePanel, STATUS_DOT } from '@/components/PipelinePanel';
@@ -231,109 +240,33 @@ const MESSAGES: readonly Msg[] = [
   },
 ];
 
-function TypingDots() {
-  return (
-    <div className="flex items-center gap-1 px-1 py-0.5">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="size-1.5 animate-bounce rounded-full bg-slate-400"
-          style={{ animationDelay: `${i * 150}ms` }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function BotText({ content }: { content: string }) {
-  return (
-    <p className="text-sm leading-relaxed text-slate-800">
-      {content
-        .split(/(\*\*[^*]+\*\*)/g)
-        .map((part, i) =>
-          part.startsWith('**') ? (
-            <strong key={i}>{part.slice(2, -2)}</strong>
-          ) : (
-            <span key={i}>{part}</span>
-          ),
-        )}
-    </p>
-  );
-}
-
-function ChatQuoteCard() {
-  return (
-    <div className="lp-dash-pop ml-9 overflow-hidden rounded-xl border border-[var(--chat-accent-border)] bg-white shadow-sm">
-      <div className="flex items-center justify-between bg-[var(--chat-accent-soft)] px-3.5 py-2">
-        <span className="text-xs font-semibold whitespace-nowrap text-[var(--chat-accent)]">
-          Devis estimatif D-2026-0047
-        </span>
-        <span className="text-sm font-bold text-slate-900">
-          {formatCurrency(NEW_TOTALS.total)} TTC
-        </span>
-      </div>
-      <ul className="divide-y divide-slate-100">
-        {[
-          { label: 'Isolation combles perdus · 80 m²', amount: 2000 },
-          { label: 'Déplacement · 1 forfait', amount: 40 },
-        ].map((l) => (
-          <li key={l.label} className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
-            <span className="min-w-0 flex-1 truncate text-slate-700">{l.label}</span>
-            <span className="shrink-0 font-medium text-slate-900">{formatCurrency(l.amount)}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex items-center justify-between px-3.5 py-2 text-xs text-slate-500">
-        <span>Total HT {formatCurrency(NEW_TOTALS.subtotal)} · TVA 5,5%</span>
-      </div>
-    </div>
-  );
-}
+const ESTIMATE: ChatEstimateData = {
+  reference: 'D-2026-0047',
+  total: `${formatCurrency(NEW_TOTALS.total)} TTC`,
+  footer: `Total HT ${formatCurrency(NEW_TOTALS.subtotal)} · TVA 5,5%`,
+  lines: [
+    { label: 'Isolation combles perdus · 80 m²', amount: formatCurrency(2000) },
+    { label: 'Déplacement · 1 forfait', amount: formatCurrency(40) },
+  ],
+};
 
 function ChatBubbles({ t, transcript = false }: { t: number; transcript?: boolean }) {
   const visible = MESSAGES.filter((m) => t >= m.at);
   const loading = !transcript && [T.bot1, T.bot2, T.bot3].some(([a, b]) => t >= a && t < b);
+  const anim = transcript ? undefined : 'lp-dash-pop';
 
   return (
     <div className="flex flex-1 flex-col justify-end gap-4 overflow-hidden p-4">
-      {visible.map((msg) => (
-        <div
-          key={msg.at}
-          className={cn(
-            'flex',
-            msg.role === 'user' ? 'justify-end' : 'justify-start',
-            !transcript && 'lp-dash-pop',
-          )}
-        >
-          <div className={cn('max-w-[85%]', msg.role === 'bot' && 'flex flex-col gap-2')}>
-            {msg.role === 'bot' ? (
-              <div className="flex items-end gap-2">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--chat-accent-soft)] text-[var(--chat-accent)]">
-                  <Bot className="size-3.5" />
-                </span>
-                <div className="rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm">
-                  <BotText content={msg.text} />
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-2xl rounded-br-sm bg-[var(--chat-accent)] px-3.5 py-2.5 text-sm text-white">
-                {msg.text}
-              </div>
-            )}
-            {msg.quote && <ChatQuoteCard />}
-          </div>
-        </div>
-      ))}
-      {loading && (
-        <div className="flex items-end gap-2">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--chat-accent-soft)] text-[var(--chat-accent)]">
-            <Bot className="size-3.5" />
-          </span>
-          <div className="rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm">
-            <TypingDots />
-          </div>
-        </div>
+      {visible.map((msg) =>
+        msg.role === 'bot' ? (
+          <ChatBotMessage key={msg.at} text={msg.text} className={anim}>
+            {msg.quote && <ChatEstimate quote={ESTIMATE} className="lp-dash-pop" />}
+          </ChatBotMessage>
+        ) : (
+          <ChatUserMessage key={msg.at} text={msg.text} className={anim} />
+        ),
       )}
+      {loading && <ChatTyping />}
     </div>
   );
 }
@@ -435,41 +368,11 @@ function SiteScene({ t }: { t: number }) {
             <ChatBubbles t={t} />
 
             {showGenerate && (
-              <div className="lp-dash-pop border-t border-slate-100 px-3 pt-3">
-                <span className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--chat-accent)] px-4 py-2.5 text-sm font-semibold text-white">
-                  <FileText className="size-4" /> Générer mon devis estimatif
-                </span>
-              </div>
+              <ChatGenerate className="lp-dash-pop" pressed={t >= T.generate - 300} />
             )}
 
-            <div className="border-t border-slate-200 p-3">
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    'flex-1 truncate rounded-full border bg-slate-50 px-4 py-2 text-sm',
-                    draft
-                      ? 'border-[var(--chat-accent)] bg-white text-slate-800'
-                      : 'border-slate-300 text-slate-400',
-                  )}
-                >
-                  {draft || 'Écrivez votre question…'}
-                  {draft && (
-                    <span className="lp-dash-caret ml-px inline-block h-4 w-px translate-y-0.5 bg-slate-800" />
-                  )}
-                </span>
-                <span
-                  className={cn(
-                    'grid size-9 shrink-0 place-items-center rounded-full bg-[var(--chat-accent)] text-white',
-                    !draft && 'opacity-40',
-                  )}
-                >
-                  <Send className="size-4" />
-                </span>
-              </div>
-            </div>
-            <p className="bg-slate-50 px-4 py-2 text-center text-[11px] text-slate-400">
-              Propulsé par <span className="font-semibold text-slate-500">Quottra</span>
-            </p>
+            <ChatComposer draft={draft} />
+            <ChatPoweredBy />
           </div>
         ) : (
           <span

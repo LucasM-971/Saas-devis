@@ -2,6 +2,7 @@ import {
   useState,
   useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   type CSSProperties,
   type ReactNode,
@@ -26,6 +27,18 @@ import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 import type { PlatformStats, PublicPlan } from '@/types';
 import './landing.css';
+import { accentStyle } from '@/components/chat/accent';
+import {
+  ChatBotMessage,
+  ChatChips,
+  ChatComposer,
+  ChatEstimate,
+  ChatGenerate,
+  ChatPoweredBy,
+  ChatTyping,
+  ChatUserMessage,
+  type ChatEstimateData,
+} from './landing/ChatDemo';
 import DashboardDemo from './landing/DashboardDemo';
 
 // Espace insécable entre un montant et son unité.
@@ -329,26 +342,35 @@ function Header() {
 // Conversations d'exemple (données fictives), rendues avec les styles du vrai widget.
 // wait : temps avant d'afficher l'étape (ms) ; typing : « en train d'écrire » avant le message.
 type ChatStep =
-  | { kind: 'bot'; text: string; chips?: readonly string[]; wait: number; typing?: boolean }
+  | {
+      kind: 'bot';
+      text: string;
+      chips?: readonly string[];
+      wait: number;
+      typing?: boolean;
+      quote?: boolean;
+    }
   | { kind: 'user'; text: string; wait: number }
-  | { kind: 'cta'; wait: number }
-  | { kind: 'quote'; wait: number };
+  | { kind: 'cta'; wait: number };
 
-type ChatScript = {
-  company: string;
-  steps: readonly ChatStep[];
-  quote: { ref: string; total: string; lines: readonly { label: string; amount: string }[] };
-};
+type ChatScript = { company: string; steps: readonly ChatStep[]; quote: ChatEstimateData };
 
-const READ = 2600; // le visiteur lit puis répond
-const THINK = 3000; // l'assistant « écrit »
+const READ = 1600; // le visiteur lit avant de répondre
+const THINK = 2600; // l'assistant « écrit »
+// Durée de frappe du visiteur dans le champ de saisie.
+const typeDuration = (text: string) => Math.min(1800, text.length * 45);
+const userStep = (text: string): ChatStep => ({
+  kind: 'user',
+  text,
+  wait: READ + typeDuration(text) + 400,
+});
 
 function script(
   company: string,
   request: string,
   question: string,
   postcode: string,
-  quote: ChatScript['quote'],
+  quote: ChatEstimateData,
 ): ChatScript {
   return {
     company,
@@ -360,30 +382,30 @@ function script(
         chips: ['Obtenir un devis', 'Délais ?'],
         wait: 300,
       },
-      { kind: 'user', text: request, wait: READ + 600 },
+      userStep(request),
       { kind: 'bot', text: question, wait: THINK, typing: true },
-      { kind: 'user', text: postcode, wait: READ },
+      userStep(postcode),
       {
         kind: 'bot',
         text: 'Merci. Pour quand souhaitez-vous les travaux ?',
         wait: THINK,
         typing: true,
       },
-      { kind: 'user', text: 'Le mois prochain, plutôt en semaine.', wait: READ },
+      userStep('Le mois prochain, plutôt en semaine.'),
       {
         kind: 'bot',
-        text: 'Parfait, nous intervenons dans votre secteur à ces dates. Je prépare votre estimation.',
+        text: "Parfait, nous intervenons dans votre secteur à ces dates. J'ai tout ce qu'il faut pour chiffrer.",
         wait: THINK,
         typing: true,
       },
-      { kind: 'cta', wait: 1800 },
+      { kind: 'cta', wait: 2000 },
       {
         kind: 'bot',
-        text: `Voici votre devis estimatif, calculé avec les tarifs de ${company}.`,
+        text: `Voici votre devis estimatif, calculé avec les tarifs de **${company}**.`,
         wait: THINK + 400,
         typing: true,
+        quote: true,
       },
-      { kind: 'quote', wait: 1600 },
     ],
   };
 }
@@ -395,11 +417,12 @@ const CHAT_SCRIPTS: readonly ChatScript[] = [
     'Très bien. Quel est le code postal du chantier ?',
     '69003',
     {
-      ref: 'D-2026-0142',
-      total: '2 152,20 € TTC',
+      reference: 'D-2026-0142',
+      total: `2${NBSP}152,20${NBSP}€ TTC`,
+      footer: `Total HT 2${NBSP}040,00${NBSP}€ · TVA 5,5%`,
       lines: [
-        { label: 'Isolation combles perdus · 80 m²', amount: '2 000,00 €' },
-        { label: 'Déplacement · 1 forfait', amount: '40,00 €' },
+        { label: 'Isolation combles perdus · 80 m²', amount: `2${NBSP}000,00${NBSP}€` },
+        { label: 'Déplacement · 1 forfait', amount: `40,00${NBSP}€` },
       ],
     },
   ),
@@ -409,11 +432,12 @@ const CHAT_SCRIPTS: readonly ChatScript[] = [
     'Je comprends. Dans quelle commune se trouve le logement ?',
     '33000 Bordeaux',
     {
-      ref: 'D-2026-0087',
-      total: '1 254,00 € TTC',
+      reference: 'D-2026-0087',
+      total: `1${NBSP}254,00${NBSP}€ TTC`,
+      footer: `Total HT 1${NBSP}140,00${NBSP}€ · TVA 10%`,
       lines: [
-        { label: 'Chauffe-eau électrique 200 L · 1 unité', amount: '890,00 €' },
-        { label: 'Pose et raccordement · 1 forfait', amount: '250,00 €' },
+        { label: 'Chauffe-eau électrique 200 L · 1 unité', amount: `890,00${NBSP}€` },
+        { label: 'Pose et raccordement · 1 forfait', amount: `250,00${NBSP}€` },
       ],
     },
   ),
@@ -423,11 +447,12 @@ const CHAT_SCRIPTS: readonly ChatScript[] = [
     "C'est noté. Quel est votre code postal ?",
     '75011',
     {
-      ref: 'D-2026-0213',
-      total: '473,00 € TTC',
+      reference: 'D-2026-0213',
+      total: `473,00${NBSP}€ TTC`,
+      footer: `Total HT 430,00${NBSP}€ · TVA 10%`,
       lines: [
-        { label: 'Création de prise · 6 points', amount: '390,00 €' },
-        { label: 'Déplacement · 1 forfait', amount: '40,00 €' },
+        { label: 'Création de prise · 6 points', amount: `390,00${NBSP}€` },
+        { label: 'Déplacement · 1 forfait', amount: `40,00${NBSP}€` },
       ],
     },
   ),
@@ -448,15 +473,31 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
+// Horloge du chat : conversation, message en cours et temps écoulé dans ce message.
+type ChatClock = { idx: number; shown: number; elapsed: number };
+
+function tickChat(c: ChatClock, dt: number): ChatClock {
+  const steps = CHAT_SCRIPTS[c.idx].steps;
+  const elapsed = c.elapsed + dt;
+  if (c.shown >= steps.length) {
+    return elapsed >= PAUSE_BETWEEN
+      ? { idx: (c.idx + 1) % CHAT_SCRIPTS.length, shown: 0, elapsed: 0 }
+      : { ...c, elapsed };
+  }
+  return elapsed >= steps[c.shown].wait
+    ? { ...c, shown: c.shown + 1, elapsed: 0 }
+    : { ...c, elapsed };
+}
+
+const CHAT_TICK = 50;
+
 function PhoneChat() {
   const rootRef = useRef<HTMLElement | null>(null);
   const reduced = usePrefersReducedMotion();
   const [inView, setInView] = useState(false);
   const [paused, setPaused] = useState(false); // bouton pause
   const [held, setHeld] = useState(false); // survol ou focus
-  const [scriptIdx, setScriptIdx] = useState(0);
-  const [shown, setShown] = useState(0);
-  const [typing, setTyping] = useState(false);
+  const [clock, tick] = useReducer(tickChat, { idx: 0, shown: 0, elapsed: 0 });
 
   // Ne joue que lorsque le téléphone est à l'écran.
   useEffect(() => {
@@ -464,46 +505,45 @@ function PhoneChat() {
     if (el === null) return;
     const observer = new IntersectionObserver(
       (entries) => setInView(entries.some((e) => e.isIntersecting)),
-      {
-        threshold: 0.3,
-      },
+      { threshold: 0.3 },
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  const current = CHAT_SCRIPTS[scriptIdx];
   const running = inView && !paused && !held && !reduced;
 
-  // Déroulé pas à pas, puis conversation suivante après une pause de lecture.
   useEffect(() => {
     if (!running) return;
-    if (shown >= current.steps.length) {
-      const t = window.setTimeout(() => {
-        setScriptIdx((i) => (i + 1) % CHAT_SCRIPTS.length);
-        setShown(0);
-      }, PAUSE_BETWEEN);
-      return () => window.clearTimeout(t);
-    }
-    const next = current.steps[shown];
-    const withTyping = next.kind === 'bot' && next.typing === true;
-    const t1 = window.setTimeout(() => setTyping(withTyping), withTyping ? 600 : 0);
-    const t2 = window.setTimeout(() => {
-      setTyping(false);
-      setShown((s) => s + 1);
-    }, next.wait);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [running, shown, current]);
+    // Temps réel écoulé (plafonné) : l'horloge reste juste même si le navigateur ralentit les minuteurs.
+    let last = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      tick(Math.min(now - last, 1000));
+      last = now;
+    }, CHAT_TICK);
+    return () => window.clearInterval(id);
+  }, [running]);
 
+  const current = CHAT_SCRIPTS[clock.idx];
   // En mouvement réduit : la première conversation, terminée, sans boucle.
-  const visible = reduced ? current.steps.length : shown;
-  const steps = current.steps.slice(0, visible);
-  const ctaVisible = steps.at(-1)?.kind === 'cta';
+  const shown = reduced ? current.steps.length : clock.shown;
+  const next = reduced ? undefined : current.steps[shown];
+  const { elapsed } = clock;
+  const steps = current.steps.slice(0, shown);
 
-  const bubble = 'max-w-[82%] rounded-2xl px-3 py-2 text-[0.8125rem] leading-[1.45]';
+  const dots = next?.kind === 'bot' && next.typing === true && elapsed >= 600;
+  let draft = '';
+  if (next?.kind === 'user') {
+    const dur = typeDuration(next.text);
+    const start = next.wait - dur - 400;
+    draft = next.text.slice(
+      0,
+      Math.round(next.text.length * Math.min(1, Math.max(0, (elapsed - start) / dur))),
+    );
+  }
+  const cta = next?.kind === 'cta' && elapsed >= 250;
+  const tapped = next?.kind === 'cta' && elapsed >= next.wait - 650;
 
   return (
     <figure
@@ -545,9 +585,12 @@ function PhoneChat() {
           <span className="lp-phone-key absolute top-[27%] -right-[3px] h-[13%] w-[4px] rounded-r bg-slate-500" />
 
           <div className="lp-phone-front relative rounded-[2.6rem] bg-slate-950 p-[0.55rem] ring-1 ring-slate-500">
-            <div className="relative flex aspect-[9/19] flex-col overflow-hidden rounded-[2.1rem] bg-slate-50">
+            <div
+              style={accentStyle('var(--color-brand-700)')}
+              className="relative flex aspect-[9/19] flex-col overflow-hidden rounded-[2.1rem] bg-white"
+            >
               {/* Barre d'état et Dynamic Island */}
-              <div className="bg-brand-700 relative flex h-9 shrink-0 items-center justify-between px-6 pt-1 text-[0.6875rem] font-medium text-white">
+              <div className="relative flex h-9 shrink-0 items-center justify-between bg-[var(--chat-accent)] px-6 pt-1 text-[0.6875rem] font-medium text-white">
                 <span className="tabular-nums">22:04</span>
                 <span className="absolute top-2 left-1/2 h-[1.15rem] w-[4.5rem] -translate-x-1/2 rounded-full bg-slate-950" />
                 <span className="flex items-center gap-1">
@@ -557,123 +600,58 @@ function PhoneChat() {
                 </span>
               </div>
 
-              {/* En-tête du widget */}
-              <div className="bg-brand-700 flex shrink-0 items-center gap-2.5 px-4 pt-1 pb-3 text-white">
+              {/* En-tête du widget (balisage de HostedChat) */}
+              <div className="flex shrink-0 items-center gap-2.5 bg-[var(--chat-accent)] px-4 pt-1 pb-3 text-white">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20">
                   <Bot className="size-4" strokeWidth={2} />
                 </span>
-                <span key={scriptIdx} className="lp-msg min-w-0">
+                <span key={clock.idx} className="lp-msg min-w-0">
                   <span className="block truncate text-[0.8125rem] leading-tight font-semibold">
                     {current.company}
                   </span>
-                  <span className="block truncate text-[0.6875rem] text-white/80">
-                    Assistant IA, répond instantanément
+                  <span className="block truncate text-[0.6875rem] text-white/70">
+                    Assistant IA · répond instantanément
                   </span>
                 </span>
               </div>
 
-              {/* Fil de discussion : les derniers messages restent en bas. */}
+              {/* Fil de discussion (balisage de ChatThread) : les derniers messages restent en bas. */}
               <div
-                key={scriptIdx}
-                className="flex min-h-0 flex-1 flex-col justify-end gap-2 overflow-clip px-3 py-3"
+                key={clock.idx}
+                className="flex min-h-0 flex-1 flex-col justify-end gap-2.5 overflow-clip px-3 py-3"
               >
                 {steps.map((s, i) => {
                   if (s.kind === 'bot') {
                     return (
-                      <div key={i} className="lp-msg flex shrink-0 flex-col items-start gap-1.5">
-                        <p
-                          className={cn(
-                            bubble,
-                            'bg-surface rounded-bl-[4px] border border-slate-200 text-slate-800',
-                          )}
-                        >
-                          {s.text}
-                        </p>
-                        {s.chips && (
-                          <span className="flex flex-wrap gap-1.5">
-                            {s.chips.map((c) => (
-                              <span
-                                key={c}
-                                className="border-brand-200 text-brand-700 bg-surface rounded-full border px-2.5 py-1 text-[0.75rem] font-medium"
-                              >
-                                {c}
-                              </span>
-                            ))}
-                          </span>
+                      <ChatBotMessage key={i} compact text={s.text} className="lp-msg shrink-0">
+                        {s.chips && i === steps.length - 1 && <ChatChips compact chips={s.chips} />}
+                        {s.quote && (
+                          <ChatEstimate compact quote={current.quote} className="lp-msg" />
                         )}
-                      </div>
+                      </ChatBotMessage>
                     );
                   }
                   if (s.kind === 'user') {
                     return (
-                      <p
-                        key={i}
-                        className={cn(
-                          'lp-msg bg-brand-700 shrink-0 self-end rounded-br-[4px] text-white',
-                          bubble,
-                        )}
-                      >
-                        {s.text}
-                      </p>
-                    );
-                  }
-                  if (s.kind === 'quote') {
-                    return (
-                      <div
-                        key={i}
-                        className="lp-msg border-brand-200 bg-surface shrink-0 overflow-hidden rounded-xl border"
-                      >
-                        <div className="bg-brand-50 flex items-center justify-between gap-2 px-3 py-2">
-                          <span className="text-brand-700 text-[0.75rem] font-semibold whitespace-nowrap">
-                            Devis {current.quote.ref}
-                          </span>
-                          <span className="text-[0.8125rem] font-semibold whitespace-nowrap text-slate-900 tabular-nums">
-                            {current.quote.total}
-                          </span>
-                        </div>
-                        {current.quote.lines.map((l) => (
-                          <div
-                            key={l.label}
-                            className="flex justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-[0.75rem]"
-                          >
-                            <span className="min-w-0 text-slate-600">{l.label}</span>
-                            <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
-                              {l.amount}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                      <ChatUserMessage key={i} compact text={s.text} className="lp-msg shrink-0" />
                     );
                   }
                   return null;
                 })}
-
-                {typing && (
-                  <span className="lp-msg bg-surface flex w-fit shrink-0 items-center gap-1 rounded-2xl rounded-bl-[4px] border border-slate-200 px-3 py-2.5">
-                    <span className="lp-dot size-1.5 rounded-full bg-slate-400" />
-                    <span className="lp-dot size-1.5 rounded-full bg-slate-400" style={step(1)} />
-                    <span className="lp-dot size-1.5 rounded-full bg-slate-400" style={step(2)} />
-                  </span>
-                )}
+                {dots && <ChatTyping compact className="lp-msg shrink-0" />}
               </div>
 
-              {ctaVisible && (
-                <div className="shrink-0 px-3 pt-1">
-                  <span className="lp-cta bg-brand-700 block rounded-full py-2 text-center text-[0.8125rem] font-semibold text-white">
-                    Générer mon devis estimatif
-                  </span>
+              {cta && (
+                <div className="lp-msg relative">
+                  <ChatGenerate compact pressed={tapped} />
+                  {tapped && (
+                    <span className="lp-tap pointer-events-none absolute top-[calc(50%+0.25rem)] left-1/2 size-9 -translate-x-1/2 -translate-y-1/2 rounded-full" />
+                  )}
                 </div>
               )}
 
-              {/* Zone de saisie du widget */}
-              <div className="bg-surface flex shrink-0 items-center gap-2 border-t border-slate-200 px-3 pt-2.5 pb-5">
-                <span className="flex-1 truncate rounded-full border border-slate-300 px-3 py-1.5 text-[0.75rem] text-slate-400">
-                  Écrivez votre message…
-                </span>
-                <span className="bg-brand-700 grid size-8 shrink-0 place-items-center rounded-full text-white">
-                  <Send className="size-3.5" strokeWidth={2} />
-                </span>
-              </div>
+              <ChatComposer compact draft={draft} />
+              <ChatPoweredBy compact />
 
               {/* Reflet sur la vitre */}
               <span className="lp-glass pointer-events-none absolute inset-0" />
