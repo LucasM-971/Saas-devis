@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.models import AuditLog, Company, Conversation, Lead, Membership, Quote, User
@@ -15,7 +15,7 @@ from app.services.company_setup import (
     sync_service_with_metier,
     sync_services_with_metiers,
 )
-from app.services.features import FREE_MAX_OWNED_COMPANIES, has_feature
+from app.services.features import has_feature
 from app.services.permissions import require_admin
 from app.services.slugs import unique_company_slug
 
@@ -122,31 +122,21 @@ def update_current_company(
 def create_company(
     payload: CompanyCreateIn, db: DbSession, current_user: CurrentUser
 ) -> CompanyDetailOut:
-    owned = (
-        db.scalar(
-            select(func.count())
-            .select_from(Membership)
-            .join(Company, Membership.company_id == Company.id)
-            .where(
-                Membership.user_id == current_user.id,
-                Membership.role == "owner",
-                Company.is_active.is_(True),
-            )
+    # Multi-entreprises réservé à l'offre Entreprise, sans exception.
+    plans = db.scalars(
+        select(Company.plan)
+        .join(Membership, Membership.company_id == Company.id)
+        .where(
+            Membership.user_id == current_user.id,
+            Membership.role == "owner",
+            Company.is_active.is_(True),
         )
-        or 0
-    )
-    # Multi-entreprises réservé au premium
-    if owned >= FREE_MAX_OWNED_COMPANIES:
-        plans = db.scalars(
-            select(Company.plan)
-            .join(Membership, Membership.company_id == Company.id)
-            .where(Membership.user_id == current_user.id, Membership.role == "owner")
-        ).all()
-        if not any(has_feature(p, "multi_company") for p in plans):
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "Fonctionnalité non incluse : passez à l'offre Entreprise pour gérer plusieurs entreprises.",
-            )
+    ).all()
+    if not any(has_feature(p, "multi_company") for p in plans):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Fonctionnalité non incluse : passez à l'offre Entreprise pour gérer plusieurs entreprises.",
+        )
 
     if payload.metier and not is_known_metier(payload.metier):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Métier inconnu")

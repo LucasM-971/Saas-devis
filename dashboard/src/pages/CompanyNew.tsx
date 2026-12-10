@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +14,10 @@ import { userMessage } from '@/lib/api';
 
 // Création d'un nouvel espace entreprise.
 export default function CompanyNew() {
-  const { addCompany } = useAuth();
+  const { addCompany, memberships } = useAuth();
+  const canAddCompany = memberships.some(
+    (m) => m.role === 'owner' && m.company.plan === 'entreprise',
+  );
   const navigate = useNavigate();
   const [apiError, setApiError] = useState('');
   const {
@@ -37,6 +40,9 @@ export default function CompanyNew() {
       setApiError(userMessage(e));
     }
   };
+
+  // Accès direct par URL sans l'offre Entreprise : renvoi vers l'abonnement.
+  if (!canAddCompany) return <Navigate to="/app/subscription" replace />;
 
   return (
     <div className="mx-auto max-w-xl">

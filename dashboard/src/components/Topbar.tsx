@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Building2, Check, ChevronDown, LogOut, Menu, Plus, UserRound } from 'lucide-react';
+import { Building2, Check, ChevronDown, Lock, LogOut, Menu, Plus, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,6 +18,10 @@ type Props = { onMenuToggle: () => void };
 export function Topbar({ onMenuToggle }: Props) {
   const { user, memberships, activeMembership, switchCompany, logout } = useAuth();
   const navigate = useNavigate();
+  // Multi-entreprises réservé à l'offre Entreprise (sur une entreprise dont l'user est propriétaire).
+  const canAddCompany = memberships.some(
+    (m) => m.role === 'owner' && m.company.plan === 'entreprise',
+  );
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-surface px-3 sm:h-16 sm:gap-3 sm:px-6 select-none">
@@ -66,11 +70,14 @@ export function Topbar({ onMenuToggle }: Props) {
               className="text-brand-600 hover:bg-brand-50"
               onClick={() => {
                 close();
-                navigate('/app/companies/new');
+                navigate(canAddCompany ? '/app/companies/new' : '/app/subscription');
               }}
             >
-              <Plus className="size-4" />
-              Ajouter une entreprise
+              {canAddCompany ? <Plus className="size-4" /> : <Lock className="size-4" />}
+              <span className="flex-1">Ajouter une entreprise</span>
+              {!canAddCompany && (
+                <span className="text-xs font-normal text-slate-400">Offre Entreprise</span>
+              )}
             </DropdownItem>
           </>
         )}
