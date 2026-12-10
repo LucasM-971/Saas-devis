@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import * as Sentry from '@sentry/react';
 import { AuthProvider } from '@/context/AuthContext';
 import { PageTransition } from '@/components/PageTransition';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -30,16 +31,19 @@ import Maintenance from '@/pages/Maintenance';
 import { Cgu, Confidentialite, MentionsLegales } from '@/pages/legal/LegalPages';
 
 // Mode maintenance : VITE_MAINTENANCE_MODE=true au build → toutes les routes affichent la page de maintenance.
+// Nomme les transactions Sentry d'après la route (/app/quotes) plutôt que l'URL brute.
+const SentryRoutes = Sentry.withSentryReactRouterV7Routing(Routes);
+
 const MAINTENANCE_MODE = import.meta.env.VITE_MAINTENANCE_MODE === 'true';
 
 export default function App() {
   if (MAINTENANCE_MODE) {
     return (
       <BrowserRouter>
-        <Routes>
+        <SentryRoutes>
           <Route path="/" element={<Maintenance />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </SentryRoutes>
       </BrowserRouter>
     );
   }
@@ -47,7 +51,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
+        <SentryRoutes>
           {/* Authentification */}
           <Route element={<AuthLayout />}>
             <Route path="/login" element={<Login />} />
@@ -100,7 +104,7 @@ export default function App() {
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </SentryRoutes>
       </BrowserRouter>
       <Toaster />
     </AuthProvider>

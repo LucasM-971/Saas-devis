@@ -60,7 +60,7 @@ Dernière mise à jour : 2026-12-02.
 | Mistral AI (option) | Modèle de langage | France | Contrat art. 28 |
 | Google Gemini (option) | Modèle de langage | États-Unis | [DPF / CCT] |
 | Resend (ou autre SMTP — À CONFIRMER) | Envoi des emails | [pays] | [À CONFIRMER] |
-| Sentry (si `SENTRY_DSN`) | Suivi des erreurs | UE (de.sentry.io, Francfort) | Données nettoyées avant envoi (`scrub_event`) |
+| Sentry (si `SENTRY_DSN` / `VITE_SENTRY_DSN`) | Suivi des erreurs (API et dashboard), Session Replay du dashboard sur erreur uniquement | UE (de.sentry.io, Francfort) | API : données nettoyées avant envoi (`scrub_event`) ; dashboard : ni utilisateur, ni cookies, ni en-têtes, ni paramètres d'URL, replay avec texte, saisies et médias masqués |
 
 ## C. Mesures de sécurité (art. 32)
 
