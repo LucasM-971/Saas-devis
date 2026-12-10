@@ -2,7 +2,7 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, the locked system keeps the dashboard's look; varied the compositions instead (rail, switcher, statement) */
 /* Hallmark · waive 84 · data-slot hero-demo holds sample data only · a live widget would send real leads, so the hero replays its exact markup with Atelier Dupont sample data */
 /* Hallmark · waive 47b · one iPhone frame, the widget chat inside · the owner asked for the Quottra chat shown in a 3D iPhone */
-/* Hallmark · ambient loop · the phone sways on a 10s cycle and the chats replay; both stop on hover, focus, off screen, under reduced motion and with the visible pause button */
+/* Hallmark · ambient loop · the phone sways on a 10s cycle and the chats replay; both stop on focus, off screen, under reduced motion and with the visible pause button */
 /* Hallmark · dismissed 76 · the Pexels and Unsplash photos were chosen by the owner before this run and are kept as found */
 /* Hallmark · dismissed 74 · slate is the DESIGN.md ink ramp the dashboard already uses, not a stock pick */
 /* Hallmark · reworded "Vos visiteurs repartent avec un devis, même à 22 h" to "Vos visiteurs repartent avec un devis" · 58 names the 9-word head; 22 h moves to the lede */
@@ -57,6 +57,7 @@
 .lp-phone {
   transform-style: preserve-3d;
   transform: rotateY(-16deg) rotateX(4deg) rotateZ(1deg);
+  will-change: transform;
   animation: lp-sway 10s ease-in-out infinite alternate;
 }
 
@@ -66,6 +67,8 @@
 
 .lp-phone-front {
   transform: translateZ(1px);
+  will-change: transform;
+  contain: layout paint;
 }
 
 /* Reflet discret sur la vitre. */
