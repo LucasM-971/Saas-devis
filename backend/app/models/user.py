@@ -28,3 +28,5 @@ class User(IdMixin, TimestampMixin, Base):
     locked_until: Mapped[datetime | None]
     # Incrémenté à chaque réinitialisation de mot de passe ou « déconnecter partout ».
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Double authentification par code envoyé par e-mail.
+    two_factor_enabled: Mapped[bool] = mapped_column(default=False, server_default="0")

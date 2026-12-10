@@ -6,6 +6,8 @@ n'est modifié que par les webhooks (source de vérité : Stripe).
 """
 
 import logging
+import math
+from datetime import UTC, datetime
 
 import stripe
 from sqlalchemy import select
@@ -61,6 +63,14 @@ def _return_url(status: str) -> str:
     return f"{settings.frontend_url.rstrip('/')}/app/subscription?checkout={status}"
 
 
+def _remaining_trial_days(company: Company) -> int:
+    """Jours d'essai restants, arrondis au jour supérieur (0 si l'essai est fini)."""
+    if company.trial_ends_at is None:
+        return 0
+    left = (company.trial_ends_at - datetime.now(UTC).replace(tzinfo=None)).total_seconds()
+    return math.ceil(left / 86400) if left > 0 else 0
+
+
 def create_checkout_url(
     db: Session, company: Company, plan: str, interval: str, email: str | None
 ) -> str:
@@ -81,21 +91,45 @@ def create_checkout_url(
     }
     if settings.stripe_automatic_tax:
         params["automatic_tax"] = {"enabled": True}
+    trial_days = _remaining_trial_days(company)
+    if trial_days:
+        # L'abonnement reprend les jours d'essai restants, sans carte demandée : sans moyen
+        # de paiement ajouté d'ici là, Stripe l'annule à la fin (webhook deleted).
+        params["subscription_data"]["trial_period_days"] = trial_days
+        params["subscription_data"]["trial_settings"] = {
+            "end_behavior": {"missing_payment_method": "cancel"}
+        }
+        params["payment_method_collection"] = "if_required"
     session = stripe.checkout.Session.create(**params, api_key=_key())
     return session.url
 
 
-def change_subscription_price(company: Company, plan: str, interval: str) -> None:
-    """Abonnement existant : change de prix avec prorata (le webhook met le plan à jour)."""
-    sub = stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key())
+def change_subscription_price(company: Company, plan: str, interval: str) -> str | None:
+    """Abonnement existant : change de prix, prorata facturé et encaissé immédiatement.
+
+    Le changement n'est appliqué par Stripe qu'une fois la facture de prorata payée
+    (pending_if_incomplete) : sans paiement, l'abonnement garde son ancien prix et le
+    webhook ne change pas le plan. Renvoie l'URL de la facture à régler si le paiement
+    demande une action du client (3D Secure, carte refusée), sinon None.
+    """
+    sub = _as_dict(stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key()))
+    if sub.get("cancel_at_period_end"):
+        # Paramètre incompatible avec une mise à jour en attente de paiement : à part.
+        stripe.Subscription.modify(sub["id"], cancel_at_period_end=False, api_key=_key())
     item_id = sub["items"]["data"][0]["id"]
-    stripe.Subscription.modify(
-        sub.id,
+    updated = stripe.Subscription.modify(
+        sub["id"],
         items=[{"id": item_id, "price": _price_id(plan, interval)}],
-        proration_behavior="create_prorations",
-        cancel_at_period_end=False,
+        proration_behavior="always_invoice",
+        payment_behavior="pending_if_incomplete",
+        expand=["latest_invoice"],
         api_key=_key(),
     )
+    updated = _as_dict(updated)
+    if not updated.get("pending_update"):
+        return None
+    invoice = updated.get("latest_invoice")
+    return invoice.get("hosted_invoice_url") if isinstance(invoice, dict) else None
 
 
 def confirm_checkout(db: Session, company: Company, session_id: str) -> bool:
@@ -175,6 +209,11 @@ def _sync_subscription(db: Session, subscription, deleted: bool) -> None:
         if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
             return
     company.stripe_customer_id = company.stripe_customer_id or subscription.get("customer")
+    company.subscription_status = None if deleted else subscription.get("status")
+    # Essai Stripe en cours : sa date de fin fait foi (jamais prolongée au-delà par l'app).
+    trial_end = subscription.get("trial_end")
+    if not deleted and subscription.get("status") == "trialing" and trial_end:
+        company.trial_ends_at = datetime.fromtimestamp(trial_end, UTC).replace(tzinfo=None)
 
     if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
         new_plan = DEFAULT_PLAN

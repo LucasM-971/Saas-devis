@@ -8,6 +8,7 @@ import { QuoteCanvasEditor } from '@/components/QuoteCanvasEditor';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { cn } from '@/lib/cn';
 import type { CanvasEl, PlanInfo, QuoteTemplate } from '@/types';
@@ -143,6 +144,7 @@ export function QuoteTemplateEditor() {
     setSaveError('');
     try {
       await api.patch('/api/v1/quote-templates', tpl);
+      toast.success('Modèle de devis enregistré');
       setSaved_(true);
       setTimeout(() => setSaved_(false), 2000);
     } catch (e) {

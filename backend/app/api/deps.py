@@ -8,13 +8,29 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.core.security import decode_token, token_version
 from app.database import get_db
-from app.models import Membership, User
+from app.models import Company, Membership, User
+from app.services.access import has_access
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 DbSession = Annotated[Session, Depends(get_db)]
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# Écritures permises sans abonnement : souscrire, et supprimer ses données ou ses accès.
+_WRITES_WITHOUT_ACCESS: tuple[tuple[str, str], ...] = (
+    ("*", "/api/v1/billing/"),
+    ("DELETE", "/api/v1/companies/current"),
+    ("DELETE", "/api/v1/members/"),
+)
+
+
+def _allowed_without_access(request: Request) -> bool:
+    path = request.url.path
+    return any(
+        method in ("*", request.method) and path.startswith(prefix)
+        for method, prefix in _WRITES_WITHOUT_ACCESS
+    )
 
 
 # Compte démo public : ses identifiants sont publiés, il ne doit rien pouvoir modifier.
@@ -55,7 +71,9 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 # Entreprise active : en-tête X-Company-Id, sinon la première de l'utilisateur.
+# Essai terminé sans abonnement : lecture seule, sauf les écritures listées plus haut.
 def get_active_membership(
+    request: Request,
     db: DbSession,
     current_user: CurrentUser,
     x_company_id: Annotated[int | None, Header()] = None,
@@ -66,6 +84,10 @@ def get_active_membership(
     membership = db.scalars(stmt.order_by(Membership.id)).first()
     if membership is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Aucune entreprise active")
+    if request.method not in SAFE_METHODS and not _allowed_without_access(request):
+        company = db.get(Company, membership.company_id)
+        if company is not None and not has_access(db, company):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Abonnement requis")
     return membership
 
 

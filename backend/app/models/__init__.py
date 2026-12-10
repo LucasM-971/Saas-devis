@@ -4,6 +4,7 @@ from app.models.company import Company
 from app.models.conversation import Conversation
 from app.models.invitation import Invitation
 from app.models.lead import Lead
+from app.models.login_challenge import LoginChallenge
 from app.models.membership import Membership
 from app.models.password_reset_token import EmailVerificationToken, PasswordResetToken
 from app.models.pricing import PriceItem, Service, ServiceZone
@@ -22,6 +23,7 @@ __all__ = [
     "EmailVerificationToken",
     "Invitation",
     "Lead",
+    "LoginChallenge",
     "Membership",
     "PasswordResetToken",
     "PriceItem",

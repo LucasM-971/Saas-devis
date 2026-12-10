@@ -1,0 +1,226 @@
+/* Hallmark · built: Hallmark · redesign: full · theme: locked (DESIGN.md, The Site Office) · genre: modern-minimal · job: sign up · shape: product page led by the chat-to-quote sample · hero: Poster with a Stage phone (stacked under 60rem) · nav: edge-aligned, three-part above 48rem · footer: mast, wordmark over two link columns · signature: the real widget chat, played in a 3D iPhone over the site photo · surface: absolute (DESIGN.md paper white) */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, the locked system keeps the dashboard's look; varied the compositions instead (rail, switcher, statement) */
+/* Hallmark · waive 84 · data-slot hero-demo holds sample data only · a live widget would send real leads, so the hero replays its exact markup with Atelier Dupont sample data */
+/* Hallmark · waive 47b · one iPhone frame, the widget chat inside · the owner asked for the Quottra chat shown in a 3D iPhone */
+/* Hallmark · ambient loop · the phone sways on a 10s cycle and the chats replay; both stop on hover, focus, off screen, under reduced motion and with the visible pause button */
+/* Hallmark · dismissed 76 · the Pexels and Unsplash photos were chosen by the owner before this run and are kept as found */
+/* Hallmark · dismissed 74 · slate is the DESIGN.md ink ramp the dashboard already uses, not a stock pick */
+/* Hallmark · reworded "Vos visiteurs repartent avec un devis, même à 22 h" to "Vos visiteurs repartent avec un devis" · 58 names the 9-word head; 22 h moves to the lede */
+
+/* Mouvement de la page d'accueil : transform et opacity seulement, courbe "expo out" de DESIGN.md. */
+.landing {
+  --lp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --lp-dur-short: 220ms;
+  --lp-dur-long: 520ms;
+}
+
+/* Anneau de focus instantané, aux couleurs de DESIGN.md. */
+.landing :focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lp-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Entrée du hero : un seul mouvement, en escalier via --i. */
+.lp-enter {
+  animation: lp-rise var(--lp-dur-long) var(--lp-ease-out) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+
+/* iPhone en 3D : le boîtier est empilé en profondeur (couches translateZ), la scène balance lentement. */
+.lp-phone-in {
+  perspective: 1100px;
+  animation: lp-rise 900ms var(--lp-ease-out) 150ms both;
+}
+
+.lp-phone {
+  transform-style: preserve-3d;
+  transform: rotateY(-16deg) rotateX(4deg) rotateZ(1deg);
+  animation: lp-sway 10s ease-in-out infinite alternate;
+}
+
+.lp-phone-key {
+  transform: translateZ(-12px);
+}
+
+.lp-phone-front {
+  transform: translateZ(1px);
+}
+
+/* Reflet discret sur la vitre. */
+.lp-glass {
+  background: linear-gradient(
+    115deg,
+    color-mix(in oklab, var(--color-white) 18%, transparent) 0%,
+    transparent 38%
+  );
+}
+
+@keyframes lp-sway {
+  from {
+    transform: rotateY(-22deg) rotateX(5deg) rotateZ(1deg);
+  }
+  to {
+    transform: rotateY(-10deg) rotateX(3deg) rotateZ(0.5deg);
+  }
+}
+
+/* Pause : survol, focus, bouton ou hors écran. */
+[data-paused] .lp-phone,
+[data-paused] .lp-dot {
+  animation-play-state: paused;
+}
+
+/* Messages du widget, indicateur de saisie et bouton de devis. */
+.lp-msg {
+  animation: lp-rise 360ms var(--lp-ease-out) both;
+}
+
+@keyframes lp-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.lp-dot {
+  animation: lp-dot 1s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 150ms);
+}
+
+@keyframes lp-press {
+  0%,
+  55% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.lp-cta {
+  animation: lp-press 700ms var(--lp-ease-out) both;
+}
+
+/* Menu mobile et changement d'offre. */
+.lp-drop {
+  animation: lp-drop var(--lp-dur-short) var(--lp-ease-out) both;
+}
+
+.lp-swap {
+  animation: lp-rise var(--lp-dur-short) var(--lp-ease-out) both;
+}
+
+/* Révélation au scroll : masquée seulement quand le script l'a armée (data-js sur .landing). */
+.landing[data-js] .lp-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity var(--lp-dur-long) var(--lp-ease-out),
+    transform var(--lp-dur-long) var(--lp-ease-out);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+
+.landing[data-js] .lp-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Rail des métiers : défilement tactile, sans barre visible. */
+.lp-rail {
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.lp-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.lp-rail > * {
+  scroll-snap-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-enter,
+  .lp-phone-in,
+  .lp-phone,
+  .lp-msg,
+  .lp-dot,
+  .lp-cta,
+  .lp-drop,
+  .lp-swap {
+    animation: none;
+  }
+
+  .landing[data-js] .lp-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Démo animée du parcours (section #demo) : transform et opacity seulement. */
+.lp-dash-scene { opacity: 0; transform: scale(0.985); transition: opacity 500ms var(--lp-ease-out), transform 500ms var(--lp-ease-out); }
+.lp-dash-scene.is-active { opacity: 1; transform: none; }
+.lp-dash-cursor { transition: transform 850ms cubic-bezier(0.65, 0, 0.35, 1); }
+.lp-dash-pop { animation: lp-dash-pop 360ms var(--lp-ease-out) both; }
+.lp-dash-row { animation: lp-dash-row 520ms var(--lp-ease-out) both; }
+.lp-dash-toast { animation: lp-dash-toast 420ms var(--lp-ease-out) both; }
+.lp-dash-widget { transform-origin: bottom right; animation: lp-dash-widget 420ms var(--lp-ease-out) both; }
+.lp-dash-click { background: var(--color-brand-400); animation: lp-dash-click 650ms ease-out both; }
+.lp-dash-dot { animation: lp-dash-dot 1s ease-in-out infinite; animation-delay: calc(var(--i) * 150ms); }
+.lp-dash-caret { animation: lp-dash-caret 1s steps(1) infinite; }
+.lp-dash-pulse { animation: lp-dash-pulse 1.6s ease-out infinite; }
+.lp-dash-ring { transform-origin: top center; animation: lp-dash-ring 900ms ease-in-out 2; }
+/* Fiche devis : fond qui s'assombrit, fenêtre qui monte ; barres du panneau « Par statut » qui glissent. */
+.lp-dash-fade { animation: lp-dash-fade 250ms ease-out both; }
+.lp-dash-modal { animation: lp-dash-toast 320ms var(--lp-ease-out) both; }
+.lp-dash-pipeline .rounded-full > span { transition: width 700ms var(--lp-ease-out); }
+@keyframes lp-dash-fade { from { opacity: 0; } }
+@keyframes lp-dash-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-row { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-toast { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-widget { from { opacity: 0; transform: scale(0.6) translateY(20px); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-click { from { opacity: 0.6; transform: scale(0.3); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes lp-dash-dot { 0%, 100% { opacity: 0.35; transform: none; } 40% { opacity: 1; transform: translateY(-2px); } }
+@keyframes lp-dash-caret { 50% { opacity: 0; } }
+@keyframes lp-dash-pulse { 0% { box-shadow: 0 0 0 0 rgb(0 0 0 / 0.25); } 100% { box-shadow: 0 0 0 16px rgb(0 0 0 / 0); } }
+@keyframes lp-dash-ring { 0%, 100% { transform: none; } 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .lp-dash-scene, .lp-dash-cursor { transition: none; }
+  .lp-dash-pop, .lp-dash-row, .lp-dash-toast, .lp-dash-fade, .lp-dash-modal, .lp-dash-widget, .lp-dash-dot, .lp-dash-caret, .lp-dash-pulse, .lp-dash-ring { animation: none; }
+}

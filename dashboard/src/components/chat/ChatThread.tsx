@@ -13,6 +13,8 @@ export function ChatThread({
   starters,
   renderAfterBot,
   footer,
+  emptyState,
+  placeholder = 'Écrivez votre question…',
 }: {
   messages: ChatMsg[];
   busy: boolean;
@@ -22,6 +24,8 @@ export function ChatThread({
   starters?: string[];
   renderAfterBot?: (msg: ChatMsg) => ReactNode; // ex. badge debug
   footer?: ReactNode; // ex. bouton « Générer mon devis »
+  emptyState?: ReactNode; // affiché tant que l'utilisateur n'a rien envoyé
+  placeholder?: string;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -33,7 +37,7 @@ export function ChatThread({
   return (
     <>
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-        {messages.map((msg) => (
+        {emptyState && noUserYet ? emptyState : messages.map((msg) => (
           <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[85%] ${msg.role === 'bot' ? 'flex flex-col gap-2' : ''}`}>
               {msg.role === 'bot' && (
@@ -101,7 +105,7 @@ export function ChatThread({
           <input
             value={input}
             onChange={(e) => onInput(e.target.value)}
-            placeholder="Écrivez votre question…"
+            placeholder={placeholder}
             disabled={busy}
             className="flex-1 rounded-full border border-slate-300 bg-slate-50 px-4 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--chat-accent)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--chat-accent-soft)] disabled:opacity-60"
           />

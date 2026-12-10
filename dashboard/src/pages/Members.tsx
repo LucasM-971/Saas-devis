@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/Select';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { ASSIGNABLE_ROLES, canManageMembers, ROLE_META } from '@/lib/roles';
 import type { Role, TeamMember } from '@/types';
 
@@ -28,16 +29,33 @@ export default function Members() {
   // Modifie le rôle d'un membre. Mise à jour optimiste puis persistée via l'API.
   const changeRole = (member: TeamMember, role: Role) => {
     if (member.role === role) return;
-    setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, role } : m)));
-    api.patch(`/api/v1/members/${member.id}`, { role }).catch(() => {});
+    const setRole = (r: Role) =>
+      setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, role: r } : m)));
+    setRole(role);
+    api
+      .patch(`/api/v1/members/${member.id}`, { role })
+      .then(() => toast.success(`${member.name} est maintenant ${ROLE_META[role].label.toLowerCase()}`))
+      .catch((e) => {
+        setRole(member.role);
+        toast.error('Rôle non modifié', { description: userMessage(e) });
+      });
   };
 
   // Retire un membre de l'espace (ou révoque une invitation en attente).
   const remove = (member: TeamMember) => {
     const label = member.status === 'invited' ? member.email : member.name;
     if (!window.confirm(`Retirer ${label} de cet espace de travail ?`)) return;
+    const snapshot = members;
     setMembers((prev) => prev.filter((m) => m.id !== member.id));
-    api.delete(`/api/v1/members/${member.id}`).catch(() => {});
+    api
+      .delete(`/api/v1/members/${member.id}`)
+      .then(() =>
+        toast.success(member.status === 'invited' ? 'Invitation révoquée' : `${label} a été retiré`),
+      )
+      .catch((e) => {
+        setMembers(snapshot);
+        toast.error('Membre non retiré', { description: userMessage(e) });
+      });
   };
 
   return (
@@ -207,6 +225,7 @@ function InviteModal({
         role,
       });
       // Invitations préfixées « i »
+      toast.success('Invitation envoyée', { description: inv.email });
       onInvited({ id: `i${inv.id}`, name: inv.email, email: inv.email, role: inv.role, status: 'invited' });
       onClose();
     } catch (e) {

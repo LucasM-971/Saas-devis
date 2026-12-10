@@ -5,7 +5,7 @@ import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
@@ -16,6 +16,7 @@ from app.core.legal import TERMS_VERSION
 from app.core.rate_limit import (
     AUTH_LIMITER,
     VERIFY_EMAIL_LIMITER,
+    _client_ip,
     check_rate_limit,
     rate_limited,
 )
@@ -27,8 +28,9 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.email import notifications
 from app.email.sender import EmailNotConfigured, render_template, send_email
-from app.models import AuditLog, Company, Membership, PasswordResetToken, User
+from app.models import AuditLog, Company, LoginChallenge, Membership, PasswordResetToken, User
 from sqlalchemy import func
 from app.schemas.auth import (
     LoginIn,
@@ -52,7 +54,15 @@ DEFAULT_NOTIFICATION_PREFS = {
     "quote_accepted": True,
     "quote_refused": False,
     "weekly": True,
+    # Sécurité : e-mail à chaque nouvelle connexion.
+    "login_alert": True,
+    # Un e-mail par événement du journal d'activité (propriétaires et admins).
+    "activity": False,
 }
+
+# A2F : code à 6 chiffres valable 10 minutes, 5 essais au plus.
+TWO_FACTOR_TTL = timedelta(minutes=10)
+TWO_FACTOR_MAX_ATTEMPTS = 5
 
 _auth_rate_limit = Depends(rate_limited(AUTH_LIMITER))
 
@@ -63,9 +73,13 @@ def _hash_token(token: str) -> str:
 
 # E-mail de confirmation d'adresse. Un échec d'envoi ne bloque pas l'inscription :
 # l'utilisateur peut redemander le lien depuis le dashboard.
-def _send_verification_email(user: User) -> None:
+def _verify_url(user: User) -> str:
     token = create_email_verification_token(user.id, user.email)
-    verify_url = f"{settings.frontend_url}/verify-email?token={token}"
+    return f"{settings.frontend_url}/verify-email?token={token}"
+
+
+def _send_verification_email(user: User) -> None:
+    verify_url = _verify_url(user)
     try:
         send_email(
             to=user.email,
@@ -89,6 +103,7 @@ def _user_out(db: DbSession, user: User) -> UserOut:
         first_name=user.first_name,
         last_name=user.last_name,
         email_verified=user.email_verified_at is not None,
+        two_factor_enabled=bool(user.two_factor_enabled),
         notification_prefs={**DEFAULT_NOTIFICATION_PREFS, **(user.notification_prefs or {})},
         memberships=memberships,
     )
@@ -135,7 +150,14 @@ def register(payload: RegisterIn, db: DbSession) -> TokenOut:
 
     db.add(Membership(user_id=user.id, company_id=company.id, role="owner"))
     db.commit()
-    _send_verification_email(user)
+    # Un seul e-mail : bienvenue + lien de confirmation d'adresse.
+    subject, html = notifications.welcome_email(
+        first_name=user.first_name, company_name=company.name, verify_url=_verify_url(user)
+    )
+    try:
+        send_email(to=user.email, subject=subject, html=html)
+    except (EmailNotConfigured, smtplib.SMTPException, OSError):
+        logger.exception("Envoi de l'e-mail de bienvenue impossible (user %s)", user.id)
 
     return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
 
@@ -172,8 +194,87 @@ def resend_verification_email(current_user: CurrentUser) -> None:
     _send_verification_email(current_user)
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _prefs(user: User) -> dict[str, bool]:
+    return {**DEFAULT_NOTIFICATION_PREFS, **(user.notification_prefs or {})}
+
+
+def _code_hash(token: str, code: str) -> str:
+    return _hash_token(f"{settings.secret_key}:{token}:{code}")
+
+
+# Crée un défi A2F et envoie le code par e-mail ; renvoie le jeton du défi.
+def _start_challenge(db: DbSession, user: User, purpose: str) -> str:
+    token = secrets.token_urlsafe(32)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.add(
+        LoginChallenge(
+            user_id=user.id,
+            token_hash=_hash_token(token),
+            code_hash=_code_hash(token, code),
+            purpose=purpose,
+            expires_at=_now() + TWO_FACTOR_TTL,
+        )
+    )
+    db.commit()
+    subject, html = notifications.two_factor_code_email(
+        first_name=user.first_name, code=code, purpose=purpose
+    )
+    if not notifications.safe_send(to=user.email, subject=subject, html=html):
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Envoi du code impossible pour le moment, réessayez dans quelques minutes.",
+        )
+    return token
+
+
+# Vérifie un code A2F ; un défi épuisé ou expiré est inutilisable.
+def _consume_challenge(db: DbSession, token: str, code: str, purpose: str) -> LoginChallenge:
+    entry = db.scalar(
+        select(LoginChallenge).where(LoginChallenge.token_hash == _hash_token(token))
+    )
+    now = _now()
+    if (
+        entry is None
+        or entry.purpose != purpose
+        or entry.used_at is not None
+        or entry.expires_at < now
+        or entry.attempts >= TWO_FACTOR_MAX_ATTEMPTS
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Code expiré : recommencez pour en recevoir un nouveau."
+        )
+    if not secrets.compare_digest(entry.code_hash, _code_hash(token, code.strip())):
+        entry.attempts += 1
+        db.commit()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code incorrect")
+    entry.used_at = now
+    db.commit()
+    return entry
+
+
+# Alerte « nouvelle connexion » (hors requête), si l'utilisateur ne l'a pas coupée.
+def _notify_login(user: User, request: Request) -> None:
+    if is_demo_account(user) or not _prefs(user).get("login_alert"):
+        return
+    subject, html = notifications.login_alert_email(
+        first_name=user.first_name,
+        when=_now(),
+        ip=_client_ip(request),
+        user_agent=request.headers.get("user-agent", ""),
+    )
+    notifications.send_in_background(to=user.email, subject=subject, html=html)
+
+
+def _session_token(user: User) -> TokenOut:
+    return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
+
+
 @router.post("/login", response_model=TokenOut, dependencies=[_auth_rate_limit])
-def login(payload: LoginIn, db: DbSession) -> TokenOut:
+def login(payload: LoginIn, request: Request, db: DbSession) -> TokenOut:
     user = db.scalar(select(User).where(User.email == payload.email))
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if user is not None and user.locked_until and user.locked_until > now:
@@ -193,7 +294,77 @@ def login(payload: LoginIn, db: DbSession) -> TokenOut:
         user.failed_logins = 0
         user.locked_until = None
         db.commit()
-    return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
+    if user.two_factor_enabled and not is_demo_account(user):
+        # Mot de passe correct : on demande encore le code reçu par e-mail.
+        return TokenOut(
+            access_token=None,
+            two_factor_required=True,
+            challenge_token=_start_challenge(db, user, "login"),
+        )
+    _notify_login(user, request)
+    return _session_token(user)
+
+
+class TwoFactorCodeIn(BaseModel):
+    challenge_token: str = Field(max_length=64)
+    code: str = Field(min_length=6, max_length=10)
+
+
+# Deuxième étape de la connexion : code A2F reçu par e-mail.
+@router.post("/login/2fa", response_model=TokenOut, dependencies=[_auth_rate_limit])
+def login_two_factor(payload: TwoFactorCodeIn, request: Request, db: DbSession) -> TokenOut:
+    entry = _consume_challenge(db, payload.challenge_token, payload.code, "login")
+    user = db.get(User, entry.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants invalides")
+    _notify_login(user, request)
+    return _session_token(user)
+
+
+class ChallengeOut(BaseModel):
+    challenge_token: str
+
+
+# Activation de l'A2F, étape 1 : envoie un code à l'adresse du compte (vérifiée).
+@router.post("/2fa/setup", response_model=ChallengeOut, dependencies=[_auth_rate_limit])
+def two_factor_setup(current_user: CurrentUser, db: DbSession) -> ChallengeOut:
+    if current_user.email_verified_at is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Confirmez d'abord votre adresse e-mail."
+        )
+    return ChallengeOut(challenge_token=_start_challenge(db, current_user, "enable"))
+
+
+# Activation de l'A2F, étape 2 : le code prouve que la boîte mail reçoit bien les codes.
+@router.post("/2fa/enable", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_auth_rate_limit])
+def two_factor_enable(payload: TwoFactorCodeIn, current_user: CurrentUser, db: DbSession) -> None:
+    entry = _consume_challenge(db, payload.challenge_token, payload.code, "enable")
+    if entry.user_id != current_user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code incorrect")
+    current_user.two_factor_enabled = True
+    db.commit()
+    subject, html = notifications.two_factor_status_email(
+        first_name=current_user.first_name, enabled=True
+    )
+    notifications.send_in_background(to=current_user.email, subject=subject, html=html)
+
+
+class PasswordConfirmIn(BaseModel):
+    password: str
+
+
+@router.post("/2fa/disable", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_auth_rate_limit])
+def two_factor_disable(payload: PasswordConfirmIn, current_user: CurrentUser, db: DbSession) -> None:
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Mot de passe incorrect")
+    if not current_user.two_factor_enabled:
+        return
+    current_user.two_factor_enabled = False
+    db.commit()
+    subject, html = notifications.two_factor_status_email(
+        first_name=current_user.first_name, enabled=False
+    )
+    notifications.send_in_background(to=current_user.email, subject=subject, html=html)
 
 
 class ForgotPasswordIn(BaseModel):
@@ -266,6 +437,8 @@ def reset_password(payload: ResetPasswordIn, db: DbSession) -> None:
     for token in others:
         token.used_at = now
     db.commit()
+    subject, html = notifications.password_changed_email(first_name=user.first_name, when=now)
+    notifications.send_in_background(to=user.email, subject=subject, html=html)
 
 
 @router.get("/me", response_model=UserOut)

@@ -25,6 +25,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { mergeCatalog, presetCatalog } from '@/lib/catalog';
 import { getTrade, type CatalogItem, type TradeId } from '@/lib/trades';
 import { UNIT_OPTIONS, unitLabel } from '@/lib/units';
@@ -752,6 +753,7 @@ function DataSection() {
       a.download = `quotra-export-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      toast.success('Export des données téléchargé');
     });
 
   const deleteCompany = () => {

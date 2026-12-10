@@ -18,3 +18,18 @@ if (!('IntersectionObserver' in globalThis)) {
   }
   globalThis.IntersectionObserver = IO as unknown as typeof IntersectionObserver;
 }
+
+// jsdom n'implémente pas matchMedia (landing, sidebar) : aucune requête média ne correspond.
+if (typeof window !== 'undefined' && !window.matchMedia) {
+  window.matchMedia = (query: string): MediaQueryList =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
+}

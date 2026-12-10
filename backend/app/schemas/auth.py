@@ -20,8 +20,11 @@ class LoginIn(BaseModel):
 
 
 class TokenOut(BaseModel):
-    access_token: str
+    # Absent quand la double authentification demande encore un code.
+    access_token: str | None = None
     token_type: str = "bearer"
+    two_factor_required: bool = False
+    challenge_token: str | None = None
 
 
 class MembershipOut(BaseModel):
@@ -35,6 +38,7 @@ class UserOut(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
     email_verified: bool = False
+    two_factor_enabled: bool = False
     notification_prefs: dict[str, bool] = {}
     memberships: list[MembershipOut] = []
 
