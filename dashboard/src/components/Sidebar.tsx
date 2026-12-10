@@ -1,3 +1,5 @@
+import { useEffect, useState, type FocusEvent, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
@@ -6,7 +8,24 @@ import { cn } from '@/lib/cn';
 
 type Props = { open: boolean; collapsed: boolean; onClose: () => void; onToggleCollapsed: () => void };
 
+type Tip = { label: string; top: number; left: number };
+
 export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) {
+  const [tip, setTip] = useState<Tip | null>(null);
+
+  // Le <nav> défile (overflow), ce qui couperait une infobulle en position absolue :
+  // on la rend donc dans un portail, en position fixe, calée sur l'icône survolée.
+  const showTip = (label: string) => (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    if (!collapsed || !window.matchMedia('(min-width: 1024px)').matches) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2, left: r.right + 12 });
+  };
+  const hideTip = () => setTip(null);
+
+  useEffect(() => {
+    if (!collapsed) setTip(null);
+  }, [collapsed]);
+
   return (
     <aside
       className={cn(
@@ -31,13 +50,21 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
         </button>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+      <nav onScroll={hideTip} className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 py-4">
         {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
-            onClick={onClose}
+            onClick={() => {
+              hideTip();
+              onClose();
+            }}
+            onMouseEnter={showTip(label)}
+            onMouseLeave={hideTip}
+            onFocus={showTip(label)}
+            onBlur={hideTip}
+            aria-label={collapsed ? label : undefined}
             className={({ isActive }) =>
               cn(
                 collapsed && 'lg:justify-center lg:px-0',
@@ -51,14 +78,6 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
           >
             <Icon className="size-[18px] shrink-0" />
             <span className={cn('truncate', collapsed && 'lg:hidden')}>{label}</span>
-            {collapsed && (
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 lg:block"
-              >
-                {label}
-              </span>
-            )}
           </NavLink>
         ))}
       </nav>
@@ -75,6 +94,18 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
           {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
         </button>
       </div>
+
+      {tip &&
+        createPortal(
+          <span
+            role="tooltip"
+            style={{ top: tip.top, left: tip.left }}
+            className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white shadow-lg"
+          >
+            {tip.label}
+          </span>,
+          document.body,
+        )}
     </aside>
   );
 }
