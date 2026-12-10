@@ -11,7 +11,8 @@ import { api, userMessage } from '@/lib/api';
 import { computeQuoteTotals } from '@/lib/quote-math';
 import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
 import { formatCurrency, formatPercent } from '@/lib/format';
-import { nextActions } from '@/lib/quote-status';
+import { nextActions, STATUS_META } from '@/lib/quote-status';
+import { toast } from '@/lib/toast';
 import { UNIT_OPTIONS, unitLabel } from '@/lib/units';
 import { cn } from '@/lib/cn';
 import { ConversationThread } from '@/components/chat/ConversationModal';
@@ -193,6 +194,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     try {
       if (quote) await api.patch(`/api/v1/quotes/${quote.id}`, body);
       else await api.post('/api/v1/quotes', body);
+      toast.success(quote ? 'Devis enregistré' : 'Devis créé');
       onSaved();
       onClose();
     } catch (e) {
@@ -204,7 +206,13 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
 
   const changeStatus = async (status: QuoteStatus) => {
     if (!quote) return;
-    await api.patch(`/api/v1/quotes/${quote.id}/status`, { status });
+    try {
+      await api.patch(`/api/v1/quotes/${quote.id}/status`, { status });
+    } catch (e) {
+      toast.error('Statut non modifié', { description: userMessage(e) });
+      return;
+    }
+    toast.success(`Devis ${quote.reference} : ${STATUS_META[status].label.toLowerCase()}`);
     onSaved();
     onClose();
   };
@@ -217,6 +225,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     setError('');
     try {
       await api.post(`/api/v1/quotes/${quote.id}/send`);
+      toast.success('Devis envoyé', { description: quote.clientEmail ?? undefined });
       onSaved();
       onClose();
     } catch (e) {
@@ -235,6 +244,7 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     setError('');
     try {
       await api.delete(`/api/v1/quotes/${quote.id}`);
+      toast.success(`Brouillon ${quote.reference} supprimé`);
       onSaved();
       onClose();
     } catch (e) {

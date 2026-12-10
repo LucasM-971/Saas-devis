@@ -9,25 +9,24 @@ import {
   ChevronUp,
   Copy,
   Download,
-  GripVertical,
+  Layers,
+  MessageCircleQuestion,
   MessageSquare,
   MessageSquarePlus,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
-  Ruler,
+  Play,
   Share2,
   Sparkles,
   Trash2,
   Upload,
-  X,
-  Zap,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Tabs, type Tab } from '@/components/Tabs';
 import { Button } from '@/components/ui/Button';
-import { Card, CardHeader } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -37,9 +36,8 @@ import { api, BASE_URL } from '@/lib/api';
 import { ChatThread } from '@/components/chat/ChatThread';
 import { accentStyle } from '@/components/chat/accent';
 import { starterSuggestions, uid, useChatConversation } from '@/lib/chat-engine';
-import { DEFAULT_QAS, defaultBlocsFor } from '@/lib/chat-defaults';
-import { getTrade, type Trade } from '@/lib/trades';
-import { blocLabel, type MatchSource, type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
+import { DEFAULT_QAS } from '@/lib/chat-defaults';
+import { type MatchSource, type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
 import { widgetScriptUrl } from '@/lib/widget';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
@@ -95,7 +93,6 @@ export default function ChatAI() {
   const [dirty, setDirty] = useState(false);
 
   const companyId = activeMembership?.company.id;
-  const trade = getTrade(activeMembership?.company.metier);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,7 +134,12 @@ export default function ChatAI() {
     <>
       <PageHeader
         title="Chat AI"
-        subtitle="Configurez les réponses de votre assistant, puis testez-le et partagez-le."
+        subtitle="Ce que votre assistant répond à vos clients."
+        action={
+          <Button variant="secondary" onClick={() => setTab('share')}>
+            <Share2 className="size-4" /> Partager & intégrer
+          </Button>
+        }
       />
       <Tabs tabs={PAGE_TABS} active={tab} onChange={setTab} className="mb-6" />
       {loadState === 'loading' && (
@@ -154,7 +156,7 @@ export default function ChatAI() {
           blocs={blocs} setBlocs={markDirty(setBlocs)}
           prixM2={prixM2} setPrixM2={markDirty(setPrixM2)}
           tarifs={tarifs} setTarifs={markDirty(setTarifs)}
-          dirty={dirty} onSave={save} trade={trade}
+          dirty={dirty} onSave={save} companyName={companyName}
         />
       )}
       {loadState === 'ready' && tab === 'preview' && (
@@ -170,8 +172,9 @@ export default function ChatAI() {
 // ─── Onglet Base de connaissances ─────────────────────────────────────────────
 
 function KnowledgeTab({
-  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, dirty, onSave, trade,
+  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, dirty, onSave, companyName,
 }: {
+  companyName: string;
   qas: QA[];
   setQas: React.Dispatch<React.SetStateAction<QA[]>>;
   blocs: MessageBloc[];
@@ -182,40 +185,63 @@ function KnowledgeTab({
   setTarifs: React.Dispatch<React.SetStateAction<TarifM2[]>>;
   dirty: boolean;
   onSave: () => Promise<void>;
-  trade?: Trade;
 }) {
   const isEmpty = qas.length === 0 && blocs.length === 0 && !prixM2 && tarifs.length === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-
-      {isEmpty && (
-        <Card className="border-dashed">
-          <div className="flex flex-col items-center gap-3 py-4 text-center">
-            <p className="text-sm text-slate-500">
-              Votre base de connaissances est vide. Démarrez avec le modèle proposé, puis adaptez-le à votre activité.
-            </p>
-            <Button
-              size="sm"
-              onClick={() => {
-                setQas(DEFAULT_QAS.map((q) => ({ ...q, id: uid() })));
-                setBlocs(defaultBlocsFor(trade).map((b) => ({ ...b, id: uid() })));
-              }}
-            >
-              <Sparkles className="size-4" /> Charger le modèle de départ
-            </Button>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
+      {/* Colonne gauche : test du chat, toujours visible pendant l'édition */}
+      <Card padded={false} className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100vh-14rem)] lg:min-h-[32rem]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <SectionIcon icon={MessageSquare} size="lg" />
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Tester le chat</h2>
+              <p className="mt-0.5 text-sm text-slate-500">Essayez votre assistant.</p>
+            </div>
           </div>
-        </Card>
-      )}
+          <KnowledgeToolbar qas={qas} setQas={setQas} blocs={blocs} setBlocs={setBlocs} prixM2={prixM2} setPrixM2={setPrixM2} tarifs={tarifs} setTarifs={setTarifs} dirty={dirty} onSave={onSave} />
+        </div>
+        <ChatPanel qas={qas} blocs={blocs} companyName={companyName} prixM2={prixM2} tarifs={tarifs} />
+      </Card>
 
-      <KnowledgeToolbar qas={qas} setQas={setQas} blocs={blocs} setBlocs={setBlocs} prixM2={prixM2} setPrixM2={setPrixM2} tarifs={tarifs} setTarifs={setTarifs} dirty={dirty} onSave={onSave} trade={trade} />
-      {/* Tarif au m² : seulement pour les métiers chiffrés au m² (ou si déjà renseigné). */}
-      {(!trade || trade.m2Categories || prixM2 || tarifs.length > 0) && (
-        <MesureSection prixM2={prixM2} setPrixM2={setPrixM2} tarifs={tarifs} setTarifs={setTarifs} categories={trade?.m2Categories ?? CATEGORIES_SUGGEREES} />
-      )}
-      <QASection qas={qas} setQas={setQas} />
-      <BlocsSection blocs={blocs} setBlocs={setBlocs} />
+      {/* Colonne droite : contenu de la base */}
+      <div className="flex flex-col gap-6">
+        {isEmpty && (
+          <Card>
+            <div className="flex items-start gap-3">
+              <SectionIcon icon={Layers} />
+              <div className="flex flex-1 flex-col gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">Base de connaissances</h2>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    Vide pour l'instant. Partez d'un modèle.
+                  </p>
+                </div>
+                <Button
+                  className="self-center"
+                  onClick={() => {
+                    setQas(DEFAULT_QAS.map((q) => ({ ...q, id: uid() })));
+                  }}
+                >
+                  <Sparkles className="size-4" /> Charger le modèle de départ
+                </Button>
+              </div>
+            </div>
+          </Card>
+        )}
+        <QASection qas={qas} setQas={setQas} />
+      </div>
     </div>
+  );
+}
+
+// Pastille d'icône orange des en-têtes de cartes.
+function SectionIcon({ icon: Icon, size = 'md' }: { icon: React.ComponentType<{ className?: string }>; size?: 'md' | 'lg' }) {
+  return (
+    <span className={`grid shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ${size === 'lg' ? 'size-11' : 'size-9'}`}>
+      <Icon className={size === 'lg' ? 'size-5' : 'size-[1.125rem]'} />
+    </span>
   );
 }
 
@@ -224,7 +250,7 @@ function KnowledgeTab({
 type KnowledgeBackup = { version: number; prixM2: string; tarifs?: TarifM2[]; qas: QA[]; blocs: MessageBloc[] };
 
 function KnowledgeToolbar({
-  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, dirty, onSave, trade,
+  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, dirty, onSave,
 }: {
   qas: QA[];
   setQas: React.Dispatch<React.SetStateAction<QA[]>>;
@@ -236,7 +262,6 @@ function KnowledgeToolbar({
   setTarifs: React.Dispatch<React.SetStateAction<TarifM2[]>>;
   dirty: boolean;
   onSave: () => Promise<void>;
-  trade?: Trade;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -251,7 +276,7 @@ function KnowledgeToolbar({
     setSaving(true);
     try {
       await onSave();
-      flash('ok', 'Base publiée : le widget et le lien de chat sont à jour.');
+      flash('ok', 'Publié.');
     } catch {
       flash('error', "Échec de l'enregistrement. Vérifiez votre connexion puis réessayez.");
     } finally {
@@ -284,171 +309,51 @@ function KnowledgeToolbar({
       setBlocs(data.blocs.map((b) => ({ id: uid(), trigger: String(b.trigger ?? ''), label: b.label != null ? String(b.label) : undefined, text: String(b.text ?? ''), buttons: Array.isArray(b.buttons) ? b.buttons.map(String) : [] })));
       setPrixM2(typeof data.prixM2 === 'string' ? data.prixM2 : '');
       setTarifs(Array.isArray(data.tarifs) ? data.tarifs.map((t) => ({ id: uid(), categorie: String(t.categorie ?? ''), zone: String(t.zone ?? ''), prix: String(t.prix ?? '') })) : []);
-      flash('ok', 'Base de connaissances importée.');
+      flash('ok', 'Copie restaurée. Publiez pour l\'appliquer.');
     } catch {
-      flash('error', 'Fichier invalide : importez un export JSON de cette page.');
+      flash('error', 'Ce fichier n\'est pas une copie téléchargée depuis cette page.');
     }
   };
 
   const handleReset = () => {
-    if (!window.confirm('Réinitialiser la base de connaissances aux valeurs par défaut ? Vos Q&R et messages personnalisés seront remplacés.')) return;
+    if (!window.confirm('Repartir du modèle de départ ? Vos questions, messages et tarifs actuels seront remplacés.')) return;
     setQas(DEFAULT_QAS);
-    setBlocs(defaultBlocsFor(trade));
+    setBlocs([]);
     setPrixM2('');
     setTarifs([]);
-    flash('ok', 'Base réinitialisée aux valeurs par défaut.');
+    flash('ok', 'Modèle de départ chargé. Publiez pour l\'appliquer.');
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" onClick={handleSave} loading={saving} disabled={!dirty && !saving}>
-        <Check className="size-4" /> {dirty ? 'Enregistrer et publier' : 'Publié'}
-      </Button>
-      <Button size="sm" variant="secondary" onClick={handleExport}>
-        <Download className="size-4" /> Exporter
-      </Button>
-      <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
-        <Upload className="size-4" /> Importer
-      </Button>
-      <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={handleImport} />
-      <Button size="sm" variant="ghost" onClick={handleReset} className="text-slate-500 hover:text-red-600">
-        <RotateCcw className="size-4" /> Réinitialiser
-      </Button>
-      {notice && (
-        <span className={`text-xs font-medium ${notice.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>
-          {notice.text}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// ── Section Mesure ───────────────────────────────────────────────────────────
-
-const CATEGORIES_SUGGEREES = ['Sol', 'Mur', 'Plafond', 'Toiture', 'Façade', 'Isolation'];
-
-function MesureSection({
-  prixM2, setPrixM2, tarifs, setTarifs, categories,
-}: {
-  categories: string[];
-  prixM2: string;
-  setPrixM2: React.Dispatch<React.SetStateAction<string>>;
-  tarifs: TarifM2[];
-  setTarifs: React.Dispatch<React.SetStateAction<TarifM2[]>>;
-}) {
-  const updateTarif = (id: string, patch: Partial<TarifM2>) =>
-    setTarifs((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-  const addTarif = () =>
-    setTarifs((list) => [...list, { id: uid(), categorie: '', zone: '', prix: '' }]);
-  const removeTarif = (id: string) => setTarifs((list) => list.filter((t) => t.id !== id));
-
-  const [draft, setDraft] = useState(prixM2);
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPrixM2(draft.trim());
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  return (
-    <Card padded={false}>
-      <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4">
-        <Ruler className="size-4 text-slate-400" />
-        <div>
-          <h2 className="text-base font-medium text-slate-900">Tarifs au m²</h2>
-          <p className="mt-0.5 text-sm text-slate-500">
-            L'assistant s'en sert pour répondre aux questions de prix au m².
-          </p>
-        </div>
-      </div>
-      <form onSubmit={handleSave} className="px-5 py-4">
-        <Field label="Tarif de base au m²" htmlFor="prix-m2" hint="Facultatif : utilisé quand aucune catégorie ne correspond.">
-          <div className="flex items-center gap-3">
-            <Input
-              id="prix-m2"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Ex. 45"
-              value={draft}
-              onChange={(e) => { setDraft(e.target.value); setSaved(false); }}
-              className="max-w-36 font-mono tabular-nums"
-            />
-            <span className="shrink-0 whitespace-nowrap text-sm text-slate-500">€ / m²</span>
-            <Button type="submit" size="sm" variant={saved ? 'secondary' : 'primary'}>
-              {saved ? 'Enregistré' : 'Enregistrer'}
+    <div className="relative flex flex-col items-end gap-1.5">
+      <div className="flex items-center gap-2">
+        <details className="group relative">
+          <summary className="inline-flex h-9 cursor-pointer select-none list-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+            <Play className="size-3.5 fill-current" /> Sauvegarde
+          </summary>
+          <div className="absolute right-0 z-20 mt-2 flex w-64 flex-col gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+            <Button size="sm" variant="ghost" className="justify-start" onClick={handleExport}>
+              <Download className="size-4" /> Télécharger une copie
+            </Button>
+            <Button size="sm" variant="ghost" className="justify-start" onClick={() => fileRef.current?.click()}>
+              <Upload className="size-4" /> Restaurer une copie
+            </Button>
+            <Button size="sm" variant="ghost" onClick={handleReset} className="justify-start text-slate-500 hover:text-red-600">
+              <RotateCcw className="size-4" /> Repartir du modèle de départ
             </Button>
           </div>
-        </Field>
-        {prixM2 && !saved && (
-          <p className="mt-3 text-sm text-slate-500">
-            Tarif actuel <span className="font-mono tabular-nums text-slate-900">{prixM2} €/m²</span>
-          </p>
-        )}
-      </form>
-      <div className="border-t border-slate-100 px-5 py-4">
-        <div className="mb-3">
-          <h3 className="text-sm font-medium text-slate-900">Tarifs par catégorie</h3>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Le prix au m² varie selon la surface traitée (sol, mur…) et la zone géographique.
-          </p>
-        </div>
-        <datalist id="categories-m2">
-          {categories.map((c) => <option key={c} value={c} />)}
-        </datalist>
-        {tarifs.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <div className="hidden grid-cols-[1fr_1fr_8rem_2rem] gap-2 text-xs font-medium text-slate-500 sm:grid">
-              <span>Catégorie</span><span>Zone géographique</span><span>€ / m²</span><span />
-            </div>
-            {tarifs.map((t) => (
-              <div key={t.id} className="grid grid-cols-[1fr_1fr] gap-2 sm:grid-cols-[1fr_1fr_8rem_2rem]">
-                <Input
-                  aria-label="Catégorie"
-                  list="categories-m2"
-                  placeholder="Ex. Sol"
-                  maxLength={80}
-                  value={t.categorie}
-                  onChange={(e) => updateTarif(t.id, { categorie: e.target.value })}
-                />
-                <Input
-                  aria-label="Zone géographique"
-                  placeholder="Toutes zones"
-                  maxLength={80}
-                  value={t.zone}
-                  onChange={(e) => updateTarif(t.id, { zone: e.target.value })}
-                />
-                <Input
-                  aria-label="Prix au m²"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Ex. 45"
-                  value={t.prix}
-                  onChange={(e) => updateTarif(t.id, { prix: e.target.value })}
-                  className="font-mono tabular-nums"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label="Supprimer ce tarif"
-                  onClick={() => removeTarif(t.id)}
-                  className="text-slate-400 hover:text-red-600"
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-        <Button type="button" size="sm" variant="secondary" onClick={addTarif} className="mt-3">
-          <Plus className="size-4" /> Ajouter un tarif
+        </details>
+        <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={handleImport} />
+        <Button onClick={handleSave} loading={saving} disabled={!dirty && !saving} title={dirty ? 'Changements pas encore en ligne' : 'En ligne et à jour'}>
+          <Check className="size-4" /> {dirty ? 'Publier' : 'Publié'}
         </Button>
       </div>
-    </Card>
+      {notice && (
+        <p role="status" className={`text-xs font-medium ${notice.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>
+          {notice.text}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -513,10 +418,13 @@ function QASection({
   return (
     <>
       <Card padded={false}>
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-base font-medium text-slate-900">Questions-réponses</h2>
-            <p className="mt-0.5 text-sm text-slate-500">{qas.length} entrée{qas.length !== 1 ? 's' : ''}</p>
+        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <SectionIcon icon={MessageCircleQuestion} />
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Questions fréquentes</h2>
+              <p className="mt-0.5 text-sm text-slate-500">Une question, une réponse.</p>
+            </div>
           </div>
           <Button size="sm" onClick={() => setModal({ mode: 'add' })}>
             <Plus className="size-4" /> Ajouter
@@ -532,7 +440,7 @@ function QASection({
         {qas.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-12 text-slate-400">
             <MessageSquarePlus className="size-8" />
-            <p className="text-sm">Aucune question configurée.</p>
+            <p className="text-sm">Aucune question pour l'instant. Ajoutez la première.</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10 text-slate-400">
@@ -546,17 +454,15 @@ function QASection({
                 <li key={qa.id} className="group flex items-start gap-2 px-4 py-3.5">
                   {!searching && (
                     <div className="mt-1 hidden shrink-0 flex-col gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
-                      <button onClick={() => move(qa.id, -1)} disabled={idx === 0} className="text-slate-400 hover:text-slate-600 disabled:opacity-30"><ChevronUp className="size-3.5" /></button>
-                      <button onClick={() => move(qa.id, 1)} disabled={idx === filtered.length - 1} className="text-slate-400 hover:text-slate-600 disabled:opacity-30"><ChevronDown className="size-3.5" /></button>
+                      <button onClick={() => move(qa.id, -1)} disabled={idx === 0} aria-label="Monter" className="text-slate-400 hover:text-slate-600 disabled:opacity-30"><ChevronUp className="size-3.5" /></button>
+                      <button onClick={() => move(qa.id, 1)} disabled={idx === filtered.length - 1} aria-label="Descendre" className="text-slate-400 hover:text-slate-600 disabled:opacity-30"><ChevronDown className="size-3.5" /></button>
                     </div>
                   )}
-                  <GripVertical className="mt-1 hidden size-4 shrink-0 text-slate-300 opacity-0 transition-opacity group-hover:opacity-100 sm:block" />
                   <div className="flex-1 min-w-0">
-                    <button onClick={() => toggleExpanded(qa.id)} className="flex w-full items-center justify-between gap-2 text-left">
-                      <span className="text-sm font-medium text-slate-800 truncate">{qa.question}</span>
-                      <ChevronDown className={`size-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    <button onClick={() => toggleExpanded(qa.id)} aria-expanded={open} className="block w-full text-left">
+                      <span className="block truncate text-sm font-medium text-slate-800">{qa.question}</span>
+                      <span className={`mt-1 block text-sm leading-relaxed text-slate-500 ${open ? 'whitespace-pre-wrap' : 'truncate'}`}>{qa.answer}</span>
                     </button>
-                    {open && <p className="mt-2 text-sm text-slate-500 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>}
                   </div>
                   <div className="flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                     <button onClick={() => duplicate(qa.id)} className="p-1.5 rounded text-slate-400 hover:text-brand-600 hover:bg-brand-50" aria-label="Dupliquer"><Copy className="size-3.5" /></button>
@@ -581,111 +487,45 @@ function QASection({
   );
 }
 
-// ── Section Messages avec boutons ─────────────────────────────────────────────
-
-type BlocModalState = { mode: 'closed' } | { mode: 'add' } | { mode: 'edit'; bloc: MessageBloc };
-
-function BlocsSection({
-  blocs, setBlocs,
+// Chat de test intégré à l'onglet Base de connaissances.
+function ChatPanel({
+  qas, blocs, companyName, prixM2, tarifs,
 }: {
+  qas: QA[];
   blocs: MessageBloc[];
-  setBlocs: React.Dispatch<React.SetStateAction<MessageBloc[]>>;
+  companyName: string;
+  prixM2: string;
+  tarifs: TarifM2[];
 }) {
-  const [modal, setModal] = useState<BlocModalState>({ mode: 'closed' });
-
-  const save = (trigger: string, text: string, buttons: string[], label: string) => {
-    const labelValue = label.trim() || undefined;
-    if (modal.mode === 'add') setBlocs((p) => [...p, { id: uid(), trigger, label: labelValue, text, buttons }]);
-    else if (modal.mode === 'edit') setBlocs((p) => p.map((b) => b.id === modal.bloc.id ? { ...b, trigger, label: labelValue, text, buttons } : b));
-    setModal({ mode: 'closed' });
-  };
-
-  const remove = (id: string) => setBlocs((p) => p.filter((b) => b.id !== id));
-
-  const duplicate = (id: string) =>
-    setBlocs((p) => {
-      const idx = p.findIndex((b) => b.id === id);
-      if (idx < 0) return p;
-      const copy = { ...p[idx], id: uid(), buttons: [...p[idx].buttons] };
-      return [...p.slice(0, idx + 1), copy, ...p.slice(idx + 1)];
-    });
-
-  const move = (id: string, dir: -1 | 1) =>
-    setBlocs((p) => {
-      const idx = p.findIndex((b) => b.id === id);
-      const next = [...p];
-      const t = idx + dir;
-      if (t < 0 || t >= next.length) return p;
-      [next[idx], next[t]] = [next[t], next[idx]];
-      return next;
-    });
+  const cfg = useMemo(
+    () => ({ companyName, qas, blocs, prixM2: prixM2 || undefined, tarifs }),
+    [companyName, qas, blocs, prixM2, tarifs],
+  );
+  const { messages, busy, send } = useChatConversation(cfg);
+  const [input, setInput] = useState('');
+  const starters = useMemo(() => starterSuggestions(qas, blocs, prixM2 || undefined, tarifs), [qas, blocs, prixM2, tarifs]);
 
   return (
-    <>
-      <Card padded={false}>
-        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <div>
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-base font-medium text-slate-900">Messages avec boutons</h2>
-              <span className="text-xs text-slate-500">Prioritaire</span>
-            </div>
-            <p className="mt-1 text-sm text-slate-500">
-              Déclenchés en priorité quand un client dit quelque chose d'approchant. Idéal pour guider vers un choix
+    <div className="mx-4 mb-4 flex min-h-[26rem] flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white" style={accentStyle('#EA580C')}>
+      <ChatThread
+        messages={messages}
+        busy={busy}
+        input={input}
+        onInput={setInput}
+        onSend={(text) => { setInput(''); send(text); }}
+        starters={starters}
+        placeholder="Tapez votre question…"
+        emptyState={
+          <div className="m-auto flex max-w-sm flex-col items-center gap-3 py-10 text-center">
+            <MessageSquare className="size-10 text-slate-400" strokeWidth={1.5} />
+            <p className="text-base font-semibold text-slate-900">Démarrez une conversation</p>
+            <p className="text-sm text-slate-500">
+              Posez une question pour tester.
             </p>
           </div>
-          <Button size="sm" onClick={() => setModal({ mode: 'add' })}>
-            <Plus className="size-4" /> Ajouter
-          </Button>
-        </div>
-
-        {blocs.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-12 text-slate-400">
-            <Zap className="size-6" />
-            <p className="text-sm">Aucun message configuré</p>
-          </div>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {blocs.map((bloc, idx) => (
-              <li key={bloc.id} className="group flex items-start gap-4 px-5 py-4">
-                <div className="min-w-0 flex-1">
-                  <div className="mb-2 flex min-w-0 items-center gap-2 text-xs text-slate-500">
-                    <Zap className="size-3.5 shrink-0 text-slate-400" />
-                    <span className="truncate">« {bloc.trigger} »</span>
-                    <span className="shrink-0 text-slate-300">·</span>
-                    <span className="truncate font-medium text-slate-700">{blocLabel(bloc)}</span>
-                  </div>
-                  <p className="mb-3 text-sm leading-relaxed text-slate-800">{bloc.text}</p>
-                  {bloc.buttons.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {bloc.buttons.map((btn) => (
-                        <span key={btn} className="rounded-lg border border-brand-200 px-3 py-1 text-xs font-medium text-brand-700">
-                          {btn}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                  <button onClick={() => move(bloc.id, -1)} disabled={idx === 0} className="rounded p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30" aria-label="Monter"><ChevronUp className="size-3.5" /></button>
-                  <button onClick={() => move(bloc.id, 1)} disabled={idx === blocs.length - 1} className="rounded p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30" aria-label="Descendre"><ChevronDown className="size-3.5" /></button>
-                  <button onClick={() => duplicate(bloc.id)} className="rounded p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700" aria-label="Dupliquer"><Copy className="size-3.5" /></button>
-                  <button onClick={() => setModal({ mode: 'edit', bloc })} className="rounded p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700" aria-label="Modifier"><Pencil className="size-3.5" /></button>
-                  <button onClick={() => remove(bloc.id)} className="rounded p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600" aria-label="Supprimer"><Trash2 className="size-3.5" /></button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      {modal.mode !== 'closed' && (
-        <BlocModal
-          initial={modal.mode === 'edit' ? modal.bloc : undefined}
-          onSave={save}
-          onClose={() => setModal({ mode: 'closed' })}
-        />
-      )}
-    </>
+        }
+      />
+    </div>
   );
 }
 
@@ -733,12 +573,12 @@ function PreviewTab({
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setDebug((d) => !d)}
-                title="Mode debug : afficher la règle déclenchée et le score"
+                title="Voir d'où vient chaque réponse" aria-label="Voir d'où vient chaque réponse" aria-pressed={debug}
                 className={`grid size-7 place-items-center rounded-md transition-colors ${debug ? 'bg-white/25 text-white' : 'text-white/70 hover:bg-white/15 hover:text-white'}`}
               >
                 <Bug className="size-4" />
               </button>
-              <button onClick={() => { reset(); setInput(''); }} title="Réinitialiser" className="grid size-7 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/15 hover:text-white">
+              <button onClick={() => { reset(); setInput(''); }} title="Recommencer la conversation" aria-label="Recommencer la conversation" className="grid size-7 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/15 hover:text-white">
                 <RefreshCw className="size-4" />
               </button>
             </div>
@@ -765,25 +605,7 @@ function PreviewTab({
       {/* Panneau latéral — horizontal sur mobile/tablette, vertical sur desktop */}
       <div className="flex shrink-0 flex-row flex-wrap gap-4 lg:w-60 lg:flex-col">
         <Card>
-          <CardHeader title="Comment tester" />
-          <ul className="flex flex-col gap-3 text-sm text-slate-600">
-            <li className="flex gap-2">
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-slate-100 font-mono text-xs font-medium text-slate-600">1</span>
-              Tapez n'importe quoi, même avec des fautes.
-            </li>
-            <li className="flex gap-2">
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-slate-100 font-mono text-xs font-medium text-slate-600">2</span>
-              Les messages avec boutons sont déclenchés en priorité.
-            </li>
-            <li className="flex gap-2">
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-slate-100 font-mono text-xs font-medium text-slate-600">3</span>
-              Activez le mode debug pour voir quelle règle répond et son score.
-            </li>
-          </ul>
-        </Card>
-        <Card>
-          <p className="text-xs font-medium text-slate-700">Base active</p>
-          <p className="mt-1 text-xs text-slate-500">{qas.length} Q&R · {blocs.length} message{blocs.length !== 1 ? 's' : ''} avec boutons</p>
+          <p className="text-sm text-slate-600">Écrivez comme un client. Une réponse fausse ? Corrigez-la dans Base de connaissances.</p>
         </Card>
       </div>
     </div>
@@ -794,12 +616,12 @@ function PreviewTab({
 
 // Libellés lisibles des sources de matching (mode debug).
 const SOURCE_LABELS: Record<MatchSource, string> = {
-  greeting: 'Salutation',
-  thanks: 'Remerciement',
-  price: 'Tarif au m²',
-  bloc: 'Message à boutons',
-  qa: 'Question-réponse',
-  fallback: 'Aucune correspondance',
+  greeting: 'Réponse de politesse',
+  thanks: 'Réponse de politesse',
+  price: 'Vos prix au m²',
+  bloc: 'Un message avec boutons',
+  qa: 'Une question fréquente',
+  fallback: 'Rien trouvé : à ajouter dans la base',
 };
 
 // Petit badge affichant l'origine de la réponse + le score local (mode debug).
@@ -807,12 +629,13 @@ function DebugBadge({ via, source, score }: { via?: 'api' | 'local'; source: Mat
   const tone = source === 'fallback' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-slate-100 text-slate-600 border-slate-200';
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-      <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-medium ${tone}`}>
-        {via === 'api' ? <Sparkles className="size-2.5" /> : <Bug className="size-2.5" />}
-        {via === 'api' ? 'Claude' : 'Local'} · {SOURCE_LABELS[source]}
+      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${tone}`}>
+        Source : {SOURCE_LABELS[source]}
       </span>
-      {via === 'local' && typeof score === 'number' && source !== 'greeting' && source !== 'thanks' && source !== 'price' && (
-        <span className="text-slate-400">score {Math.round(score * 100)}%</span>
+      {via === 'local' && typeof score === 'number' && (source === 'qa' || source === 'bloc') && (
+        <span className="text-slate-500">
+          {score >= 0.75 ? 'Correspondance sûre' : score >= 0.5 ? 'Correspondance probable' : 'Correspondance faible'}
+        </span>
       )}
     </div>
   );
@@ -891,9 +714,6 @@ function ShareTab({
           <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">1</span>
           <div>
             <h2 className="text-base font-medium text-slate-900">Publier votre assistant</h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Rendez votre base de connaissances accessible en ligne pour le widget et le lien partageable.
-            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -913,14 +733,14 @@ function ShareTab({
           <div>
             <h2 className="text-base font-medium text-slate-900">Lien à donner à vos clients</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              Pas de site web ? Envoyez ce lien (SMS, e-mail, réseaux, QR code) : vos clients arrivent directement sur le chat.
+              À envoyer par SMS, e-mail ou réseaux.
             </p>
           </div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-4">
           <CopyRow value={link} />
           <a href={link} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-600 hover:text-brand-800">
-            Ouvrir le chat →
+            Ouvrir le chat
           </a>
         </div>
       </Card>
@@ -932,7 +752,7 @@ function ShareTab({
           <div>
             <h2 className="text-base font-medium text-slate-900">Widget sur votre site</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              Collez ce code juste avant <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">&lt;/body&gt;</code> : une bulle de chat apparaît en bas à droite.
+              À coller sur votre site, avant <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">&lt;/body&gt;</code>.
             </p>
           </div>
         </div>
@@ -983,150 +803,6 @@ function QAModal({ initial, onSave, onClose }: { initial?: QA; onSave: (q: strin
           />
           {errors.answer && <p className="mt-1 text-xs text-red-500">{errors.answer}</p>}
         </Field>
-      </form>
-    </Modal>
-  );
-}
-
-// ─── Modale Message avec boutons ─────────────────────────────────────────────
-
-function BlocModal({
-  initial, onSave, onClose,
-}: {
-  initial?: MessageBloc;
-  onSave: (trigger: string, text: string, buttons: string[], label: string) => void;
-  onClose: () => void;
-}) {
-  const [trigger, setTrigger] = useState(initial?.trigger ?? '');
-  const [label, setLabel] = useState(initial?.label ?? '');
-  const [text, setText] = useState(initial?.text ?? '');
-  const [buttons, setButtons] = useState<string[]>(initial?.buttons ?? ['']);
-  const [errors, setErrors] = useState<{ trigger?: string; text?: string; buttons?: string }>({});
-
-  const validate = () => {
-    const e: typeof errors = {};
-    if (!trigger.trim()) e.trigger = 'Le déclencheur est requis.';
-    if (!text.trim()) e.text = 'Le message est requis.';
-    const filledButtons = buttons.filter((b) => b.trim());
-    if (filledButtons.length === 0) e.buttons = 'Ajoutez au moins un bouton.';
-    setErrors(e);
-    return !Object.keys(e).length;
-  };
-
-  const handleSubmit = (ev: React.FormEvent) => {
-    ev.preventDefault();
-    if (validate()) onSave(trigger.trim(), text.trim(), buttons.filter((b) => b.trim()), label.trim());
-  };
-
-  const updateButton = (idx: number, value: string) =>
-    setButtons((p) => p.map((b, i) => (i === idx ? value : b)));
-  const addButton = () => setButtons((p) => [...p, '']);
-  const removeButton = (idx: number) => setButtons((p) => p.filter((_, i) => i !== idx));
-
-  return (
-    <Modal open onClose={onClose} title={initial ? 'Modifier le message' : 'Nouveau message avec boutons'} size="md"
-      footer={
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit" form="bloc-form">{initial ? 'Enregistrer' : 'Ajouter'}</Button>
-        </div>
-      }
-    >
-      <form id="bloc-form" onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-
-        {/* Trigger */}
-        <Field
-          label="Déclencheur"
-          htmlFor="bloc-trigger"
-          required
-          error={errors.trigger}
-          hint="Mots-clés que le client pourrait dire pour déclencher ce message (ex. « je veux démarrer un devis »)."
-        >
-          <Input
-            id="bloc-trigger"
-            placeholder="Ex. je veux un devis commencer projet"
-            value={trigger}
-            onChange={(e) => setTrigger(e.target.value)}
-            invalid={!!errors.trigger}
-            autoFocus
-          />
-        </Field>
-
-        {/* Libellé du bouton (ce que voit le prospect) */}
-        <Field
-          label="Libellé du bouton"
-          htmlFor="bloc-label"
-          hint="Texte affiché au prospect pour lancer ce message (ex. « Je veux un devis »). À défaut, les mots-clés du déclencheur sont utilisés."
-        >
-          <Input
-            id="bloc-label"
-            placeholder="Ex. Je veux un devis"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-          />
-        </Field>
-
-        {/* Message */}
-        <Field label="Message du bot" htmlFor="bloc-text" required error={errors.text}>
-          <textarea
-            id="bloc-text"
-            rows={4}
-            placeholder="Ex. Super ! Quel type de projet avez-vous ?"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            className={`w-full resize-y rounded-lg border px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 ${errors.text ? 'border-red-400' : 'border-slate-300'}`}
-          />
-          {errors.text && <p className="mt-1 text-xs text-red-500">{errors.text}</p>}
-        </Field>
-
-        {/* Boutons */}
-        <div>
-          <p className="mb-2 text-sm font-medium text-slate-700">
-            Boutons <span className="text-red-500">*</span>
-          </p>
-          <div className="flex flex-col gap-2">
-            {buttons.map((btn, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <Input
-                  placeholder={`Bouton ${idx + 1} — ex. Travaux neufs`}
-                  value={btn}
-                  onChange={(e) => updateButton(idx, e.target.value)}
-                  invalid={!!errors.buttons && !btn.trim()}
-                />
-                {buttons.length > 1 && (
-                  <button type="button" onClick={() => removeButton(idx)} className="shrink-0 p-1.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50">
-                    <X className="size-4" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-          {errors.buttons && <p className="mt-1 text-xs text-red-500">{errors.buttons}</p>}
-          {buttons.length < 5 && (
-            <button type="button" onClick={addButton} className="mt-2 flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-800">
-              <Plus className="size-3.5" /> Ajouter un bouton
-            </button>
-          )}
-        </div>
-
-        {/* Aperçu */}
-        {(text.trim() || buttons.some((b) => b.trim())) && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <p className="mb-1.5 text-xs font-medium text-slate-400">Aperçu</p>
-            {text.trim() && (
-              <div className="mb-2 inline-block rounded-2xl rounded-bl-sm bg-white border border-slate-200 px-3 py-2 shadow-sm">
-                <p className="text-sm text-slate-800">{text}</p>
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {buttons.filter((b) => b.trim()).map((btn) => (
-                <span key={btn} className="rounded-full border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-700">
-                  {btn}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
       </form>
     </Modal>
   );

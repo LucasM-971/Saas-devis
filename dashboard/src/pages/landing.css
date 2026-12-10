@@ -192,3 +192,35 @@
     transition: none;
   }
 }
+
+/* Démo animée du parcours (section #demo) : transform et opacity seulement. */
+.lp-dash-scene { opacity: 0; transform: scale(0.985); transition: opacity 500ms var(--lp-ease-out), transform 500ms var(--lp-ease-out); }
+.lp-dash-scene.is-active { opacity: 1; transform: none; }
+.lp-dash-cursor { transition: transform 850ms cubic-bezier(0.65, 0, 0.35, 1); }
+.lp-dash-pop { animation: lp-dash-pop 360ms var(--lp-ease-out) both; }
+.lp-dash-row { animation: lp-dash-row 520ms var(--lp-ease-out) both; }
+.lp-dash-toast { animation: lp-dash-toast 420ms var(--lp-ease-out) both; }
+.lp-dash-widget { transform-origin: bottom right; animation: lp-dash-widget 420ms var(--lp-ease-out) both; }
+.lp-dash-click { background: var(--color-brand-400); animation: lp-dash-click 650ms ease-out both; }
+.lp-dash-dot { animation: lp-dash-dot 1s ease-in-out infinite; animation-delay: calc(var(--i) * 150ms); }
+.lp-dash-caret { animation: lp-dash-caret 1s steps(1) infinite; }
+.lp-dash-pulse { animation: lp-dash-pulse 1.6s ease-out infinite; }
+.lp-dash-ring { transform-origin: top center; animation: lp-dash-ring 900ms ease-in-out 2; }
+/* Fiche devis : fond qui s'assombrit, fenêtre qui monte ; barres du panneau « Par statut » qui glissent. */
+.lp-dash-fade { animation: lp-dash-fade 250ms ease-out both; }
+.lp-dash-modal { animation: lp-dash-toast 320ms var(--lp-ease-out) both; }
+.lp-dash-pipeline .rounded-full > span { transition: width 700ms var(--lp-ease-out); }
+@keyframes lp-dash-fade { from { opacity: 0; } }
+@keyframes lp-dash-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-row { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-toast { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-widget { from { opacity: 0; transform: scale(0.6) translateY(20px); } to { opacity: 1; transform: none; } }
+@keyframes lp-dash-click { from { opacity: 0.6; transform: scale(0.3); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes lp-dash-dot { 0%, 100% { opacity: 0.35; transform: none; } 40% { opacity: 1; transform: translateY(-2px); } }
+@keyframes lp-dash-caret { 50% { opacity: 0; } }
+@keyframes lp-dash-pulse { 0% { box-shadow: 0 0 0 0 rgb(0 0 0 / 0.25); } 100% { box-shadow: 0 0 0 16px rgb(0 0 0 / 0); } }
+@keyframes lp-dash-ring { 0%, 100% { transform: none; } 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .lp-dash-scene, .lp-dash-cursor { transition: none; }
+  .lp-dash-pop, .lp-dash-row, .lp-dash-toast, .lp-dash-fade, .lp-dash-modal, .lp-dash-widget, .lp-dash-dot, .lp-dash-caret, .lp-dash-pulse, .lp-dash-ring { animation: none; }
+}

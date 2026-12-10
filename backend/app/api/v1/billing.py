@@ -90,6 +90,8 @@ def _plan_feature_labels(plan: str) -> list[str]:
         labels.append("Personnalisation du modèle de devis")
     if flags.get("multi_company"):
         labels.append("Plusieurs espaces entreprise")
+    if plan != "essentiel":
+        labels.append("Support prioritaire")
     return labels
 
 

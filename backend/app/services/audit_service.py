@@ -1,8 +1,20 @@
-"""Journal d'activité (sans commit : suit la transaction appelante)."""
+"""Journal d'activité (sans commit : suit la transaction appelante).
 
+Les membres propriétaires/admins qui ont activé la préférence « activity » reçoivent
+un e-mail pour chaque événement, envoyé seulement après le commit de la transaction
+(un rollback n'envoie rien) et hors requête.
+"""
+
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, User
+from app.email import notifications
+from app.models import AuditLog, Company, Membership, User
+
+# Clé de préférence (Réglages › Notifications) et rôles concernés.
+ACTIVITY_PREF = "activity"
+NOTIFIED_ROLES = ("owner", "admin")
+_PENDING_KEY = "pending_activity_emails"
 
 
 def _display_name(db: Session, user_id: int | None) -> str:
@@ -12,6 +24,23 @@ def _display_name(db: Session, user_id: int | None) -> str:
     if user is None:
         return "Système"
     return " ".join(p for p in [user.first_name, user.last_name] if p) or user.email
+
+
+def _activity_recipients(db: Session, company_id: int, actor_user_id: int | None) -> list[str]:
+    rows = db.execute(
+        select(User.email, User.notification_prefs)
+        .join(Membership, Membership.user_id == User.id)
+        .where(
+            Membership.company_id == company_id,
+            Membership.role.in_(NOTIFIED_ROLES),
+            User.is_active.is_(True),
+        )
+    ).all()
+    actor_email = db.get(User, actor_user_id).email if actor_user_id else None
+    return [
+        email for email, prefs in rows
+        if isinstance(prefs, dict) and prefs.get(ACTIVITY_PREF) and email != actor_email
+    ]
 
 
 # Enregistre un événement ; `actor` prime sur `actor_user_id`.
@@ -25,6 +54,7 @@ def record(
     actor: str | None = None,
     actor_user_id: int | None = None,
 ) -> None:
+    actor_name = actor or _display_name(db, actor_user_id)
     db.add(
         AuditLog(
             company_id=company_id,
@@ -33,9 +63,30 @@ def record(
             entity_type=type_,
             meta={
                 "type": type_,
-                "actor": actor or _display_name(db, actor_user_id),
+                "actor": actor_name,
                 "action": action,
                 "target": target,
             },
         )
     )
+    recipients = _activity_recipients(db, company_id, actor_user_id)
+    if not recipients:
+        return
+    company = db.get(Company, company_id)
+    subject, html = notifications.activity_email(
+        company_name=company.name if company else "Quottra",
+        actor=actor_name, action=action, target=target,
+    )
+    pending = db.info.setdefault(_PENDING_KEY, [])
+    pending.extend((to, subject, html) for to in recipients)
+
+
+@event.listens_for(Session, "after_commit")
+def _send_pending(session: Session) -> None:
+    for to, subject, html in session.info.pop(_PENDING_KEY, []):
+        notifications.send_in_background(to=to, subject=subject, html=html)
+
+
+@event.listens_for(Session, "after_rollback")
+def _drop_pending(session: Session) -> None:
+    session.info.pop(_PENDING_KEY, None)

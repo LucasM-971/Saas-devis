@@ -1,24 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clock, Euro, FileText, MessageSquareText, Plus, Sparkles, TrendingUp, Upload, X } from 'lucide-react';
+import { Clock, Euro, FileText, MessageSquareText, Plus, TrendingUp, Upload, X } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterPills } from '@/components/FilterPills';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { StatCard } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
-import { api, userMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import { countByStatus, filterQuotes, type QuoteFilter } from '@/lib/quotes';
 import { computeDashboardStats } from '@/lib/stats';
 import { computeQuoteTotals } from '@/lib/quote-math';
 import { STATUS_META, STATUS_ORDER } from '@/lib/quote-status';
 import { formatCurrency, formatDate, formatPercent } from '@/lib/format';
-import { cn } from '@/lib/cn';
 import type { Quote, QuoteDraft, QuoteStatus } from '@/types';
 
 // Formats acceptés à l'import (le serveur retombe sur du texte brut au besoin).
@@ -36,24 +36,7 @@ export default function Quotes() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [sampling, setSampling] = useState(false);
-  const [sampleError, setSampleError] = useState('');
   const [params, setParams] = useSearchParams();
-
-  // Importe un devis exemple et l'ouvre via ?quote=
-  const importSample = async () => {
-    setSampling(true);
-    setSampleError('');
-    try {
-      const created = await api.post<Quote>('/api/v1/quotes/sample');
-      setParams({ quote: created.id }, { replace: true });
-      refetch();
-    } catch (e) {
-      setSampleError(userMessage(e));
-    } finally {
-      setSampling(false);
-    }
-  };
 
   // Liens profonds : ?new=1, ?status=, ?quote=
   useEffect(() => {
@@ -136,16 +119,6 @@ export default function Quotes() {
               <Upload className="size-4" />
               Importer
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={importSample}
-              loading={sampling}
-              title="Créer un brouillon d'exemple, prêt à modifier"
-            >
-              <Sparkles className="size-4" />
-              Importer un exemple
-            </Button>
             <Button size="sm" className="col-span-2" onClick={() => setCreating(true)}>
               <Plus className="size-4" />
               Nouveau devis
@@ -166,9 +139,6 @@ export default function Quotes() {
             <X className="size-4" />
           </button>
         </div>
-      )}
-      {sampleError && (
-        <p role="alert" className="mt-3 rounded-lg bg-danger-wash px-3 py-2 text-sm text-danger-deep">{sampleError}</p>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -195,28 +165,28 @@ export default function Quotes() {
       </div>
 
       {/* Filtres par statut */}
-      <div className="mt-6 flex flex-wrap gap-2">
-        <FilterChip active={filter === 'tous'} onClick={() => setFilter('tous')}>
-          Tous <span className="text-slate-400">{quotes.length}</span>
-        </FilterChip>
-        {STATUS_ORDER.map((status) => (
-          <FilterChip
-            key={status}
-            active={filter === status}
-            onClick={() => setFilter(status)}
-          >
-            {STATUS_META[status].label} <span className="text-slate-400">{counts[status]}</span>
-          </FilterChip>
-        ))}
-      </div>
+      <FilterPills
+        label="Filtrer par statut"
+        className="mt-6"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { id: 'tous', label: 'Tous', count: quotes.length },
+          ...STATUS_ORDER.map((status) => ({
+            id: status,
+            label: STATUS_META[status].label,
+            count: counts[status],
+          })),
+        ]}
+      />
 
       <Card className="mt-4" padded={false}>
-        <div className="border-b border-slate-100 p-4">
+        <div className="border-b border-slate-100 p-3 sm:p-4">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Rechercher une référence ou un client…"
-            className="max-w-sm"
+            className="sm:max-w-sm"
           />
         </div>
 
@@ -315,29 +285,3 @@ export default function Quotes() {
     </>
   );
 }
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-        active
-          ? 'border-brand-200 bg-brand-50 text-brand-700'
-          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-

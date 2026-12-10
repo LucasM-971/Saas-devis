@@ -3,6 +3,7 @@ import { MailWarning } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 // Adresse non confirmée : l'envoi de devis et les invitations restent bloqués côté serveur.
 export function VerifyEmailBanner() {
@@ -38,6 +39,7 @@ export function VerifyEmailBanner() {
     try {
       await api.post('/api/v1/auth/verify-email/resend');
       setState('sent');
+      toast.success('E-mail de confirmation renvoyé', { description: user.email });
     } catch (e) {
       setError(userMessage(e));
       setState('idle');

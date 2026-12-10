@@ -12,7 +12,6 @@ import {
   Bot,
   Calculator,
   Check,
-  Maximize2,
   Menu,
   MessageSquare,
   Pause,
@@ -27,6 +26,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 import type { PlatformStats, PublicPlan } from '@/types';
 import './landing.css';
+import DashboardDemo from './landing/DashboardDemo';
 
 // Espace insécable entre un montant et son unité.
 const NBSP = String.fromCharCode(160);
@@ -358,11 +358,24 @@ function script(
         kind: 'bot',
         text: `Bonjour ! Je suis l'assistant de ${company}. Comment puis-je vous aider ?`,
         chips: ['Obtenir un devis', 'Délais ?'],
-        wait: 900,
+        wait: 300,
       },
       { kind: 'user', text: request, wait: READ + 600 },
       { kind: 'bot', text: question, wait: THINK, typing: true },
       { kind: 'user', text: postcode, wait: READ },
+      {
+        kind: 'bot',
+        text: 'Merci. Pour quand souhaitez-vous les travaux ?',
+        wait: THINK,
+        typing: true,
+      },
+      { kind: 'user', text: 'Le mois prochain, plutôt en semaine.', wait: READ },
+      {
+        kind: 'bot',
+        text: 'Parfait, nous intervenons dans votre secteur à ces dates. Je prépare votre estimation.',
+        wait: THINK,
+        typing: true,
+      },
       { kind: 'cta', wait: 1800 },
       {
         kind: 'bot',
@@ -420,7 +433,7 @@ const CHAT_SCRIPTS: readonly ChatScript[] = [
   ),
 ];
 
-const PAUSE_BETWEEN = 5500; // temps pour lire le devis avant la conversation suivante
+const PAUSE_BETWEEN = 2500; // temps pour lire le devis avant la conversation suivante
 const PHONE_LAYERS = Array.from({ length: 16 }, (_, i) => i + 1); // épaisseur du boîtier, 1,5px par couche
 
 function usePrefersReducedMotion() {
@@ -449,9 +462,12 @@ function PhoneChat() {
   useEffect(() => {
     const el = rootRef.current;
     if (el === null) return;
-    const observer = new IntersectionObserver((entries) => setInView(entries.some((e) => e.isIntersecting)), {
-      threshold: 0.3,
-    });
+    const observer = new IntersectionObserver(
+      (entries) => setInView(entries.some((e) => e.isIntersecting)),
+      {
+        threshold: 0.3,
+      },
+    );
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -505,7 +521,7 @@ function PhoneChat() {
         l&rsquo;assistant et reçoit un devis estimatif chiffré avec les tarifs de l&rsquo;artisan.
       </figcaption>
 
-      <div className="lp-phone-in" aria-hidden="true">
+      <div className="lp-phone-in select-none" aria-hidden="true">
         <div className="lp-phone relative w-[18.5rem] sm:w-[19.5rem] lg:w-[16rem]">
           {/* Boîtier : couches empilées en profondeur pour une vraie tranche arrondie. */}
           {PHONE_LAYERS.map((z) => (
@@ -513,7 +529,11 @@ function PhoneChat() {
               key={z}
               className={cn(
                 'absolute inset-0 rounded-[2.6rem]',
-                z === PHONE_LAYERS.length ? 'bg-slate-800' : z <= 2 || z >= 14 ? 'bg-slate-500' : 'bg-slate-400',
+                z === PHONE_LAYERS.length
+                  ? 'bg-slate-800'
+                  : z <= 2 || z >= 14
+                    ? 'bg-slate-500'
+                    : 'bg-slate-400',
               )}
               style={{ transform: `translateZ(${-z * 1.5}px)` }}
             />
@@ -561,7 +581,12 @@ function PhoneChat() {
                   if (s.kind === 'bot') {
                     return (
                       <div key={i} className="lp-msg flex shrink-0 flex-col items-start gap-1.5">
-                        <p className={cn(bubble, 'bg-surface rounded-bl-[4px] border border-slate-200 text-slate-800')}>
+                        <p
+                          className={cn(
+                            bubble,
+                            'bg-surface rounded-bl-[4px] border border-slate-200 text-slate-800',
+                          )}
+                        >
                           {s.text}
                         </p>
                         {s.chips && (
@@ -583,7 +608,10 @@ function PhoneChat() {
                     return (
                       <p
                         key={i}
-                        className={cn('lp-msg bg-brand-700 shrink-0 self-end rounded-br-[4px] text-white', bubble)}
+                        className={cn(
+                          'lp-msg bg-brand-700 shrink-0 self-end rounded-br-[4px] text-white',
+                          bubble,
+                        )}
                       >
                         {s.text}
                       </p>
@@ -609,7 +637,9 @@ function PhoneChat() {
                             className="flex justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-[0.75rem]"
                           >
                             <span className="min-w-0 text-slate-600">{l.label}</span>
-                            <span className="shrink-0 font-semibold text-slate-900 tabular-nums">{l.amount}</span>
+                            <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
+                              {l.amount}
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -652,7 +682,10 @@ function PhoneChat() {
         </div>
       </div>
 
-      <span aria-hidden="true" className="lp-phone-floor -mt-3 h-6 w-44 rounded-[50%] bg-slate-950/45 blur-md lg:w-48" />
+      <span
+        aria-hidden="true"
+        className="lp-phone-floor -mt-3 h-6 w-44 rounded-[50%] bg-slate-950/45 blur-md lg:w-48"
+      />
 
       {!reduced && (
         <button
@@ -704,7 +737,10 @@ function Hero() {
           >
             Vos visiteurs repartent avec un devis
           </h1>
-          <p className="lp-enter mt-5 max-w-[32ch] text-lg text-pretty text-slate-200" style={step(1)}>
+          <p
+            className="lp-enter mt-5 max-w-[32ch] text-lg text-pretty text-slate-200"
+            style={step(1)}
+          >
             Même à 22&nbsp;h, votre site chiffre la demande avec vos tarifs.
           </p>
           <div className="lp-enter mt-8 flex flex-col gap-3 sm:flex-row" style={step(2)}>
@@ -777,7 +813,7 @@ function Steps() {
                 />
               </span>
               <h3 className="text-lg font-medium text-slate-900">{title}</h3>
-              <p className="text-base text-slate-600">{desc}</p>
+              <p className="hidden text-base text-slate-600 sm:block">{desc}</p>
             </Reveal>
           ))}
         </ol>
@@ -808,7 +844,7 @@ function Promises() {
               className="grid gap-1 py-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6"
             >
               <dt className="text-lg font-medium text-slate-900">{p.title}</dt>
-              <dd className="text-base text-slate-600">{p.desc}</dd>
+              <dd className="hidden text-base text-slate-600 sm:block">{p.desc}</dd>
             </Reveal>
           ))}
         </dl>
@@ -826,7 +862,7 @@ function Metiers() {
       <div className={container}>
         <Reveal className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
           <h2 className={h2Cls}>Votre métier, votre unité de prix</h2>
-          <p className="shrink-0 text-base text-slate-600">
+          <p className="hidden shrink-0 text-base text-slate-600 sm:block">
             Au m², au point, à l&rsquo;unité ou au forfait.
           </p>
         </Reveal>
@@ -876,108 +912,7 @@ function Metiers() {
   );
 }
 
-// ─── Aperçu du dashboard ──────────────────────────────────────────────────────
-
-// Aperçu de la démo : la vidéo remplacera la capture dès qu'elle existe.
-// Renseigner DEMO_VIDEO_SRC (ex. '/landing/dashboard-demo.mp4') suffit à basculer.
-const DEMO_VIDEO_SRC: string | null = null;
-const DEMO_POSTER_SRC = '/landing/dashboard-demo.webp';
-const DEMO_MEDIA_LABEL =
-  'Tableau de bord Quottra : demandes en attente, devis à valider, derniers devis et répartition par statut';
-
-function DemoMedia({ large = false }: { large?: boolean }) {
-  const cls = cn(
-    'block h-auto w-full',
-    large ? 'max-h-[90dvh] !w-auto max-w-[96vw]' : 'aspect-[16/10] object-cover object-left-top',
-  );
-  if (DEMO_VIDEO_SRC !== null) {
-    return (
-      <video
-        src={DEMO_VIDEO_SRC}
-        poster={DEMO_POSTER_SRC}
-        className={cls}
-        aria-label={DEMO_MEDIA_LABEL}
-        muted
-        loop
-        playsInline
-        autoPlay={!large}
-        controls={large}
-      />
-    );
-  }
-  return (
-    <img
-      src={DEMO_POSTER_SRC}
-      alt={DEMO_MEDIA_LABEL}
-      width={1600}
-      height={1000}
-      loading="lazy"
-      decoding="async"
-      className={cls}
-    />
-  );
-}
-
-function DemoPreview() {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  // Bloque le scroll de la page tant que l'aperçu est ouvert (fermeture par Échap comprise).
-  const open = () => {
-    document.documentElement.style.overflow = 'hidden';
-    dialogRef.current?.showModal();
-  };
-  const close = () => dialogRef.current?.close();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const unlockScroll = () => {
-      document.documentElement.style.overflow = '';
-    };
-    dialog?.addEventListener('close', unlockScroll);
-    return () => {
-      dialog?.removeEventListener('close', unlockScroll);
-      unlockScroll();
-    };
-  }, []);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={open}
-        aria-label="Agrandir l'aperçu du tableau de bord"
-        className="group rounded-card relative block w-full min-w-0 cursor-pointer overflow-hidden border border-slate-700 bg-slate-950 text-left disabled:cursor-not-allowed"
-      >
-        <DemoMedia />
-        <span className="absolute right-3 bottom-3 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white transition-colors group-hover:bg-slate-800">
-          <Maximize2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-          Agrandir
-        </span>
-      </button>
-
-      <dialog
-        ref={dialogRef}
-        aria-label="Aperçu du tableau de bord"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) close();
-        }}
-        className="m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-slate-950/85"
-      >
-        <div className="rounded-card relative overflow-hidden">
-          <DemoMedia large />
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Fermer l'aperçu"
-            className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-lg bg-slate-900 text-white transition-colors hover:bg-slate-800 active:bg-slate-950 disabled:opacity-50"
-          >
-            <X className="size-5" strokeWidth={1.75} />
-          </button>
-        </div>
-      </dialog>
-    </>
-  );
-}
+// ─── Démo animée ─────────────────────────────────────────────────────────────
 
 function DemoSection() {
   return (
@@ -992,7 +927,7 @@ function DemoSection() {
           <h2 className="text-3xl leading-[1.1] font-medium tracking-tight text-balance [overflow-wrap:break-word] text-white sm:text-4xl">
             Testez le dashboard sans créer de compte
           </h2>
-          <p className="mt-4 text-lg text-slate-300">
+          <p className="mt-4 hidden text-lg text-slate-300 sm:block">
             Devis, prospects et statistiques, sans carte bancaire.
           </p>
           <Link
@@ -1008,7 +943,7 @@ function DemoSection() {
         </Reveal>
 
         <Reveal i={1} className="min-w-0">
-          <DemoPreview />
+          <DashboardDemo />
         </Reveal>
       </div>
     </section>
@@ -1033,9 +968,6 @@ function Pricing() {
   const [picked, setPicked] = useState<string | null>(null);
   if (!plans || plans.length === 0) return null;
 
-  // Ce que toutes les offres incluent n'est dit qu'une fois, sous les cartes.
-  const shared = plans[0].features.filter((f) => plans.every((p) => p.features.includes(f)));
-
   const cards: PlanCard[] = plans.map((plan) => ({
     id: String(plan.id),
     name: plan.name,
@@ -1043,7 +975,7 @@ function Pricing() {
     price: `${plan.priceYearly}${NBSP}€`,
     basePrice: `${plan.priceMonthly}${NBSP}€`,
     cta: plan.featured ? 'Essayer gratuitement' : `Choisir ${plan.name}`,
-    features: plan.features.filter((f) => !shared.includes(f)),
+    features: plan.features,
     featured: plan.featured,
   }));
 
@@ -1126,7 +1058,10 @@ function Pricing() {
                 {plan.features.length > 0 && (
                   <ul className="mt-6 space-y-2.5 border-t border-slate-200 pt-5 text-sm text-slate-700">
                     {plan.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2.5">
+                      <li
+                        key={f}
+                        className="flex items-start gap-2.5 max-lg:[&:nth-child(n+5)]:hidden"
+                      >
                         <Check
                           className="text-brand-700 mt-0.5 size-4 shrink-0"
                           strokeWidth={2}
@@ -1142,25 +1077,7 @@ function Pricing() {
           })}
         </div>
 
-        {shared.length > 0 && (
-          <div className="mt-8 border-t border-slate-200 pt-6">
-            <h3 className="text-sm font-medium text-slate-900">Dans toutes les offres</h3>
-            <ul className="mt-3 grid gap-x-8 gap-y-2.5 text-sm text-slate-600 sm:grid-cols-[repeat(2,minmax(0,1fr))] lg:grid-cols-[repeat(3,minmax(0,1fr))]">
-              {shared.map((f) => (
-                <li key={f} className="flex items-start gap-2.5">
-                  <Check
-                    className="mt-0.5 size-4 shrink-0 text-slate-400"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  {f}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <p className="mt-8 text-sm text-slate-500">
+        <p className="mt-8 hidden text-sm text-slate-500 sm:block">
           Essai gratuit de 14 jours. Paiement mensuel, ou annuel avec environ 2 mois offerts. Prix
           hors taxes,{' '}
           <Link to="/cgu" className="rounded-sm underline underline-offset-2 hover:text-slate-900">

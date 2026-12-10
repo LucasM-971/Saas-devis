@@ -3,10 +3,12 @@ import { Download, ScrollText } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterPills, type FilterOption } from '@/components/FilterPills';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { AUDIT_TYPE_META, groupAuditByDay } from '@/lib/audit';
 import { cn } from '@/lib/cn';
 import type { AuditEntry, AuditType } from '@/types';
@@ -14,7 +16,7 @@ import type { AuditEntry, AuditType } from '@/types';
 // Taille de page côté API (le journal grossit indéfiniment).
 const PAGE_SIZE = 100;
 
-const TYPE_FILTERS: { id: AuditType | 'tous'; label: string }[] = [
+const TYPE_FILTERS: FilterOption<AuditType | 'tous'>[] = [
   { id: 'tous', label: 'Tout' },
   { id: 'quote', label: 'Devis' },
   { id: 'ai', label: 'IA' },
@@ -78,6 +80,7 @@ export default function Audit() {
         `/api/v1/audit/export${query ? `?${query}` : ''}`,
         `journal-activite-${new Date().toISOString().slice(0, 10)}.csv`,
       );
+      toast.success('Export CSV téléchargé');
     } catch (e) {
       setExportError(userMessage(e));
     } finally {
@@ -115,28 +118,14 @@ export default function Audit() {
       />
       {exportError && <p className="mb-4 text-sm text-rose-600">{exportError}</p>}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {TYPE_FILTERS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setType(id)}
-            className={cn(
-              'rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-              type === id
-                ? 'border-brand-200 bg-brand-50 text-brand-700'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
-            )}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SearchInput
           value={search}
           onChange={setSearch}
           placeholder="Rechercher…"
-          className="ml-auto w-full max-w-xs"
+          className="w-full sm:order-last sm:max-w-xs"
         />
+        <FilterPills label="Filtrer par type" value={type} onChange={setType} options={TYPE_FILTERS} />
       </div>
 
       {groups.length === 0 ? (

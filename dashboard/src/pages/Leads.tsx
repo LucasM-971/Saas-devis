@@ -5,6 +5,7 @@ import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterPills } from '@/components/FilterPills';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { StatCard } from '@/components/StatCard';
 import { Badge } from '@/components/ui/Badge';
@@ -12,16 +13,10 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { computeLeadStats, filterLeads, isConverted, type LeadFilter } from '@/lib/leads';
 import { formatDate, formatPercent } from '@/lib/format';
-import { cn } from '@/lib/cn';
 import type { Lead } from '@/types';
-
-const FILTERS: { id: LeadFilter; label: string }[] = [
-  { id: 'tous', label: 'Tous' },
-  { id: 'a_traiter', label: 'À traiter' },
-  { id: 'convertis', label: 'Convertis' },
-];
 
 export default function Leads() {
   const { data, loading, error, refetch } = useApi<Lead[]>('/api/v1/leads');
@@ -49,6 +44,7 @@ export default function Leads() {
     setConvertError('');
     try {
       const updated = await api.post<Lead>(`/api/v1/leads/${id}/convert`);
+      toast.success('Devis brouillon créé', { description: 'Complétez-le puis envoyez-le au client.' });
       refetch();
       if (updated.quoteId) setOpenQuoteId(updated.quoteId);
     } catch (e) {
@@ -69,6 +65,7 @@ export default function Leads() {
     setConvertError('');
     try {
       await api.delete(`/api/v1/leads/${lead.id}`);
+      toast.success(`Données de ${lead.name} supprimées`);
       refetch();
     } catch (e) {
       setConvertError(userMessage(e));
@@ -106,23 +103,17 @@ export default function Leads() {
         />
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        {FILTERS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setFilter(id)}
-            className={cn(
-              'rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-              filter === id
-                ? 'border-brand-200 bg-brand-50 text-brand-700'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <FilterPills
+        label="Filtrer les prospects"
+        className="mt-6"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { id: 'tous', label: 'Tous', count: stats.total },
+          { id: 'a_traiter', label: 'À traiter', count: stats.aTraiter },
+          { id: 'convertis', label: 'Convertis', count: stats.convertis },
+        ]}
+      />
 
       {convertError && (
         <p role="alert" className="mt-4 rounded-lg border border-danger-line bg-danger-wash px-4 py-2.5 text-sm text-danger-deep">
@@ -131,12 +122,12 @@ export default function Leads() {
       )}
 
       <Card className="mt-4" padded={false}>
-        <div className="border-b border-slate-100 p-4">
+        <div className="border-b border-slate-100 p-3 sm:p-4">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Rechercher un nom ou un email…"
-            className="max-w-sm"
+            className="sm:max-w-sm"
           />
         </div>
 

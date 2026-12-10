@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { toast } from '@/lib/toast';
 import type { Plan, PlanInfo } from '@/types';
 
 // Offres dans l'ordre croissant : prix HT mensuel, équivalent mensuel en annuel et contenu.
@@ -105,6 +106,7 @@ export function PlanManager() {
         window.setTimeout(refetch, 2000);
       } else {
         await api.post('/api/v1/billing/plan', { plan: target });
+        toast.success(`Offre ${PLANS.find((p) => p.id === target)?.name ?? target} activée`);
       }
       await refreshSession();
       refetch();
