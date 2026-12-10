@@ -14,7 +14,7 @@ import { createChat } from './chat.js';
 const DEMO_CONFIG = {
   company_public_id: 'demo',
   company_name: 'Atelier Dupont',
-  primary_color: '#2563EB',
+  primary_color: '#EA580C',
   greeting_message: "Bonjour ! Je suis l'assistant de l'Atelier Dupont. Comment puis-je vous aider ?",
   qas: [
     { question: 'Le devis est-il gratuit ?', answer: 'Oui, totalement gratuit et sans engagement.' },
@@ -134,7 +134,7 @@ function boot() {
 }
 
 function mountWidget({ config, api, colorOverride, side }) {
-  const accent = colorOverride || config.primary_color || '#2563EB';
+  const accent = colorOverride || config.primary_color || '#EA580C';
 
   const host = document.createElement('div');
   host.id = 'quotra-widget-host';

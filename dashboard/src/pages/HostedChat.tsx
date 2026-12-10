@@ -46,7 +46,7 @@ export default function HostedChat() {
         }));
         setState({
           status: 'ready',
-          primaryColor: c.primary_color || '#2563EB',
+          primaryColor: c.primary_color || '#EA580C',
           cfg: {
             companyName: c.company_name,
             greeting: c.greeting_message,

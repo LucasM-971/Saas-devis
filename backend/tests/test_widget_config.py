@@ -101,7 +101,7 @@ def test_config_par_defaut_sans_publication(client):
     cfg = client.get(f"/api/v1/chat/config/{public_id}")
     assert cfg.status_code == 200
     body = cfg.json()
-    assert body["primary_color"] == "#2563EB"
+    assert body["primary_color"] == "#EA580C"
     assert body["qas"] == []
 
 

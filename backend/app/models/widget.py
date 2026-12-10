@@ -13,7 +13,7 @@ class WidgetSettings(IdMixin, TimestampMixin, Base):
     __table_args__ = (UniqueConstraint("company_id", name="uq_widget_company"),)
 
     company_id: Mapped[int] = fk_column("companies.id", nullable=False, ondelete="CASCADE")
-    primary_color: Mapped[str] = mapped_column(String(9), default="#2563EB")
+    primary_color: Mapped[str] = mapped_column(String(9), default="#EA580C")
     greeting_message: Mapped[str | None] = mapped_column(String(500))
     avatar_url: Mapped[str | None] = mapped_column(String(500))
     config: Mapped[Any | None] = mapped_column(JSON)
