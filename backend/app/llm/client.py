@@ -10,8 +10,8 @@ from app.config import settings
 from app.llm.prompts import MAX_BUTTONS, build_system_prompt
 from app.llm.schemas import BlocItem, ChatResponse, HistoryMessage, QAItem, TarifM2Item
 
-# Modèle par défaut
-MODEL = "claude-opus-4-8"
+# Modèle par défaut : le moins cher, suffisant pour un chat ancré sur une base fournie.
+MODEL = "claude-haiku-5-5"
 # Derniers tours de conversation conservés pour le contexte.
 MAX_HISTORY = 10
 # Longueur maximale d'un libellé de bouton (sécurité d'affichage).
@@ -76,6 +76,7 @@ def _structured_call(
     messages: list[dict],
     schema: dict,
     effort: str | None = None,
+    max_tokens: int = 1024,
 ) -> dict:
     if settings.llm_provider == "gemini":
         return _gemini_call(system=system, messages=messages, schema=schema)
@@ -92,7 +93,7 @@ def _structured_call(
     try:
         response = client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=max_tokens,
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             messages=messages,
             output_config=output_config,
@@ -321,8 +322,9 @@ def generate_reply(
         system=system,
         messages=messages,
         schema=_REPLY_SCHEMA,
-        # Effort réduit : réponses ancrées sur une base fournie, la latence prime.
-        effort="medium",
+        # Effort bas : réponses ancrées sur une base fournie, la latence et le coût priment
+        # (la réflexion reste courte et ne grignote pas les 1024 tokens de sortie).
+        effort="low",
     )
 
     buttons = clean_buttons(data.get("buttons", []))

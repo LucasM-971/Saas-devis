@@ -64,6 +64,10 @@ def extract(
         # Historique complet pour ne rien perdre des premiers tours
         messages=_conversation(history, message, limit=None),
         schema=_extraction_schema(catalog, services),
+        # Haiku 5.5 réfléchit par défaut : effort bas et marge de sortie pour que
+        # la réflexion ne coupe pas le JSON sur une longue conversation.
+        effort="low",
+        max_tokens=4096,
     )
 
     try:
