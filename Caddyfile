@@ -25,7 +25,7 @@
 	# les navigateurs qui les affichent comme un plugin). Styles inline autorisés : le
 	# document PDF hérite de cette politique et la visionneuse de Chrome en utilise.
 	# Logos en data:, photos de la landing (Pexels, Unsplash).
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN}; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN} https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	# SPA : toute route inconnue renvoie index.html
 	try_files {path} /index.html

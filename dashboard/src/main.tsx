@@ -1,4 +1,6 @@
+import './instrument';
 import { StrictMode } from 'react';
+import * as Sentry from '@sentry/react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter/index.css';
 import App from './App.tsx';
@@ -11,13 +13,16 @@ if (import.meta.env.PROD) {
   window.addEventListener('error', (e) => e.preventDefault());
 }
 
+// Les erreurs React partent vers Sentry (no-op sans DSN). En dev, on garde le log console ;
+// en prod, rien n'est écrit dans la console.
+const logInDev = (error: unknown, info: { componentStack?: string | null }) => {
+  if (import.meta.env.DEV) console.error(error, info.componentStack);
+};
+
 createRoot(document.getElementById('root')!, {
-  // Remplace le log console par défaut de React (prod uniquement).
-  ...(import.meta.env.PROD && {
-    onCaughtError: () => {},
-    onUncaughtError: () => {},
-    onRecoverableError: () => {},
-  }),
+  onCaughtError: Sentry.reactErrorHandler(logInDev),
+  onUncaughtError: Sentry.reactErrorHandler(logInDev),
+  onRecoverableError: Sentry.reactErrorHandler(logInDev),
 }).render(
   <StrictMode>
     <ErrorBoundary>

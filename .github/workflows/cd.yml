@@ -2,7 +2,8 @@ name: CD
 
 # Déclenché seulement si la CI passe sur staging ou prod (docs/deploiement-oracle.md, section 8).
 # Secrets : DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_PATH.
-# Variables : VITE_API_URL (dépôt, obligatoire) ; option : HEALTHCHECK_URL.
+# Variables : VITE_API_URL (dépôt, obligatoire) ; options : HEALTHCHECK_URL, VITE_SENTRY_DSN.
+# Secret optionnel : SENTRY_AUTH_TOKEN (envoi des source maps du dashboard à Sentry).
 
 on:
   workflow_run:
@@ -67,6 +68,12 @@ jobs:
           # Variable de dépôt (Settings → Secrets and variables → Actions → Variables) :
           # ce job n'a pas d'environnement, une variable d'environnement GitHub n'y serait pas lue.
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          # Sentry (optionnel) : sans VITE_SENTRY_DSN le SDK reste inactif ; sans le
+          # secret SENTRY_AUTH_TOKEN les source maps ne sont pas envoyées.
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: ${{ github.event.workflow_run.head_branch }}
+          VITE_SENTRY_RELEASE: ${{ github.event.workflow_run.head_sha }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm ci && npm run build
       - uses: actions/upload-artifact@v4
         with:
