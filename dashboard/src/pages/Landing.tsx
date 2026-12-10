@@ -2,6 +2,7 @@ import {
   useState,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   type CSSProperties,
@@ -496,7 +497,7 @@ function PhoneChat() {
   const reduced = usePrefersReducedMotion();
   const [inView, setInView] = useState(false);
   const [paused, setPaused] = useState(false); // bouton pause
-  const [held, setHeld] = useState(false); // survol ou focus
+  const [held, setHeld] = useState(false); // focus clavier dans la démo
   const [clock, tick] = useReducer(tickChat, { idx: 0, shown: 0, elapsed: 0 });
 
   // Ne joue que lorsque le téléphone est à l'écran.
@@ -505,7 +506,7 @@ function PhoneChat() {
     if (el === null) return;
     const observer = new IntersectionObserver(
       (entries) => setInView(entries.some((e) => e.isIntersecting)),
-      { threshold: 0.3 },
+      { threshold: 0 },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -530,7 +531,6 @@ function PhoneChat() {
   const shown = reduced ? current.steps.length : clock.shown;
   const next = reduced ? undefined : current.steps[shown];
   const { elapsed } = clock;
-  const steps = current.steps.slice(0, shown);
 
   const dots = next?.kind === 'bot' && next.typing === true && elapsed >= 600;
   let draft = '';
@@ -542,6 +542,29 @@ function PhoneChat() {
       Math.round(next.text.length * Math.min(1, Math.max(0, (elapsed - start) / dur))),
     );
   }
+  // Le fil ne change qu'à chaque nouveau message : pas de re-rendu à chaque tic de l'horloge.
+  const thread = useMemo(
+    () => (
+      <>
+        {current.steps.slice(0, shown).map((s, i) => {
+          if (s.kind === 'bot') {
+            return (
+              <ChatBotMessage key={i} compact text={s.text} className="lp-msg shrink-0">
+                {s.chips && i === shown - 1 && <ChatChips compact chips={s.chips} />}
+                {s.quote && <ChatEstimate compact quote={current.quote} className="lp-msg" />}
+              </ChatBotMessage>
+            );
+          }
+          if (s.kind === 'user') {
+            return <ChatUserMessage key={i} compact text={s.text} className="lp-msg shrink-0" />;
+          }
+          return null;
+        })}
+      </>
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clock.idx, shown],
+  );
   const cta = next?.kind === 'cta' && elapsed >= 250;
   const tapped = next?.kind === 'cta' && elapsed >= next.wait - 650;
 
@@ -550,8 +573,6 @@ function PhoneChat() {
       ref={rootRef as never}
       data-slot="hero-demo"
       data-paused={running ? undefined : ''}
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
       className="lp-phone-stage relative mx-auto flex w-full min-w-0 flex-col items-center"
@@ -620,24 +641,7 @@ function PhoneChat() {
                 key={clock.idx}
                 className="flex min-h-0 flex-1 flex-col justify-end gap-2.5 overflow-clip px-3 py-3"
               >
-                {steps.map((s, i) => {
-                  if (s.kind === 'bot') {
-                    return (
-                      <ChatBotMessage key={i} compact text={s.text} className="lp-msg shrink-0">
-                        {s.chips && i === steps.length - 1 && <ChatChips compact chips={s.chips} />}
-                        {s.quote && (
-                          <ChatEstimate compact quote={current.quote} className="lp-msg" />
-                        )}
-                      </ChatBotMessage>
-                    );
-                  }
-                  if (s.kind === 'user') {
-                    return (
-                      <ChatUserMessage key={i} compact text={s.text} className="lp-msg shrink-0" />
-                    );
-                  }
-                  return null;
-                })}
+                {thread}
                 {dots && <ChatTyping compact className="lp-msg shrink-0" />}
               </div>
 
