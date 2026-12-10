@@ -57,6 +57,10 @@ export type PlanInfo = {
   // Paiement Stripe actif côté serveur (sinon changement d'offre simulé).
   onlinePayment: boolean;
   hasSubscription: boolean;
+  // false : essai terminé sans abonnement, l'espace est en lecture seule.
+  access: boolean;
+  // Fin de l'essai gratuit en cours (ISO 8601, UTC), sinon null.
+  trialEndsAt: string | null;
 };
 
 // Offre du catalogue public (GET /api/v1/billing/plans) — section Tarifs de la landing.

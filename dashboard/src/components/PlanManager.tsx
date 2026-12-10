@@ -72,7 +72,7 @@ const RECOMMENDED: Plan = 'pro';
 type Interval = 'monthly' | 'yearly';
 
 const CHECKOUT_MESSAGES: Record<string, string> = {
-  cancel: 'Paiement annulé : votre offre n\'a pas changé.',
+  cancel: "Paiement annulé : votre offre n'a pas changé.",
 };
 
 // Abonnement de l'entreprise active ; modifiable par l'owner.
@@ -129,7 +129,9 @@ export function PlanManager() {
 
   if (loading) return <p className="py-10 text-center text-sm text-slate-400">Chargement…</p>;
   if (error || !plan)
-    return <p className="py-10 text-center text-sm text-danger">Impossible de charger l'abonnement.</p>;
+    return (
+      <p className="text-danger py-10 text-center text-sm">Impossible de charger l'abonnement.</p>
+    );
 
   const current = PLANS.find((p) => p.id === plan.plan) ?? PLANS[0];
   const { used, limit } = plan.quoteQuota;
@@ -137,6 +139,12 @@ export function PlanManager() {
   const online = plan.onlinePayment;
   // Premier abonnement payant : l'offre actuelle n'est pas encore payée.
   const firstSubscription = online && !plan.hasSubscription;
+
+  // Essai en cours sans abonnement : souscrire maintenant ne facture rien avant sa fin.
+  const trialOffered = firstSubscription && plan.trialEndsAt !== null;
+  const trialEnd = plan.trialEndsAt
+    ? new Date(plan.trialEndsAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+    : null;
 
   const currentIndex = PLANS.indexOf(current);
   const yearly = online && interval === 'yearly';
@@ -154,7 +162,7 @@ export function PlanManager() {
           {CHECKOUT_MESSAGES[checkoutStatus]}
           <button
             type="button"
-            className="text-xs underline focus-visible:outline-2 focus-visible:outline-brand-600"
+            className="focus-visible:outline-brand-600 text-xs underline focus-visible:outline-2"
             onClick={() => setParams({}, { replace: true })}
           >
             Fermer
@@ -173,11 +181,19 @@ export function PlanManager() {
                 <span className="ml-2 text-sm font-normal text-slate-500">non souscrite</span>
               )}
             </p>
+            {trialEnd && (
+              <p className="mt-1 text-sm text-slate-600">
+                Essai gratuit jusqu'au {trialEnd}.{' '}
+                {plan.hasSubscription
+                  ? 'Ajoutez un moyen de paiement avant cette date pour garder votre offre.'
+                  : "Choisissez une offre avant cette date pour continuer après l'essai."}
+              </p>
+            )}
           </div>
           <div className="min-w-56 flex-1 sm:max-w-sm">
             <div className="flex items-center justify-between text-sm">
               <span className="text-slate-500">Devis créés ce mois-ci</span>
-              <span className="font-medium tabular-nums text-slate-900">
+              <span className="font-medium text-slate-900 tabular-nums">
                 {used}
                 {limit !== null ? ` sur ${limit}` : ' (illimité)'}
               </span>
@@ -205,7 +221,7 @@ export function PlanManager() {
       {/* Comparatif des offres */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-base font-semibold text-slate-900">
-          {firstSubscription ? 'Choisissez votre offre' : 'Changer d\'offre'}
+          {firstSubscription ? 'Choisissez votre offre' : "Changer d'offre"}
         </h2>
         {online && (
           <div
@@ -221,8 +237,10 @@ export function PlanManager() {
                 aria-checked={interval === i}
                 onClick={() => setBillingInterval(i)}
                 className={cn(
-                  'rounded-md px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-brand-600',
-                  interval === i ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700',
+                  'focus-visible:outline-brand-600 rounded-md px-3 py-1.5 focus-visible:outline-2',
+                  interval === i
+                    ? 'bg-white font-medium text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700',
                 )}
               >
                 {i === 'monthly' ? 'Mensuel' : 'Annuel (−15 %)'}
@@ -237,18 +255,20 @@ export function PlanManager() {
           const isCurrent = p.id === current.id && !firstSubscription;
           const upgrade = index > currentIndex;
           const price = yearly ? p.yearly : p.price;
-          const label = firstSubscription
-            ? `Choisir ${p.name}`
-            : upgrade
-              ? `Passer à ${p.name}`
-              : `Revenir à ${p.name}`;
+          const label = trialOffered
+            ? `Essayer ${p.name}`
+            : firstSubscription
+              ? `Choisir ${p.name}`
+              : upgrade
+                ? `Passer à ${p.name}`
+                : `Revenir à ${p.name}`;
           return (
             <section
               key={p.id}
               aria-label={`Offre ${p.name}`}
               className={cn(
                 'flex flex-col rounded-xl border bg-white p-6',
-                isCurrent ? 'border-brand-600 ring-1 ring-brand-600' : 'border-slate-200',
+                isCurrent ? 'border-brand-600 ring-brand-600 ring-1' : 'border-slate-200',
               )}
             >
               <div className="flex items-center justify-between gap-2">
@@ -261,12 +281,14 @@ export function PlanManager() {
               </div>
               <p className="mt-5 flex items-baseline gap-1">
                 {yearly && (
-                  <s className="mr-1 text-lg tabular-nums text-slate-400">
+                  <s className="mr-1 text-lg text-slate-400 tabular-nums">
                     <span className="sr-only">au lieu de </span>
                     {p.price} €
                   </s>
                 )}
-                <span className="text-3xl font-semibold tabular-nums text-slate-900">{price} €</span>
+                <span className="text-3xl font-semibold text-slate-900 tabular-nums">
+                  {price} €
+                </span>
                 <span className="text-sm text-slate-500">HT / mois</span>
               </p>
               <ul className={'mt-5 flex-1 space-y-2.5 text-sm text-slate-700'}>
@@ -299,11 +321,20 @@ export function PlanManager() {
 
       <div className="flex flex-col gap-1 text-xs text-slate-400">
         {!isOwner && <p>Seul le propriétaire de l'entreprise peut changer d'abonnement.</p>}
-        {changeError && <p role="alert" className="text-sm text-danger">{changeError}</p>}
+        {changeError && (
+          <p role="alert" className="text-danger text-sm">
+            {changeError}
+          </p>
+        )}
         <p>
+          {trialOffered &&
+            `Choisir une offre maintenant ne vous coûte rien avant le ${trialEnd} et ne demande pas de carte bancaire. Sans abonnement payé à la fin de l'essai, votre espace passe en lecture seule. `}
+          {online &&
+            !plan.access &&
+            "Votre essai gratuit est terminé : votre espace est en lecture seule jusqu'à la souscription. "}
           {online
             ? 'Paiement sécurisé par Stripe. Sans engagement : résiliable à tout moment depuis « Factures et moyen de paiement ».'
-            : 'Paiement en ligne non configuré : le changement d\'offre est immédiat et sans facturation.'}
+            : "Paiement en ligne non configuré : le changement d'offre est immédiat et sans facturation."}
         </p>
       </div>
     </div>

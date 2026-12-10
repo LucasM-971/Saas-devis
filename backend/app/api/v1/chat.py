@@ -48,6 +48,7 @@ from app.schemas.conversation import (
 )
 from app.schemas.widget import WidgetConfigOut
 from app.services import audit_service
+from app.services.access import has_access
 from app.services import conversation_flow as flow
 from app.services.pricing_engine import compute_discount
 from app.services.quota import quote_quota
@@ -101,6 +102,10 @@ def _get_company(db: DbSession, public_id: str) -> Company:
     )
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
+    # Essai terminé sans abonnement : le widget ne s'affiche plus, la page hébergée
+    # indique que l'assistant est indisponible.
+    if not has_access(db, company):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Assistant indisponible")
     return company
 
 

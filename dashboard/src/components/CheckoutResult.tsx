@@ -81,10 +81,15 @@ export function CheckoutResult({ sessionId, onDone }: Props) {
       {state.kind === 'complete' && (
         <>
           <CheckCircle2 className="mx-auto size-12 text-emerald-600" />
-          <h2 className="mt-5 text-xl font-semibold text-slate-900">Paiement confirmé</h2>
+          <h2 className="mt-5 text-xl font-semibold text-slate-900">
+            {state.plan.trialEndsAt ? 'Essai gratuit activé' : 'Paiement confirmé'}
+          </h2>
           <p className="mt-2 text-sm text-slate-600">
             Merci ! Votre offre <strong>{PLAN_NAMES[state.plan.plan] ?? state.plan.plan}</strong>{' '}
-            est active dès maintenant.
+            est active dès maintenant
+            {state.plan.trialEndsAt
+              ? `, gratuitement jusqu'au ${new Date(state.plan.trialEndsAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.`
+              : '.'}
           </p>
           <p className="mt-1 text-sm text-slate-500">
             {state.plan.quoteQuota.limit === null

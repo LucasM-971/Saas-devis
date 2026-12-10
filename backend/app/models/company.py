@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import CHAR, Enum, Numeric, String
@@ -8,6 +9,13 @@ from app.models.base import IdMixin, TimestampMixin
 
 # Offres d'abonnement ; payées via Stripe quand STRIPE_SECRET_KEY est défini.
 PLANS = ("essentiel", "pro", "entreprise")
+
+# Essai gratuit offert à chaque nouvel espace entreprise, sans moyen de paiement.
+TRIAL_DAYS = 14
+
+
+def trial_end_from_now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None) + timedelta(days=TRIAL_DAYS)
 
 
 class Company(IdMixin, TimestampMixin, Base):
@@ -29,6 +37,10 @@ class Company(IdMixin, TimestampMixin, Base):
     # Abonnement Stripe (renseignés par le Checkout et les webhooks).
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # Statut Stripe de l'abonnement (trialing, active, past_due, unpaid…), null sans abonnement.
+    subscription_status: Mapped[str | None] = mapped_column(String(30))
+    # Fin de l'essai gratuit (UTC naïf) : création + 14 jours, puis fin d'essai Stripe.
+    trial_ends_at: Mapped[datetime | None] = mapped_column(default=trial_end_from_now)
 
     # ── Mentions légales (facultatives) ──
     legal_form: Mapped[str | None] = mapped_column(String(60))  # SARL, SASU, auto-entrepreneur…

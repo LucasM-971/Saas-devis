@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 
 import stripe
 from fastapi import APIRouter, Header, HTTPException, Request, status
@@ -7,7 +8,7 @@ from pydantic import BaseModel
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.models import Company
 from app.models.company import PLANS
-from app.services import audit_service, stripe_billing
+from app.services import access, audit_service, stripe_billing
 from app.services.features import PLAN_PRICES, monthly_quote_limit, plan_features
 from app.services.quota import quote_quota
 
@@ -27,6 +28,8 @@ class PlanOut(BaseModel):
     quoteQuota: QuoteQuotaOut
     onlinePayment: bool  # paiement Stripe actif (sinon changement simulé)
     hasSubscription: bool
+    access: bool  # False : essai terminé sans abonnement → lecture seule
+    trialEndsAt: datetime | None  # fin de l'essai en cours (UTC), null hors essai
 
 
 class CheckoutIn(BaseModel):
@@ -108,12 +111,16 @@ def list_plans() -> list[PublicPlanOut]:
 
 def _plan_out(db: DbSession, company: Company) -> PlanOut:
     quota = quote_quota(db, company.id, company.plan)
+    trial_end = access.trial_end(company) if stripe_billing.enabled() else None
     return PlanOut(
         plan=company.plan,
         features=plan_features(company.plan),
         quoteQuota=QuoteQuotaOut(used=quota.used, limit=quota.limit),
         onlinePayment=stripe_billing.enabled(),
         hasSubscription=bool(company.stripe_subscription_id),
+        access=access.has_access(db, company),
+        # Stocké en UTC naïf : on renvoie un horodatage explicite (suffixe Z).
+        trialEndsAt=trial_end.replace(tzinfo=UTC) if trial_end else None,
     )
 
 

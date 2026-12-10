@@ -103,7 +103,10 @@ export function Confidentialite() {
         </li>
         <li>Hébergement : [À COMPLÉTER, pays].</li>
         <li>Envoi d'emails : [À COMPLÉTER, pays].</li>
-        <li>Suivi des erreurs : Sentry (Functional Software Inc., hébergement UE à Francfort), si activé.</li>
+        <li>
+          Suivi des erreurs : Sentry (Functional Software Inc., hébergement UE à Francfort), si
+          activé.
+        </li>
       </ul>
       <h2>5. Durées de conservation</h2>
       <ul>
@@ -111,7 +114,10 @@ export function Confidentialite() {
         <li>Demandes de devis, conversations et devis non acceptés : 3 ans.</li>
         <li>Devis accepté : 10 ans (obligations comptables).</li>
         <li>Journal de sécurité : 12 mois.</li>
-        <li>Compte professionnel : jusqu'à sa suppression, possible à tout moment depuis Réglages › Données.</li>
+        <li>
+          Compte professionnel : jusqu'à sa suppression, possible à tout moment depuis Réglages ›
+          Données.
+        </li>
       </ul>
       <p>Une purge automatique supprime chaque jour les données arrivées à échéance.</p>
       <h2>6. Cookies</h2>
@@ -147,16 +153,35 @@ export function Cgu() {
       </p>
       <h2>3. Prix et facturation</h2>
       <p>
-        Tarifs en euros hors taxes, indiqués sur la page Tarifs. Pendant la bêta, le service est
-        gratuit jusqu'au [date À COMPLÉTER] ; le Client sera informé au moins 30 jours avant tout
-        passage payant et pourra résilier sans frais. Pénalités de retard : trois fois le taux
-        d'intérêt légal ; indemnité forfaitaire pour frais de recouvrement : 40 € (C. com. L441-10).
+        Tarifs en euros hors taxes, indiqués sur la page Tarifs. Pénalités de retard : trois fois le
+        taux d'intérêt légal ; indemnité forfaitaire pour frais de recouvrement : 40 € (C. com.
+        L441-10).
       </p>
-      <h2>4. Durée et résiliation</h2>
+      <h2>4. Essai gratuit, durée et résiliation</h2>
       <p>
-        Abonnement mensuel reconduit tacitement, résiliable à tout moment depuis le compte, avec
-        effet à la fin de la période en cours. [À COMPLÉTER : rétractation de 14 jours pour les
-        entreprises de 5 salariés au plus, C. conso L221-3.]
+        Chaque nouvel espace entreprise bénéficie d'un essai gratuit de 14 jours à compter de sa
+        création, sans moyen de paiement demandé. Pendant l'essai, le Client peut choisir une offre
+        : aucun montant n'est facturé avant la fin de l'essai, et l'abonnement payant ne démarre que
+        si un moyen de paiement a été ajouté d'ici là. À défaut, l'abonnement prend fin
+        automatiquement, sans frais ni engagement.
+      </p>
+      <p>
+        Sans abonnement en cours à la fin de l'essai, l'espace passe en lecture seule : le Client
+        peut toujours consulter et exporter ses données, souscrire une offre ou supprimer son
+        espace, mais ne peut plus créer ni modifier de contenu, et son assistant en ligne est
+        désactivé. Les données sont conservées et l'accès complet est rétabli dès la souscription.
+      </p>
+      <p>
+        L'abonnement, mensuel ou annuel, est reconduit tacitement pour une durée identique. Il est
+        résiliable à tout moment depuis le compte, avec effet à la fin de la période en cours ; la
+        période commencée reste due et n'est pas remboursée.
+      </p>
+      <p>
+        Le service est souscrit en ligne par un professionnel pour les besoins de son activité : le
+        droit de rétractation prévu par le Code de la consommation ne s'applique pas, son extension
+        aux professionnels de cinq salariés au plus ne visant que les contrats conclus hors
+        établissement (C. conso. art. L221-3). L'essai gratuit permet d'évaluer le service avant
+        tout paiement.
       </p>
       <h2>5. Responsabilités</h2>
       <p>

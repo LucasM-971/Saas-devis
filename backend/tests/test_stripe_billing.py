@@ -1,9 +1,12 @@
 """Paiement Stripe : checkout, webhooks (Stripe simulé, aucun appel réseau)."""
 
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from app.config import settings
+from app.models import Company
 from app.services import stripe_billing
 from tests.conftest import register
 
@@ -163,3 +166,191 @@ def test_confirmation_checkout_d_une_autre_entreprise(client, stripe_on, monkeyp
     assert r.status_code == 404
     assert client.get("/api/v1/billing/plan", headers=headers).json()["hasSubscription"] is False
 
+
+
+# ─── Essai gratuit de 14 jours dès l'inscription, puis lecture seule ─────────
+
+
+def _set_company(db_sessionmaker, company_id, **fields):
+    session = db_sessionmaker()
+    company = session.get(Company, company_id)
+    for key, value in fields.items():
+        setattr(company, key, value)
+    session.commit()
+    session.close()
+
+
+def _expire_trial(db_sessionmaker, company_id):
+    _set_company(db_sessionmaker, company_id, trial_ends_at=_utcnow() - timedelta(minutes=1))
+
+
+def _utcnow():
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _capture_checkout(monkeypatch) -> dict:
+    captured: dict = {}
+
+    class _Session:
+        url = "https://checkout.stripe.com/x"
+
+    def fake_create(**params):
+        captured.update(params)
+        return _Session()
+
+    monkeypatch.setattr(stripe_billing, "has_live_subscription", lambda c: False)
+    monkeypatch.setattr(stripe_billing, "_price_id", lambda plan, interval: "price_1")
+    monkeypatch.setattr(stripe_billing, "_ensure_customer", lambda db, c, email: "cus_1")
+    monkeypatch.setattr(stripe_billing.stripe.checkout.Session, "create", fake_create)
+    return captured
+
+
+def _checkout(client, headers):
+    r = client.post("/api/v1/billing/checkout", json={"plan": "pro"}, headers=headers)
+    assert r.status_code == 200, r.text
+
+
+def _rename(client, headers):
+    return client.patch("/api/v1/companies/current", json={"name": "Nouveau nom"}, headers=headers)
+
+
+def test_inscription_ouvre_14_jours_d_essai(client, stripe_on):
+    headers = register(client)
+    body = client.get("/api/v1/billing/plan", headers=headers).json()
+    assert body["access"] is True
+    ends = datetime.fromisoformat(body["trialEndsAt"].replace("Z", "+00:00"))
+    assert timedelta(days=13, hours=23) < ends - datetime.now(UTC) <= timedelta(days=14)
+
+
+def test_checkout_pendant_l_essai_reprend_les_jours_restants_sans_carte(
+    client, stripe_on, monkeypatch, db_sessionmaker
+):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _set_company(db_sessionmaker, cid, trial_ends_at=_utcnow() + timedelta(days=5, hours=2))
+    params = _capture_checkout(monkeypatch)
+
+    _checkout(client, headers)
+
+    assert params["subscription_data"]["trial_period_days"] == 6
+    assert params["subscription_data"]["trial_settings"] == {
+        "end_behavior": {"missing_payment_method": "cancel"}
+    }
+    assert params["payment_method_collection"] == "if_required"
+
+
+def test_checkout_apres_l_essai_paiement_immediat(client, stripe_on, monkeypatch, db_sessionmaker):
+    headers = register(client)
+    _expire_trial(db_sessionmaker, _company_id(client, headers))
+    params = _capture_checkout(monkeypatch)
+
+    _checkout(client, headers)
+
+    assert "trial_period_days" not in params["subscription_data"]
+    assert "payment_method_collection" not in params
+
+
+def test_essai_termine_lecture_seule(client, stripe_on, db_sessionmaker):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _expire_trial(db_sessionmaker, cid)
+
+    body = client.get("/api/v1/billing/plan", headers=headers).json()
+    assert body["access"] is False
+    assert body["trialEndsAt"] is None
+    # Consultation toujours possible, écriture refusée.
+    assert client.get("/api/v1/companies/current", headers=headers).status_code == 200
+    r = _rename(client, headers)
+    assert r.status_code == 403
+    assert r.json() == {"code": 12006}
+
+
+def test_essai_termine_assistant_public_desactive(client, stripe_on, db_sessionmaker):
+    headers = register(client)
+    company = client.get("/api/v1/companies/current", headers=headers).json()
+    public_id = company["publicId"]
+    assert client.get(f"/api/v1/chat/config/{public_id}").status_code == 200
+
+    _expire_trial(db_sessionmaker, company["id"])
+    r = client.get(f"/api/v1/chat/config/{public_id}")
+    assert r.status_code == 403
+    assert r.json() == {"code": 12007}
+
+
+def test_essai_termine_souscription_et_suppression_restent_possibles(
+    client, stripe_on, monkeypatch, db_sessionmaker
+):
+    headers = register(client)
+    _expire_trial(db_sessionmaker, _company_id(client, headers))
+    _capture_checkout(monkeypatch)
+    _checkout(client, headers)
+    r = client.request(
+        "DELETE", "/api/v1/companies/current", json={"confirm": "Acme"}, headers=headers
+    )
+    assert r.status_code == 204, r.text
+
+
+def test_abonnement_retablit_l_acces(client, stripe_on, monkeypatch, db_sessionmaker):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _expire_trial(db_sessionmaker, cid)
+    assert _rename(client, headers).status_code == 403
+
+    _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "pro"))
+    assert _rename(client, headers).status_code == 200
+    body = client.get("/api/v1/billing/plan", headers=headers).json()
+    assert body["access"] is True
+    assert body["trialEndsAt"] is None
+
+
+def test_essai_stripe_annule_sans_carte_puis_lecture_seule(
+    client, stripe_on, monkeypatch, db_sessionmaker
+):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    sub = {**_sub(cid, "pro", status="trialing"), "trial_end": 1_800_000_000}
+    _send(client, monkeypatch, "customer.subscription.created", sub)
+    body = client.get("/api/v1/billing/plan", headers=headers).json()
+    assert body["plan"] == "pro"
+    assert body["trialEndsAt"].startswith("2027-01-15T08:00:00")
+
+    # Fin d'essai sans moyen de paiement : Stripe annule, l'essai est échu.
+    _send(client, monkeypatch, "customer.subscription.deleted", {**sub, "status": "canceled"})
+    _expire_trial(db_sessionmaker, cid)
+    body = client.get("/api/v1/billing/plan", headers=headers).json()
+    assert body["plan"] == "essentiel"
+    assert body["access"] is False
+    assert _rename(client, headers).status_code == 403
+
+
+def test_impaye_apres_essai_lecture_seule(client, stripe_on, monkeypatch, db_sessionmaker):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "pro"))
+    _expire_trial(db_sessionmaker, cid)
+    assert _rename(client, headers).status_code == 200
+
+    _send(client, monkeypatch, "customer.subscription.updated", _sub(cid, "pro", status="unpaid"))
+    assert _rename(client, headers).status_code == 403
+
+
+def test_espace_supplementaire_couvert_par_l_offre_entreprise(
+    client, stripe_on, monkeypatch, db_sessionmaker
+):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "entreprise"))
+    r = client.post("/api/v1/companies", json={"name": "Filiale"}, headers=headers)
+    assert r.status_code == 201, r.text
+    second = r.json()["id"]
+    _expire_trial(db_sessionmaker, second)
+
+    second_headers = {**headers, "X-Company-Id": str(second)}
+    assert _rename(client, second_headers).status_code == 200
+
+
+def test_sans_stripe_jamais_bloque(client, db_sessionmaker):
+    headers = register(client)
+    _expire_trial(db_sessionmaker, _company_id(client, headers))
+    assert _rename(client, headers).status_code == 200
+    assert client.get("/api/v1/billing/plan", headers=headers).json()["access"] is True

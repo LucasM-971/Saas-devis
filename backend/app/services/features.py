@@ -56,6 +56,10 @@ def plan_features(plan: str) -> dict[str, bool]:
     return dict(_FEATURES.get(plan, _FEATURES[DEFAULT_PLAN]))
 
 
+def plans_with(feature: str) -> tuple[str, ...]:
+    return tuple(plan for plan, flags in _FEATURES.items() if flags.get(feature))
+
+
 def has_feature(plan: str, feature: str) -> bool:
     return plan_features(plan).get(feature, False)
 

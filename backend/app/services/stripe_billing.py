@@ -6,6 +6,8 @@ n'est modifié que par les webhooks (source de vérité : Stripe).
 """
 
 import logging
+import math
+from datetime import UTC, datetime
 
 import stripe
 from sqlalchemy import select
@@ -61,6 +63,14 @@ def _return_url(status: str) -> str:
     return f"{settings.frontend_url.rstrip('/')}/app/subscription?checkout={status}"
 
 
+def _remaining_trial_days(company: Company) -> int:
+    """Jours d'essai restants, arrondis au jour supérieur (0 si l'essai est fini)."""
+    if company.trial_ends_at is None:
+        return 0
+    left = (company.trial_ends_at - datetime.now(UTC).replace(tzinfo=None)).total_seconds()
+    return math.ceil(left / 86400) if left > 0 else 0
+
+
 def create_checkout_url(
     db: Session, company: Company, plan: str, interval: str, email: str | None
 ) -> str:
@@ -81,6 +91,15 @@ def create_checkout_url(
     }
     if settings.stripe_automatic_tax:
         params["automatic_tax"] = {"enabled": True}
+    trial_days = _remaining_trial_days(company)
+    if trial_days:
+        # L'abonnement reprend les jours d'essai restants, sans carte demandée : sans moyen
+        # de paiement ajouté d'ici là, Stripe l'annule à la fin (webhook deleted).
+        params["subscription_data"]["trial_period_days"] = trial_days
+        params["subscription_data"]["trial_settings"] = {
+            "end_behavior": {"missing_payment_method": "cancel"}
+        }
+        params["payment_method_collection"] = "if_required"
     session = stripe.checkout.Session.create(**params, api_key=_key())
     return session.url
 
@@ -175,6 +194,11 @@ def _sync_subscription(db: Session, subscription, deleted: bool) -> None:
         if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
             return
     company.stripe_customer_id = company.stripe_customer_id or subscription.get("customer")
+    company.subscription_status = None if deleted else subscription.get("status")
+    # Essai Stripe en cours : sa date de fin fait foi (jamais prolongée au-delà par l'app).
+    trial_end = subscription.get("trial_end")
+    if not deleted and subscription.get("status") == "trialing" and trial_end:
+        company.trial_ends_at = datetime.fromtimestamp(trial_end, UTC).replace(tzinfo=None)
 
     if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
         new_plan = DEFAULT_PLAN
