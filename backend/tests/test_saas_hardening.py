@@ -293,6 +293,61 @@ def test_journal_pagine(client):
     assert client.get("/api/v1/audit?offset=-1", headers=headers).status_code == 422
 
 
+# ─── Export du journal ────────────────────────────────────────────────────────
+
+
+def _csv_rows(response) -> list[list[str]]:
+    import csv
+    import io
+
+    text = response.content.decode("utf-8")
+    assert text.startswith("﻿")  # BOM : Excel lit l'UTF-8
+    return list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+
+
+def test_export_journal_csv(client):
+    headers = register(client)
+    created = client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers).json()
+    client.put("/api/v1/pricing/items", json=[{"label": "Peinture", "unit": "m2", "unitPrice": 28}], headers=headers)
+
+    r = client.get("/api/v1/audit/export", headers=headers)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "attachment" in r.headers["content-disposition"]
+    rows = _csv_rows(r)
+    assert rows[0] == ["Date et heure (UTC)", "Catégorie", "Auteur", "Action", "Cible"]
+    assert ["Devis", "a créé le devis", created["reference"]] in [[x[1], x[3], x[4]] for x in rows[1:]]
+
+    # Filtres : type d'événement et recherche.
+    tarifs = _csv_rows(client.get("/api/v1/audit/export?type=pricing", headers=headers))
+    assert len(tarifs) > 1 and all(row[1] == "Tarifs" for row in tarifs[1:])
+    recherche = _csv_rows(client.get(f"/api/v1/audit/export?q={created['reference']}", headers=headers))
+    assert len(recherche) > 1 and all(created["reference"] in row[4] for row in recherche[1:])
+
+
+def test_export_journal_neutralise_les_formules(client, db_sessionmaker):
+    from app.services import audit_service
+
+    headers = register(client)
+    with db_sessionmaker() as db:
+        company_id = db.scalars(select(Company.id)).one()
+        audit_service.record(
+            db, company_id=company_id, type_="lead", action="a reçu", target="=HYPERLINK(\"x\")", actor="@moi"
+        )
+        db.commit()
+
+    rows = _csv_rows(client.get("/api/v1/audit/export", headers=headers))
+    assert ["'@moi", "a reçu", "'=HYPERLINK(\"x\")"] in [row[2:] for row in rows[1:]]
+
+
+def test_export_journal_isole_par_entreprise(client):
+    alice = register(client)
+    client.post("/api/v1/quotes", json=QUOTE_BODY, headers=alice)
+    bob = register(client, email="bob@autre.fr")
+    rows = _csv_rows(client.get("/api/v1/audit/export", headers=bob))
+    assert all("a créé le devis" not in row[3] for row in rows[1:])
+
+
 # ─── Durcissement e-mail et validation des montants ──────────────────────────
 
 

@@ -69,6 +69,9 @@ const MESSAGES: Record<number, string> = {
   12002: 'Fonctionnalité non incluse : passez à l\'offre Pro dans Paramètres.',
   12003: 'Gérer plusieurs entreprises nécessite l\'offre Entreprise.',
   12005: "Limite quotidienne d'envois atteinte. Réessayez demain ou contactez le support.",
+  12006:
+    'Votre essai gratuit est terminé : votre espace est en lecture seule. Choisissez une offre dans Abonnement pour continuer.',
+  12007: "L'assistant de cette entreprise est indisponible pour le moment.",
   20003: 'Code postal invalide.',
   21003: "L'entreprise doit garder au moins un propriétaire.",
   21005: "Cette personne fait déjà partie de l'équipe.",
@@ -153,6 +156,18 @@ async function upload<T>(path: string, file: File, fieldName = 'file'): Promise<
   return res.status === 204 ? (null as T) : ((await res.json()) as T);
 }
 
+// Téléchargement authentifié d'un fichier renvoyé par l'API (export CSV…).
+async function download(path: string, filename: string): Promise<void> {
+  const res = await send(`${BASE_URL}${path}`, { method: 'GET', headers: authHeaders() });
+  if (!res.ok) throw await toApiError(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
@@ -160,6 +175,7 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T = null>(path: string, body?: unknown) => request<T>('DELETE', path, body),
   upload,
+  download,
 };
 
 // Message affichable pour toute erreur attrapée : jamais le texte technique.

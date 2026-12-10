@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollText } from 'lucide-react';
+import { Download, ScrollText } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyState } from '@/components/EmptyState';
@@ -63,6 +63,28 @@ export default function Audit() {
     }
   };
 
+  // Export CSV de tout le journal (pas seulement les pages chargées), filtres appliqués.
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportCsv = async () => {
+    setExporting(true);
+    setExportError(null);
+    const params = new URLSearchParams();
+    if (type !== 'tous') params.set('type', type);
+    if (search.trim()) params.set('q', search.trim());
+    const query = params.toString();
+    try {
+      await api.download(
+        `/api/v1/audit/export${query ? `?${query}` : ''}`,
+        `journal-activite-${new Date().toISOString().slice(0, 10)}.csv`,
+      );
+    } catch (e) {
+      setExportError(userMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const groups = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const filtered = entries.filter((entry) => {
@@ -85,7 +107,13 @@ export default function Audit() {
       <PageHeader
         title="Journal d'activité"
         subtitle="L'historique des actions sur votre espace."
+        action={
+          <Button variant="secondary" onClick={exportCsv} loading={exporting} disabled={entries.length === 0}>
+            <Download className="size-4" /> Exporter en CSV
+          </Button>
+        }
       />
+      {exportError && <p className="mb-4 text-sm text-rose-600">{exportError}</p>}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {TYPE_FILTERS.map(({ id, label }) => (
