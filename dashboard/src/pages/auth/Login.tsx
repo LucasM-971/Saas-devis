@@ -35,7 +35,7 @@ export default function Login() {
   return (
     <AuthCard
       title="Connexion"
-      subtitle="Accédez à votre espace Quotra"
+      subtitle="Accédez à votre espace Quottra"
       footer={
         <>
           Pas encore de compte ?{' '}

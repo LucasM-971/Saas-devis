@@ -72,7 +72,7 @@ def upsert_template(
     if company is None or not has_feature(company.plan, "quote_customization"):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Fonctionnalité premium : passez au plan Premium pour personnaliser vos devis.",
+            "Fonctionnalité non incluse : passez à l'offre Pro pour personnaliser vos devis.",
         )
     t = db.scalars(
         select(QuoteTemplate).where(QuoteTemplate.company_id == membership.company_id)

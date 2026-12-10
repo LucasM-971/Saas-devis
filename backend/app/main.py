@@ -54,7 +54,7 @@ def docs_urls(environment: str) -> dict[str, None]:
     return {}
 
 
-app = FastAPI(title="Quotra API", version="0.1.0", **docs_urls(settings.environment))
+app = FastAPI(title="Quottra API", version="0.1.0", **docs_urls(settings.environment))
 
 MIB = 1024 * 1024
 # Taille des requêtes : 2 Mio par défaut ; plus pour les modèles de devis (logo et fond

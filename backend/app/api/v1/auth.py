@@ -69,7 +69,7 @@ def _send_verification_email(user: User) -> None:
     try:
         send_email(
             to=user.email,
-            subject="Confirmez votre adresse e-mail — Quotra",
+            subject="Confirmez votre adresse e-mail — Quottra",
             html=render_template("verify_email.html", verify_url=verify_url),
         )
     except (EmailNotConfigured, smtplib.SMTPException, OSError):
@@ -229,7 +229,7 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
     reset_url = f"{settings.frontend_url}/reset-password?token={token}"
     send_email(
         to=user.email,
-        subject="Réinitialisation de votre mot de passe — Quotra",
+        subject="Réinitialisation de votre mot de passe — Quottra",
         html=render_template("reset_password.html", reset_url=reset_url),
     )
 

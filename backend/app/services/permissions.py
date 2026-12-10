@@ -22,7 +22,7 @@ def require_verified_email(user: User | None) -> None:
     if user is None or user.email_verified_at is None:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Vérifiez votre adresse e-mail avant d'envoyer des e-mails depuis Quotra.",
+            "Vérifiez votre adresse e-mail avant d'envoyer des e-mails depuis Quottra.",
         )
 
 

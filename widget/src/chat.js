@@ -58,7 +58,7 @@ function privacyNotice(config) {
   box.appendChild(document.createTextNode(
     'Vous échangez avec un assistant automatisé (IA). Vos réponses, dont vos coordonnées, sont ' +
       'transmises à ' + company + ', responsable du traitement, pour établir votre devis, via ' +
-      'Quotra (sous-traitant). Ne communiquez pas d\'informations de santé. '
+      'Quottra (sous-traitant). Ne communiquez pas d\'informations de santé. '
   ));
   if (config.privacy_url) {
     const link = document.createElement('a');

@@ -145,7 +145,7 @@ def create_company(
         if not any(has_feature(p, "multi_company") for p in plans):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Fonctionnalité premium : passez au plan Premium pour gérer plusieurs entreprises.",
+                "Fonctionnalité non incluse : passez à l'offre Entreprise pour gérer plusieurs entreprises.",
             )
 
     if payload.metier and not is_known_metier(payload.metier):

@@ -1,8 +1,8 @@
-# Quotra
+# Quottra
 
 > 🛠️ **Projet perso, fait pour le kiff.** Ce n'est pas un produit commercial : je l'ai construit pour apprendre, expérimenter et m'amuser.
 
-**Quotra** est un SaaS B2B pour artisans et PME du bâtiment (peintres, etc.) qui **transforme une
+**Quottra** est un SaaS B2B pour artisans et PME du bâtiment (peintres, etc.) qui **transforme une
 conversation de chat en devis chiffré**. Le client final discute avec un **chatbot** (intégré au site
 de l'entreprise ou via un lien hébergé) ; l'IA qualifie sa demande, et le système génère un **devis
 brouillon** calculé à partir de la **grille tarifaire** de l'entreprise. L'artisan le relit, l'ajuste
@@ -36,7 +36,7 @@ et l'envoie depuis son **dashboard**.
 ## 1. Fonctionnement global
 
 ```
- Client final                     Quotra                                    Artisan
+ Client final                     Quottra                                    Artisan
  ────────────                     ────────                                    ───────
  Site de l'artisan  ─┐
  (widget embarqué)   ├─► POST /api/v1/chat/message ─► LLM : répond en s'appuyant sur

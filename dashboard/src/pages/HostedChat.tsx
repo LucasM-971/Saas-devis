@@ -173,11 +173,11 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
         <p className="bg-slate-50 px-4 py-2 text-center text-[11px] text-slate-400">
           Vous échangez avec un assistant automatisé (IA). Vos réponses, dont vos coordonnées, sont
           transmises à {cfg.companyName}, responsable du traitement, pour établir votre devis, via
-          Quotra (sous-traitant). Ne communiquez pas d'informations de santé.{' '}
+          Quottra (sous-traitant). Ne communiquez pas d'informations de santé.{' '}
           <Link to="/confidentialite" target="_blank" className="underline">
             Vos données et vos droits
           </Link>
-          .{' '}Propulsé par <span className="font-semibold text-slate-500">Quotra</span>
+          .{' '}Propulsé par <span className="font-semibold text-slate-500">Quottra</span>
         </p>
       </div>
     </div>

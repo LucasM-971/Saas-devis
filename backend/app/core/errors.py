@@ -59,8 +59,8 @@ CATALOG: list[tuple[str, int]] = [
     ("Compte de démonstration en lecture seule", 11008),
     # 12xxx abonnement
     ("Quota atteint", 12001),
-    ("Fonctionnalité premium : passez au plan Premium pour personnaliser", 12002),
-    ("Fonctionnalité premium : passez au plan Premium pour gérer plusieurs", 12003),
+    ("Fonctionnalité non incluse : passez à l'offre Pro pour personnaliser", 12002),
+    ("Fonctionnalité non incluse : passez à l'offre Entreprise pour gérer plusieurs", 12003),
     ("Plan inconnu", 12004),
     ("Limite quotidienne d'envois atteinte", 12005),
     # 20xxx entreprises

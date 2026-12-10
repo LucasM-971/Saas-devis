@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Crown, FileUp, ImagePlus, Pipette, RotateCcw, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
+import { buttonClasses } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/Input';
 import { QuoteCanvasEditor } from '@/components/QuoteCanvasEditor';
 import { useApi } from '@/hooks/useApi';
@@ -76,8 +77,9 @@ export function QuoteTemplateEditor() {
         activeMembership.company.insuranceName ||
         activeMembership.company.vatNumber),
   );
-  // Personnalisation réservée au premium
-  const isPremium = activeMembership?.company.plan === 'premium';
+  // Personnalisation incluse à partir de l'offre Pro
+  const canCustomize = activeMembership?.company.plan === 'pro' ||
+    activeMembership?.company.plan === 'entreprise';
   const { data: savedTpl } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const [tab, setTab] = useState<EditorTab>('style');
@@ -148,8 +150,8 @@ export function QuoteTemplateEditor() {
 
   const status = saved_
     ? 'Enregistré'
-    : !isPremium
-      ? 'Enregistrement avec le plan Premium'
+    : !canCustomize
+      ? 'Enregistrement avec l\'offre Pro'
       : dirty
         ? 'Modifications non enregistrées'
         : 'Aucune modification';
@@ -160,7 +162,7 @@ export function QuoteTemplateEditor() {
         <span role="alert" className="text-danger">{saveError}</span>
       ) : (
         <span className="flex items-center gap-2 text-slate-500">
-          {!isPremium ? (
+          {!canCustomize ? (
             <Crown className="size-4 text-amber-600" />
           ) : (
             <span className={cn('size-2 rounded-full', dirty && !saved_ ? 'bg-brand-600' : 'bg-slate-300')} />
@@ -177,8 +179,8 @@ export function QuoteTemplateEditor() {
         size="sm"
         onClick={save}
         loading={saving}
-        disabled={!isPremium || (!dirty && !saved_)}
-        title={isPremium ? undefined : 'Plan Premium requis'}
+        disabled={!canCustomize || (!dirty && !saved_)}
+        title={canCustomize ? undefined : 'Offre Pro requise'}
       >
         {saved_ ? (
           <>
@@ -191,7 +193,7 @@ export function QuoteTemplateEditor() {
     </div>
   );
 
-  return (
+  const editor = (
     <div className="space-y-4">
       {tab === 'layout' && (
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -385,6 +387,37 @@ export function QuoteTemplateEditor() {
           </div>
         </div>
       )}
+    </div>
+  );
+
+  if (canCustomize) return editor;
+
+  // Hors Pro/Entreprise : éditeur visible mais flouté et inactif, avec invitation à changer d'offre.
+  return (
+    <div className="relative">
+      <div inert aria-hidden="true" className="pointer-events-none select-none blur-md">
+        {editor}
+      </div>
+      <div className="absolute inset-0 flex justify-center bg-white/40 px-4">
+        <div
+          role="dialog"
+          aria-labelledby="quote-lock-title"
+          className="sticky top-1/3 mt-[20vh] h-fit w-full max-w-md rounded-card border border-slate-200 bg-white p-6 text-center shadow-lg"
+        >
+          <span className="mx-auto grid size-10 place-items-center rounded-full bg-amber-50">
+            <Crown className="size-5 text-amber-600" />
+          </span>
+          <h2 id="quote-lock-title" className="mt-4 text-base font-semibold text-slate-900">
+            Personnalisation du devis réservée aux offres Pro et Entreprise
+          </h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Ajoutez votre logo, vos couleurs et votre propre mise en page sur les devis envoyés à vos clients.
+          </p>
+          <Link to="/app/subscription" className={buttonClasses('primary', 'md', 'mt-5 w-full')}>
+            Changer votre abonnement
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

@@ -49,7 +49,7 @@ function Reveal({
 
 // ─── Logo : wordmark seul ──────────────────────────────────────────────────────
 
-function QuotraLogo({ inverted = false }: { inverted?: boolean }) {
+function QuottraLogo({ inverted = false }: { inverted?: boolean }) {
   return (
     <span
       className={cn(
@@ -60,7 +60,7 @@ function QuotraLogo({ inverted = false }: { inverted?: boolean }) {
       <svg viewBox="0 0 24 24" className="size-5 text-orange-600" fill="none" aria-hidden="true">
         <path d="M6 7h11M6 12h13M6 17h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      Quotra
+      Quottra
     </span>
   );
 }
@@ -69,18 +69,18 @@ function QuotraLogo({ inverted = false }: { inverted?: boolean }) {
 
 const STEPS = [
   {
-    title: 'Le widget recueille la demande',
-    desc: 'Type de travaux, surface, adresse',
+    title: 'Votre client décrit son projet',
+    desc: 'Sur votre site, à toute heure : travaux, surface, code postal, coordonnées',
     icon: MessageSquare,
   },
   {
-    title: 'Le devis est chiffré avec vos prix',
-    desc: 'Depuis votre grille, sans montant inventé',
+    title: 'Votre grille calcule le prix',
+    desc: "Au centime près, avec vos tarifs. L'IA ne fixe jamais un montant",
     icon: Calculator,
   },
   {
     title: 'Vous relisez et envoyez',
-    desc: 'En un clic',
+    desc: 'Le brouillon vous attend. Un clic, et votre client a son devis',
     icon: Send,
   },
 ] as const;
@@ -183,7 +183,7 @@ function Header() {
       >
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center px-6 md:grid-cols-[1fr_auto_1fr]">
           <Link to="/" className="shrink-0">
-            <QuotraLogo />
+            <QuottraLogo />
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex">
@@ -209,7 +209,7 @@ function Header() {
                   Se connecter
                 </Link>
                 <Link to="/register" className={cn(btnDark, 'h-9 px-4 text-sm')}>
-                  Démarrer gratuitement
+                  Essai gratuit 14 jours
                 </Link>
               </>
             )}
@@ -253,7 +253,7 @@ function Header() {
                       Se connecter
                     </Link>
                     <Link to="/register" className={cn(btnDark, 'h-10 text-sm')}>
-                      Démarrer gratuitement
+                      Essai gratuit 14 jours
                     </Link>
                   </>
                 )}
@@ -284,15 +284,15 @@ function Hero() {
         <div className="animate-enter flex min-w-0 flex-col items-center">
           <p className="text-sm text-white/85">Pour les artisans du bâtiment</p>
           <h1 className="mt-4 text-balance text-4xl font-medium leading-[1.1] tracking-tight text-white lg:text-5xl" style={{ textShadow: '0 2px 12px rgb(0 0 0 / 0.35)' }}>
-            Vos visiteurs décrivent leurs travaux, vous recevez le devis chiffré
+            Vos visiteurs repartent avec un devis, même à 22 h
           </h1>
           <p className="mt-6 max-w-xl text-pretty text-lg text-white/90">
-            Le chatbot recueille la demande, votre grille fait le calcul
+            Un assistant sur votre site prend la demande, votre grille de prix calcule le devis. Vous n'avez plus qu'à relire et envoyer.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
             <Link to="/register" className={cn(btnPrimary, 'h-12 px-6 text-base')}>
-              Démarrer gratuitement
+              Essai gratuit 14 jours
             </Link>
             <a
               href="#demo"
@@ -349,7 +349,7 @@ function Steps() {
   return (
     <section id="fonctionnement" className="bg-white py-24">
       <div className="mx-auto max-w-6xl px-6">
-        <SectionHead title="Comment ça marche" />
+        <SectionHead title="Comment ça marche" lead="Vous gardez la main sur chaque devis, sans passer vos soirées à les rédiger" />
 
         <ol className="mt-12 grid gap-px overflow-hidden rounded-[4px] border border-stone-900/10 bg-stone-900/10 sm:grid-cols-3">
           {STEPS.map(({ title, desc, icon: Icon }, i) => (
@@ -368,11 +368,47 @@ function Steps() {
   );
 }
 
+const PROMISES = [
+  {
+    title: 'Aucun prix inventé',
+    desc: "L'IA comprend la demande, votre grille calcule. Mêmes informations, même devis, au centime près.",
+  },
+  {
+    title: 'Aucune demande perdue',
+    desc: "Service non proposé, zone non desservie, information manquante : la demande devient un prospect, avec la raison.",
+  },
+  {
+    title: 'Vous gardez votre logiciel',
+    desc: 'Quottra prend la demande et prépare le devis. Votre outil de facturation reste le même.',
+  },
+] as const;
+
+function Promises() {
+  return (
+    <section className="border-t border-stone-900/10 bg-white py-24">
+      <div className="mx-auto max-w-6xl px-6">
+        <SectionHead
+          title="Une IA qui ne touche pas à vos prix"
+          lead="Les autres outils vous aident à rédiger vos devis. Quottra les prépare avant même que vous ouvriez votre ordinateur."
+        />
+        <ul className="mt-12 grid gap-px overflow-hidden rounded-[4px] border border-stone-900/10 bg-stone-900/10 sm:grid-cols-3">
+          {PROMISES.map((p) => (
+            <li key={p.title} className="bg-white p-6 sm:p-8">
+              <h3 className="font-medium text-stone-900">{p.title}</h3>
+              <p className="mt-2 text-sm text-stone-600">{p.desc}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 function Metiers() {
   return (
     <section id="metiers" className="border-t border-stone-900/10 bg-stone-50 py-24">
       <div className="mx-auto max-w-6xl px-6">
-        <SectionHead title="Votre métier, votre unité de prix" />
+        <SectionHead title="Votre métier, votre unité de prix" lead="Au m², au point, à l'unité ou au forfait : le devis suit votre façon de chiffrer" />
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {METIERS.map((m) => (
@@ -410,7 +446,7 @@ function Metiers() {
 // Renseigner DEMO_VIDEO_SRC (ex. '/landing/dashboard-demo.mp4') suffit à basculer.
 const DEMO_VIDEO_SRC: string | null = null;
 const DEMO_POSTER_SRC = '/landing/dashboard-demo.webp';
-const DEMO_MEDIA_LABEL = "Tableau de bord Quotra : demandes en attente, devis à valider, derniers devis et répartition par statut";
+const DEMO_MEDIA_LABEL = "Tableau de bord Quottra : demandes en attente, devis à valider, derniers devis et répartition par statut";
 
 function DemoMedia({ large = false }: { large?: boolean }) {
   const cls = cn('block h-auto w-full', large ? 'max-h-[90dvh] !w-auto max-w-[96vw]' : 'aspect-[16/10] object-cover object-left-top');
@@ -542,52 +578,35 @@ function DemoSection() {
   );
 }
 
-// Offres servies par l'API (Premium offert pendant la bêta), plus une offre
-// Entreprise illustrative ajoutée côté front.
+// Offres servies par l'API (prix et capacités viennent de features.py).
 type PlanCard = {
   id: string;
   name: string;
   tagline: string;
   price: string;
+  basePrice: string;
   period: string;
   cta: string;
   features: readonly string[];
   featured: boolean;
 };
 
-const ENTERPRISE_PLAN: PlanCard = {
-  id: 'entreprise',
-  name: 'Entreprise',
-  tagline: 'Pour les groupes et les structures multi-agences',
-  price: '89 €',
-  period: 'HT par mois',
-  cta: 'Nous contacter',
-  features: [
-    'Tout Premium inclus',
-    "Jusqu'à 10 agences",
-    'Export comptable et accès API',
-    'Accompagnement à la mise en place',
-  ],
-  featured: false,
-};
-
 function Pricing() {
+  const { isAuthenticated } = useAuth();
   const { data: plans } = useApi<PublicPlan[]>('/api/v1/billing/plans');
   if (!plans || plans.length === 0) return null;
 
-  const cards: PlanCard[] = [
-    ...plans.map((plan) => ({
-      id: String(plan.id),
-      name: plan.name,
-      tagline: plan.tagline,
-      price: '0 €',
-      period: plan.featured ? 'pendant la bêta' : 'par mois',
-      cta: plan.featured ? `Choisir ${plan.name}` : 'Démarrer',
-      features: plan.features,
-      featured: plan.featured,
-    })),
-    ENTERPRISE_PLAN,
-  ];
+  const cards: PlanCard[] = plans.map((plan) => ({
+    id: String(plan.id),
+    name: plan.name,
+    tagline: plan.tagline,
+    price: `${plan.priceYearly} €`,
+    basePrice: `${plan.priceMonthly} €`,
+    period: 'HT / mois, facturé à l\'année',
+    cta: plan.featured ? 'Essayer 14 jours gratuitement' : `Choisir ${plan.name}`,
+    features: plan.features,
+    featured: plan.featured,
+  }));
 
   return (
     <section id="tarifs" className="bg-stone-50 py-24">
@@ -623,7 +642,11 @@ function Pricing() {
                 </h3>
                 <p className="mx-auto mt-2 min-h-10 max-w-[24ch] text-balance text-sm text-stone-600">{plan.tagline}</p>
 
-                <p className="mt-6 flex items-baseline justify-center gap-2">
+                <p className="mt-6 flex flex-wrap items-baseline justify-center gap-x-2">
+                  <s className="font-mono text-lg tabular-nums text-stone-400">
+                    <span className="sr-only">au lieu de </span>
+                    {plan.basePrice}
+                  </s>
                   <span
                     className={cn(
                       'font-mono tabular-nums text-stone-900',
@@ -636,7 +659,8 @@ function Pricing() {
                 </p>
 
                 <Link
-                  to="/register"
+                  // Connecté : choix de l'offre et paiement depuis la page Abonnement.
+                  to={isAuthenticated ? `/app/subscription?plan=${plan.id}` : '/register'}
                   className={cn(
                     'mt-8 w-full',
                     isFeatured
@@ -664,9 +688,8 @@ function Pricing() {
           })}
         </div>
         <p className="mx-auto mt-10 max-w-2xl text-center text-sm text-stone-500">
-          Pendant la bêta, l'offre Premium est gratuite. Vous serez prévenu au moins 30 jours
-          avant la fin de la bêta, avec le prix applicable ; aucun paiement ne sera demandé sans
-          votre accord. Prix indiqués hors taxes,{' '}
+          Essai gratuit de 14 jours, sans engagement. Paiement mensuel, ou annuel avec environ
+          2 mois offerts. Prix indiqués hors taxes,{' '}
           <Link to="/cgu" className="underline">voir les CGV</Link>.
         </p>
       </div>
@@ -686,10 +709,10 @@ function CtaBand() {
       />
       <div className="relative mx-auto max-w-6xl px-6">
         <h2 className="max-w-xl text-3xl font-medium tracking-tight text-white sm:text-4xl">
-          Répondez à vos prospects en quelques minutes, pas en plusieurs jours
+          Le premier artisan qui répond décroche souvent le chantier. Soyez celui-là.
         </h2>
         <Link to="/register" className={cn(btnPrimary, 'mt-8 h-12 px-6 text-base')}>
-          Démarrer gratuitement
+          Essayer 14 jours gratuitement
         </Link>
       </div>
     </section>
@@ -703,8 +726,8 @@ function Footer() {
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="grid gap-8 sm:grid-cols-3 sm:gap-12">
           <div>
-            <QuotraLogo />
-            <p className="mt-3 text-sm text-stone-500">Le devis automatisé pour les artisans</p>
+            <QuottraLogo />
+            <p className="mt-3 text-sm text-stone-500">Vos visiteurs repartent avec un devis</p>
           </div>
 
           <div>
@@ -733,7 +756,7 @@ function Footer() {
           </div>
         </div>
 
-        <p className="mt-12 border-t border-stone-900/10 pt-6 text-sm text-stone-400">© 2026 Quotra</p>
+        <p className="mt-12 border-t border-stone-900/10 pt-6 text-sm text-stone-400">© 2026 Quottra</p>
       </div>
     </footer>
   );
@@ -751,6 +774,7 @@ export default function Landing() {
         <MetricsBar />
       </div>
       <Steps />
+      <Promises />
       <Metiers />
       <DemoSection />
       <Pricing />

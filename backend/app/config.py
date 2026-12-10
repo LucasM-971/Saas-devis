@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = False
     # E-mails : "console" (dev, affiche dans les logs) ou "smtp" (production).
     email_mode: str = "console"
-    email_from: str = "Quotra <no-reply@quotra.com>"
+    email_from: str = "Quottra <no-reply@quotra.com>"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: int = 8
     # Sentry activé si un DSN est fourni
     sentry_dsn: str = ""
+    # Paiement en ligne Stripe : sans clé, le changement d'offre reste simulé (dev, tests).
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    # Calcul de la TVA par Stripe Tax (à activer une fois Stripe Tax configuré).
+    stripe_automatic_tax: bool = False
 
     # Refuse de démarrer en prod avec une clé faible
     @model_validator(mode="after")

@@ -20,9 +20,9 @@ Remplir une fiche dans le registre des violations (ci-dessous) :
 
 ## 3. Sous 72 h : notifier
 
-- **Les artisans concernés** (Quotra est leur sous-traitant, art. 33.2) : « dans les meilleurs
+- **Les artisans concernés** (Quottra est leur sous-traitant, art. 33.2) : « dans les meilleurs
   délais », par email au propriétaire de chaque entreprise, avec les éléments de la fiche.
-- **La CNIL** pour les données dont Quotra est responsable (comptes artisans), sauf risque
+- **La CNIL** pour les données dont Quottra est responsable (comptes artisans), sauf risque
   improbable : téléservice notifications.cnil.fr.
 - **Les personnes concernées** si le risque est élevé (art. 34) — pour les particuliers, en
   accord avec l'artisan responsable.

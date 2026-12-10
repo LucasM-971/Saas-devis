@@ -1,0 +1,211 @@
+"""Abonnements Stripe : Checkout, portail client et synchronisation par webhook.
+
+Les prix sont retrouvés par lookup_key (quotra_<plan>_<monthly|yearly>) : aucun
+identifiant de prix à recopier dans la configuration. Le plan d'une entreprise
+n'est modifié que par les webhooks (source de vérité : Stripe).
+"""
+
+import logging
+
+import stripe
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models import Company
+from app.models.company import PLANS
+from app.services import audit_service
+from app.services.features import DEFAULT_PLAN
+
+log = logging.getLogger(__name__)
+
+INTERVALS = ("monthly", "yearly")
+# Statuts où l'abonnement donne accès à l'offre payée.
+_ACTIVE_STATUSES = {"active", "trialing", "past_due"}
+
+
+def enabled() -> bool:
+    return bool(settings.stripe_secret_key)
+
+
+def _key() -> str:
+    return settings.stripe_secret_key
+
+
+def lookup_key(plan: str, interval: str) -> str:
+    return f"quotra_{plan}_{interval}"
+
+
+def _price_id(plan: str, interval: str) -> str:
+    prices = stripe.Price.list(lookup_keys=[lookup_key(plan, interval)], active=True, api_key=_key())
+    if not prices.data:
+        raise LookupError(f"Prix Stripe introuvable : {lookup_key(plan, interval)}")
+    return prices.data[0].id
+
+
+def _ensure_customer(db: Session, company: Company, email: str | None) -> str:
+    if company.stripe_customer_id:
+        return company.stripe_customer_id
+    customer = stripe.Customer.create(
+        name=company.name,
+        email=company.contact_email or email,
+        metadata={"company_id": str(company.id)},
+        api_key=_key(),
+    )
+    company.stripe_customer_id = customer.id
+    db.commit()
+    return customer.id
+
+
+def _return_url(status: str) -> str:
+    return f"{settings.frontend_url.rstrip('/')}/app/subscription?checkout={status}"
+
+
+def create_checkout_url(
+    db: Session, company: Company, plan: str, interval: str, email: str | None
+) -> str:
+    customer_id = _ensure_customer(db, company, email)
+    params: dict = {
+        "mode": "subscription",
+        "customer": customer_id,
+        "client_reference_id": str(company.id),
+        "line_items": [{"price": _price_id(plan, interval), "quantity": 1}],
+        "subscription_data": {"metadata": {"company_id": str(company.id)}},
+        # Stripe remplace {CHECKOUT_SESSION_ID} : la page de retour peut vérifier le paiement.
+        "success_url": _return_url("success") + "&session_id={CHECKOUT_SESSION_ID}",
+        "cancel_url": _return_url("cancel"),
+        "allow_promotion_codes": True,
+        "billing_address_collection": "required",
+        "tax_id_collection": {"enabled": True},
+        "customer_update": {"name": "auto", "address": "auto"},
+    }
+    if settings.stripe_automatic_tax:
+        params["automatic_tax"] = {"enabled": True}
+    session = stripe.checkout.Session.create(**params, api_key=_key())
+    return session.url
+
+
+def change_subscription_price(company: Company, plan: str, interval: str) -> None:
+    """Abonnement existant : change de prix avec prorata (le webhook met le plan à jour)."""
+    sub = stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key())
+    item_id = sub["items"]["data"][0]["id"]
+    stripe.Subscription.modify(
+        sub.id,
+        items=[{"id": item_id, "price": _price_id(plan, interval)}],
+        proration_behavior="create_prorations",
+        cancel_at_period_end=False,
+        api_key=_key(),
+    )
+
+
+def confirm_checkout(db: Session, company: Company, session_id: str) -> bool:
+    """Retour de Checkout : synchronise l'abonnement sans attendre le webhook.
+
+    Renvoie True si l'abonnement est actif. Lève LookupError si la session
+    n'appartient pas à l'entreprise.
+    """
+    session = _as_dict(
+        stripe.checkout.Session.retrieve(session_id, expand=["subscription"], api_key=_key())
+    )
+    if session.get("client_reference_id") != str(company.id):
+        raise LookupError("Session Stripe d'une autre entreprise")
+    sub = session.get("subscription")
+    if session.get("status") != "complete" or not isinstance(sub, dict):
+        return False
+    _sync_subscription(db, sub, deleted=False)
+    return sub.get("status") in _ACTIVE_STATUSES
+
+
+def has_live_subscription(company: Company) -> bool:
+    if not company.stripe_subscription_id:
+        return False
+    sub = stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key())
+    return sub.status in _ACTIVE_STATUSES
+
+
+def create_portal_url(company: Company) -> str:
+    session = stripe.billing_portal.Session.create(
+        customer=company.stripe_customer_id,
+        return_url=_return_url("portal"),
+        api_key=_key(),
+    )
+    return session.url
+
+
+# ─── Webhooks ────────────────────────────────────────────────────────────────
+
+
+def parse_event(payload: bytes, signature: str | None):
+    """Vérifie la signature ; lève ValueError / SignatureVerificationError sinon."""
+    if not settings.stripe_webhook_secret:
+        raise ValueError("STRIPE_WEBHOOK_SECRET manquant")
+    return stripe.Webhook.construct_event(payload, signature or "", settings.stripe_webhook_secret)
+
+
+def _company_for(db: Session, metadata: dict | None, customer_id: str | None) -> Company | None:
+    company_id = (metadata or {}).get("company_id")
+    if company_id and str(company_id).isdigit():
+        company = db.get(Company, int(company_id))
+        if company is not None:
+            return company
+    if customer_id:
+        return db.scalar(select(Company).where(Company.stripe_customer_id == customer_id))
+    return None
+
+
+def _plan_of(subscription) -> str | None:
+    items = subscription["items"]["data"]
+    if not items:
+        return None
+    price = items[0]["price"]
+    plan = (price.get("metadata") or {}).get("plan")
+    if plan not in PLANS:
+        key = price.get("lookup_key") or ""
+        plan = next((p for p in PLANS if key.startswith(f"quotra_{p}_")), None)
+    return plan
+
+
+def _sync_subscription(db: Session, subscription, deleted: bool) -> None:
+    company = _company_for(db, subscription.get("metadata"), subscription.get("customer"))
+    if company is None:
+        log.warning("Webhook Stripe : entreprise introuvable pour %s", subscription.get("id"))
+        return
+    # Ignore les événements d'un ancien abonnement remplacé.
+    if company.stripe_subscription_id and company.stripe_subscription_id != subscription["id"]:
+        if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
+            return
+    company.stripe_customer_id = company.stripe_customer_id or subscription.get("customer")
+
+    if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
+        new_plan = DEFAULT_PLAN
+        if deleted:
+            company.stripe_subscription_id = None
+    else:
+        company.stripe_subscription_id = subscription["id"]
+        new_plan = _plan_of(subscription) or company.plan
+
+    if new_plan != company.plan:
+        company.plan = new_plan
+        audit_service.record(
+            db, company_id=company.id, type_="pricing",
+            action="a changé l'abonnement (Stripe)", target=new_plan, actor="Stripe",
+        )
+    db.commit()
+
+
+def _as_dict(obj) -> dict:
+    # Les objets stripe-python récents ne sont plus des dict : on travaille sur du JSON brut.
+    return obj.to_dict() if hasattr(obj, "to_dict") else obj
+
+
+def handle_event(db: Session, event) -> None:
+    event = _as_dict(event)
+    obj = event["data"]["object"]
+    etype = event["type"]
+    if etype == "checkout.session.completed" and obj.get("mode") == "subscription":
+        sub = stripe.Subscription.retrieve(obj["subscription"], api_key=_key())
+        _sync_subscription(db, _as_dict(sub), deleted=False)
+    elif etype in ("customer.subscription.created", "customer.subscription.updated"):
+        _sync_subscription(db, obj, deleted=False)
+    elif etype == "customer.subscription.deleted":
+        _sync_subscription(db, obj, deleted=True)

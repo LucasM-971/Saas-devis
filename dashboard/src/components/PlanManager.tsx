@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Crown, Sparkles } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Check, CreditCard } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -7,13 +8,71 @@ import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { PlanInfo } from '@/types';
+import type { Plan, PlanInfo } from '@/types';
 
-// Libellés des fonctionnalités premium affichés sur la page Abonnement.
-const FEATURE_LABELS: Record<string, string> = {
-  unlimited_quotes: 'Devis illimités (10/mois en gratuit)',
-  quote_customization: 'Personnalisation du modèle de devis (logo, couleurs, mise en page)',
-  multi_company: 'Plusieurs espaces entreprise',
+// Offres dans l'ordre croissant : prix HT mensuel, équivalent mensuel en annuel et contenu.
+const PLANS: {
+  id: Plan;
+  name: string;
+  price: number;
+  yearly: number;
+  includes: string[];
+}[] = [
+  {
+    id: 'essentiel',
+    name: 'Essentiel',
+    price: 29,
+    yearly: 19,
+    includes: [
+      '40 devis par mois',
+      'Assistant IA qui qualifie vos demandes',
+      'Page de demande de devis en ligne',
+      'Suivi des prospects',
+      'Devis PDF prêts à envoyer',
+    ],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    price: 59,
+    yearly: 49,
+    includes: [
+      '200 devis par mois',
+      'Assistant IA qui qualifie vos demandes',
+      'Page de demande de devis en ligne',
+      'Suivi des prospects',
+      'Devis PDF prêts à envoyer',
+      'Devis à vos couleurs, avec votre logo',
+      'Mise en page du devis personnalisable',
+      'Support prioritaire',
+    ],
+  },
+  {
+    id: 'entreprise',
+    name: 'Entreprise',
+    price: 129,
+    yearly: 109,
+    includes: [
+      'Devis illimités',
+      'Assistant IA qui qualifie vos demandes',
+      'Page de demande de devis en ligne',
+      'Suivi des prospects',
+      'Devis PDF prêts à envoyer',
+      'Devis à vos couleurs, avec votre logo',
+      'Mise en page du devis personnalisable',
+      'Plusieurs espaces entreprise',
+      'Un seul compte pour toutes vos sociétés',
+      'Support prioritaire',
+    ],
+  },
+];
+
+const RECOMMENDED: Plan = 'pro';
+
+type Interval = 'monthly' | 'yearly';
+
+const CHECKOUT_MESSAGES: Record<string, string> = {
+  cancel: 'Paiement annulé : votre offre n\'a pas changé.',
 };
 
 // Abonnement de l'entreprise active ; modifiable par l'owner.
@@ -22,15 +81,45 @@ export function PlanManager() {
   const { data: plan, loading, error, refetch } = useApi<PlanInfo>('/api/v1/billing/plan');
   const [changing, setChanging] = useState(false);
   const [changeError, setChangeError] = useState('');
+  const [interval, setBillingInterval] = useState<Interval>('yearly');
+  const [params, setParams] = useSearchParams();
+  const checkoutStatus = params.get('checkout');
   const isOwner = activeMembership?.role === 'owner';
 
-  const changePlan = async (target: 'free' | 'premium') => {
+  const redirectTo = async (path: string, body?: unknown) => {
+    const { url } = await api.post<{ url: string | null }>(path, body);
+    if (url) {
+      window.location.assign(url);
+      return true;
+    }
+    return false;
+  };
+
+  const changePlan = async (target: Plan) => {
     setChanging(true);
     setChangeError('');
     try {
-      await api.post('/api/v1/billing/plan', { plan: target });
+      if (plan?.onlinePayment) {
+        // Sans abonnement : redirection vers Stripe Checkout. Sinon : changement au prorata.
+        if (await redirectTo('/api/v1/billing/checkout', { plan: target, interval })) return;
+        window.setTimeout(refetch, 2000);
+      } else {
+        await api.post('/api/v1/billing/plan', { plan: target });
+      }
       await refreshSession();
       refetch();
+    } catch (e) {
+      setChangeError(userMessage(e));
+    } finally {
+      setChanging(false);
+    }
+  };
+
+  const openPortal = async () => {
+    setChanging(true);
+    setChangeError('');
+    try {
+      await redirectTo('/api/v1/billing/portal');
     } catch (e) {
       setChangeError(userMessage(e));
     } finally {
@@ -42,101 +131,181 @@ export function PlanManager() {
   if (error || !plan)
     return <p className="py-10 text-center text-sm text-danger">Impossible de charger l'abonnement.</p>;
 
-  const isPremium = plan.plan === 'premium';
+  const current = PLANS.find((p) => p.id === plan.plan) ?? PLANS[0];
   const { used, limit } = plan.quoteQuota;
 
+  const online = plan.onlinePayment;
+  // Premier abonnement payant : l'offre actuelle n'est pas encore payée.
+  const firstSubscription = online && !plan.hasSubscription;
+
+  const currentIndex = PLANS.indexOf(current);
+  const yearly = online && interval === 'yearly';
+
   return (
-    <div className="flex max-w-xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
+      {checkoutStatus && CHECKOUT_MESSAGES[checkoutStatus] && (
+        <div
+          role="status"
+          className={cn(
+            'flex items-start justify-between gap-3 rounded-lg px-4 py-3 text-sm',
+            'bg-slate-100 text-slate-700',
+          )}
+        >
+          {CHECKOUT_MESSAGES[checkoutStatus]}
+          <button
+            type="button"
+            className="text-xs underline focus-visible:outline-2 focus-visible:outline-brand-600"
+            onClick={() => setParams({}, { replace: true })}
+          >
+            Fermer
+          </button>
+        </div>
+      )}
+
+      {/* Situation actuelle : offre et consommation du mois */}
       <Card>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-slate-900">
-                Plan {isPremium ? 'Premium' : 'Gratuit'}
-              </h2>
-              {isPremium ? (
-                <Badge tone="brand">
-                  <Crown className="size-3" /> Premium
-                </Badge>
-              ) : (
-                <Badge tone="slate">Gratuit</Badge>
+            <p className="text-sm text-slate-500">Votre offre</p>
+            <p className="mt-0.5 text-lg font-semibold text-slate-900">
+              {current.name}
+              {firstSubscription && (
+                <span className="ml-2 text-sm font-normal text-slate-500">non souscrite</span>
               )}
-            </div>
-            <p className="mt-1 text-sm text-slate-500">
-              {isPremium
-                ? 'Toutes les fonctionnalités sont débloquées pour cette entreprise.'
-                : 'Passez au plan Premium pour débloquer toutes les fonctionnalités.'}
             </p>
           </div>
-        </div>
-
-        {/* Quota de devis du mois */}
-        <div className="mt-5 rounded-lg bg-slate-50 p-4">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium text-slate-700">Devis créés ce mois-ci</span>
-            <span className="tabular-nums text-slate-500">
-              {used}
-              {limit !== null ? ` / ${limit}` : ' · illimité'}
-            </span>
-          </div>
-          {limit !== null && (
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
-              <div
-                className={cn('h-full rounded-full', used >= limit ? 'bg-rose-500' : 'bg-brand-600')}
-                style={{ width: `${Math.min(100, (used / limit) * 100)}%` }}
-              />
+          <div className="min-w-56 flex-1 sm:max-w-sm">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-500">Devis créés ce mois-ci</span>
+              <span className="font-medium tabular-nums text-slate-900">
+                {used}
+                {limit !== null ? ` sur ${limit}` : ' (illimité)'}
+              </span>
             </div>
-          )}
-        </div>
-
-        {/* Fonctionnalités */}
-        <ul className="mt-5 space-y-2.5">
-          {Object.entries(FEATURE_LABELS).map(([key, label]) => {
-            const enabled = plan.features[key];
-            return (
-              <li key={key} className="flex items-center gap-2.5 text-sm">
-                <span
+            {limit !== null && (
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+                <div
                   className={cn(
-                    'grid size-5 shrink-0 place-items-center rounded-full',
-                    enabled ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400',
+                    'h-full origin-left rounded-full',
+                    used >= limit ? 'bg-rose-500' : 'bg-brand-600',
                   )}
-                >
-                  {enabled ? <Check className="size-3" /> : <Crown className="size-3" />}
-                </span>
-                <span className={enabled ? 'text-slate-700' : 'text-slate-400'}>{label}</span>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
-          {isPremium ? (
-            <Button
-              variant="secondary"
-              onClick={() => changePlan('free')}
-              loading={changing}
-              disabled={!isOwner}
-            >
-              Repasser en gratuit
-            </Button>
-          ) : (
-            <Button onClick={() => changePlan('premium')} loading={changing} disabled={!isOwner}>
-              <Sparkles className="size-4" />
-              Passer au plan Premium
+                  style={{ transform: `scaleX(${Math.min(1, used / limit)})` }}
+                />
+              </div>
+            )}
+          </div>
+          {online && plan.hasSubscription && (
+            <Button variant="secondary" onClick={openPortal} loading={changing} disabled={!isOwner}>
+              <CreditCard className="size-4" /> Factures et moyen de paiement
             </Button>
           )}
-          {!isOwner && (
-            <span className="text-xs text-slate-400">
-              Seul le propriétaire peut changer d'abonnement.
-            </span>
-          )}
-          {changeError && <span role="alert" className="text-sm text-danger">{changeError}</span>}
         </div>
-        <p className="mt-3 text-xs text-slate-400">
-          Le paiement en ligne (Stripe) arrive bientôt : le changement de plan est immédiat et sans
-          facturation pendant la bêta.
-        </p>
       </Card>
+
+      {/* Comparatif des offres */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-900">
+          {firstSubscription ? 'Choisissez votre offre' : 'Changer d\'offre'}
+        </h2>
+        {online && (
+          <div
+            role="radiogroup"
+            aria-label="Facturation"
+            className="inline-flex rounded-lg bg-slate-100 p-1 text-sm"
+          >
+            {(['yearly', 'monthly'] as const).map((i) => (
+              <button
+                key={i}
+                type="button"
+                role="radio"
+                aria-checked={interval === i}
+                onClick={() => setBillingInterval(i)}
+                className={cn(
+                  'rounded-md px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-brand-600',
+                  interval === i ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700',
+                )}
+              >
+                {i === 'monthly' ? 'Mensuel' : 'Annuel (−15 %)'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {PLANS.map((p, index) => {
+          const isCurrent = p.id === current.id && !firstSubscription;
+          const upgrade = index > currentIndex;
+          const price = yearly ? p.yearly : p.price;
+          const label = firstSubscription
+            ? `Choisir ${p.name}`
+            : upgrade
+              ? `Passer à ${p.name}`
+              : `Revenir à ${p.name}`;
+          return (
+            <section
+              key={p.id}
+              aria-label={`Offre ${p.name}`}
+              className={cn(
+                'flex flex-col rounded-xl border bg-white p-6',
+                isCurrent ? 'border-brand-600 ring-1 ring-brand-600' : 'border-slate-200',
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-slate-900">{p.name}</h3>
+                {isCurrent ? (
+                  <Badge tone="brand">Offre actuelle</Badge>
+                ) : (
+                  p.id === RECOMMENDED && <Badge tone="brand">Recommandé</Badge>
+                )}
+              </div>
+              <p className="mt-5 flex items-baseline gap-1">
+                {yearly && (
+                  <s className="mr-1 text-lg tabular-nums text-slate-400">
+                    <span className="sr-only">au lieu de </span>
+                    {p.price} €
+                  </s>
+                )}
+                <span className="text-3xl font-semibold tabular-nums text-slate-900">{price} €</span>
+                <span className="text-sm text-slate-500">HT / mois</span>
+              </p>
+              <ul className={'mt-5 flex-1 space-y-2.5 text-sm text-slate-700'}>
+                {p.includes.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-6">
+                {isCurrent ? (
+                  <p className="py-2 text-center text-sm text-slate-500">Votre offre en cours</p>
+                ) : (
+                  <Button
+                    className="w-full justify-center"
+                    variant={upgrade || firstSubscription ? undefined : 'secondary'}
+                    onClick={() => changePlan(p.id)}
+                    loading={changing}
+                    disabled={!isOwner}
+                  >
+                    {label}
+                  </Button>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-col gap-1 text-xs text-slate-400">
+        {!isOwner && <p>Seul le propriétaire de l'entreprise peut changer d'abonnement.</p>}
+        {changeError && <p role="alert" className="text-sm text-danger">{changeError}</p>}
+        <p>
+          {online
+            ? 'Paiement sécurisé par Stripe. Sans engagement : résiliable à tout moment depuis « Factures et moyen de paiement ».'
+            : 'Paiement en ligne non configuré : le changement d\'offre est immédiat et sans facturation.'}
+        </p>
+      </div>
     </div>
   );
 }

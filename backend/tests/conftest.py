@@ -34,6 +34,14 @@ def _provider_anthropic(monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "anthropic")
 
 
+# Stripe désactivé par défaut : on ignore les clés du .env local.
+# Les tests qui en ont besoin l'activent eux-mêmes (fixture stripe_on).
+@pytest.fixture(autouse=True)
+def _sans_stripe(monkeypatch):
+    monkeypatch.setattr(settings, "stripe_secret_key", "")
+    monkeypatch.setattr(settings, "stripe_webhook_secret", "")
+
+
 # Clé d'au moins 32 octets : PyJWT avertit en dessous pour HS256, et le .env local
 # peut contenir une clé de dev plus courte.
 @pytest.fixture(autouse=True)

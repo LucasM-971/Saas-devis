@@ -341,7 +341,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     db.flush()
     _record_ai_version(db, quote, result)
     audit_service.record(
-        db, company_id=company.id, type_="ai", actor="IA Quotra",
+        db, company_id=company.id, type_="ai", actor="IA Quottra",
         action=audit_action, target=quote.reference,
     )
     db.commit()

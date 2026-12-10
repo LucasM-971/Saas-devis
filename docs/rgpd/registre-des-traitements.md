@@ -1,4 +1,4 @@
-# Registre des traitements — Quotra
+# Registre des traitements — Quottra
 
 Registre tenu au titre de l'article 30 du RGPD. À relire et compléter (champs `[À COMPLÉTER]`),
 puis à mettre à jour à chaque nouveau traitement, sous-traitant ou changement de durée.
@@ -10,7 +10,7 @@ Dernière mise à jour : 2026-12-02.
 - Responsable de traitement / sous-traitant : [raison sociale, adresse, SIREN — À COMPLÉTER]
 - Contact RGPD : [email — À COMPLÉTER] — DPO : [désigné ou non — À COMPLÉTER]
 
-## Partie A — Traitements dont Quotra est responsable (art. 30.1)
+## Partie A — Traitements dont Quottra est responsable (art. 30.1)
 
 ### A1. Gestion des comptes clients (artisans)
 
@@ -20,7 +20,7 @@ Dernière mise à jour : 2026-12-02.
 | Base légale | Exécution du contrat (art. 6.1.b) |
 | Personnes | Utilisateurs professionnels et membres invités |
 | Données | Email, nom, prénom, mot de passe haché (bcrypt), rôle, préférences, version et date d'acceptation des CGU |
-| Destinataires | Équipe Quotra ; hébergeur ; prestataire email |
+| Destinataires | Équipe Quottra ; hébergeur ; prestataire email |
 | Durée | Durée du contrat ; suppression à la demande (Réglages › Données) |
 | Sécurité | Voir section C |
 
@@ -33,7 +33,7 @@ Dernière mise à jour : 2026-12-02.
 | Données | Auteur, action, cible, date |
 | Durée | 12 mois (purge automatique `scripts/purge_donnees.py`) ; nom de l'auteur anonymisé à la suppression de son compte |
 
-### A3. Prospection commerciale B2B de Quotra
+### A3. Prospection commerciale B2B de Quottra
 
 [À COMPLÉTER si des emails commerciaux sont envoyés aux artisans — sinon supprimer.]
 

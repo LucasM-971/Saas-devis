@@ -6,8 +6,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 from app.models.base import IdMixin, TimestampMixin
 
-# Tiers d'abonnement (Stripe gelé : le passage premium est simulé côté API).
-PLANS = ("free", "premium")
+# Offres d'abonnement ; payées via Stripe quand STRIPE_SECRET_KEY est défini.
+PLANS = ("essentiel", "pro", "entreprise")
 
 
 class Company(IdMixin, TimestampMixin, Base):
@@ -24,8 +24,11 @@ class Company(IdMixin, TimestampMixin, Base):
     default_vat_rate: Mapped[Decimal] = mapped_column(Numeric(4, 3), default=Decimal("0.200"))
     # Métiers du bâtiment, séparés par des virgules ; le premier est le principal.
     metier: Mapped[str | None] = mapped_column(String(120))
-    plan: Mapped[str] = mapped_column(Enum(*PLANS), default="free")
+    plan: Mapped[str] = mapped_column(Enum(*PLANS), default="essentiel")
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Abonnement Stripe (renseignés par le Checkout et les webhooks).
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), unique=True)
 
     # ── Mentions légales (facultatives) ──
     legal_form: Mapped[str | None] = mapped_column(String(60))  # SARL, SASU, auto-entrepreneur…

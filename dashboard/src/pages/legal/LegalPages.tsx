@@ -61,7 +61,7 @@ export function Confidentialite() {
       <h2>1. Qui traite vos données ?</h2>
       <ul>
         <li>
-          <b>Professionnels inscrits sur Quotra</b> : l'éditeur ([À COMPLÉTER], voir les{' '}
+          <b>Professionnels inscrits sur Quottra</b> : l'éditeur ([À COMPLÉTER], voir les{' '}
           <Link to="/mentions-legales" className="underline">
             mentions légales
           </Link>
@@ -69,7 +69,7 @@ export function Confidentialite() {
         </li>
         <li>
           <b>Particuliers utilisant le chat d'un artisan</b> : l'artisan est responsable du
-          traitement. Quotra agit pour son compte en tant que sous-traitant (RGPD art. 28).
+          traitement. Quottra agit pour son compte en tant que sous-traitant (RGPD art. 28).
         </li>
       </ul>
       <h2>2. Données collectées et finalités</h2>
@@ -136,7 +136,7 @@ export function Cgu() {
     <LegalLayout title="Conditions générales d'utilisation et de vente">
       <h2>1. Objet</h2>
       <p>
-        Les présentes conditions régissent l'utilisation du service Quotra par des professionnels
+        Les présentes conditions régissent l'utilisation du service Quottra par des professionnels
         (ci-après « le Client »). Le service n'est pas destiné aux consommateurs.
       </p>
       <h2>2. Accès et compte</h2>
@@ -166,7 +166,7 @@ export function Cgu() {
       <h2>6. Données personnelles — accord de sous-traitance</h2>
       <p>
         Pour les données des clients finaux collectées via le chat, le Client est responsable du
-        traitement et Quotra sous-traitant. Quotra s'engage à : ne traiter les données que sur
+        traitement et Quottra sous-traitant. Quottra s'engage à : ne traiter les données que sur
         instruction du Client ; garantir leur confidentialité et leur sécurité ; ne recourir qu'aux
         sous-traitants listés dans la{' '}
         <Link to="/confidentialite" className="underline">

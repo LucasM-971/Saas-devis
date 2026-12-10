@@ -64,7 +64,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
       </nav>
 
       <div className={cn('flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-400', collapsed && 'lg:justify-center lg:px-0')}>
-        <span className={cn(collapsed && 'lg:hidden')}>Quotra · v0.1</span>
+        <span className={cn(collapsed && 'lg:hidden')}>Quottra · v0.1</span>
         <button
           type="button"
           onClick={onToggleCollapsed}

@@ -177,7 +177,7 @@ function mountWidget({ config, api, colorOverride, side }) {
   body.style.flex = '1';
   body.style.minHeight = '0';
   panel.appendChild(body);
-  panel.appendChild(el('div', 'da-powered', 'Propulsé par Quotra'));
+  panel.appendChild(el('div', 'da-powered', 'Propulsé par Quottra'));
 
   root.appendChild(launcher);
   root.appendChild(panel);
