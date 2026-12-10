@@ -880,16 +880,15 @@ function Metiers() {
         </Reveal>
 
         <ul
-          className="lp-rail -mx-5 mt-10 flex gap-4 overflow-x-auto px-5 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(3,minmax(0,1fr))] lg:gap-6 lg:overflow-visible lg:px-0 lg:pb-0"
+          className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6"
           aria-label="Métiers"
-          tabIndex={0}
         >
           {METIERS.map((m, i) => (
             <Reveal
               as="li"
               i={i % 3}
               key={m.title}
-              className="rounded-card bg-surface w-[78%] shrink-0 overflow-hidden border border-slate-200 sm:w-[44%] lg:w-auto"
+              className="rounded-card bg-surface overflow-hidden border border-slate-200"
             >
               <img
                 src={m.image}
