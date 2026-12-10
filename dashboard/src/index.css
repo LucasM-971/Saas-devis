@@ -41,6 +41,12 @@
     height: 100%;
   }
 
+  /* Pas de défilement horizontal parasite ; clip garde les éléments sticky. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   /* Échelle globale de l'interface (tout est en rem → zoom proportionnel). */
   /* Mobile 16px → tablette 18px → bureau 20px. */
   html {
