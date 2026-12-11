@@ -14,6 +14,8 @@ class QuoteFromChatRequest(BaseModel):
     history: list[HistoryMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
     # CHAR(36)
     session_uid: str | None = Field(default=None, max_length=36)
+    # « Être contacté » : le lieu n'est pas exigé (chantier hors zone, à l'étranger…).
+    callback: bool = False
 
 
 # Une ligne du devis chiffré renvoyée au prospect.

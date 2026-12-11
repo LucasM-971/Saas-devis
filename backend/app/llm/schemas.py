@@ -71,6 +71,8 @@ class ChatPreviewRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     buttons: list[str] = Field(default_factory=list)
+    # Le front affiche le formulaire de coordonnées sous la réponse.
+    contact_form: bool = False
     # null pour l'aperçu
     session_uid: str | None = None
 
@@ -110,6 +112,7 @@ class ExtractedLineItem(BaseModel):
 class ExtractionResult(BaseModel):
     service_slug: str | None = None
     postal_code: str | None = None
+    city: str | None = None  # ville du chantier, si citée sans code postal
     customer: ExtractedCustomer = Field(default_factory=ExtractedCustomer)
     items: list[ExtractedLineItem] = Field(default_factory=list)
     # Matériaux choisis par le prospect, ou budget s'il laisse l'artisan choisir.

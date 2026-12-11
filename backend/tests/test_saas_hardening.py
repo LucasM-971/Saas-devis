@@ -52,6 +52,29 @@ def test_zones_remplacement_et_lecture(client):
     assert len(client.get("/api/v1/zones", headers=headers).json()) == 2
 
 
+def test_zones_par_rayon(client):
+    headers = register(client)
+    r = client.put(
+        "/api/v1/zones",
+        json=[{"lat": 45.76, "lng": 4.84, "radiusKm": 30}, {"postalCode": "75011"}],
+        headers=headers,
+    )
+    assert r.status_code == 200
+    zones = client.get("/api/v1/zones", headers=headers).json()
+    cercle = next(z for z in zones if z["radiusKm"])
+    assert (cercle["lat"], cercle["lng"], cercle["radiusKm"]) == (45.76, 4.84, 30)
+    assert any(z["postalCode"] == "75011" for z in zones)
+
+
+def test_chat_accepte_un_code_dans_le_rayon():
+    from app.api.v1.chat import _served_codes
+    from app.models import ServiceZone
+
+    zones = [ServiceZone(latitude=45.76, longitude=4.84, radius_km=30, postal_code=None)]
+    assert "69100" in _served_codes(zones, "69100")  # Villeurbanne
+    assert "13001" not in _served_codes(zones, "13001")  # Marseille
+
+
 def test_zone_code_postal_invalide_rejete(client):
     headers = register(client)
     r = client.put("/api/v1/zones", json=[{"postalCode": "7501"}], headers=headers)
@@ -443,6 +466,30 @@ def test_onboarding_assistant_avec_tarifs_m2_seuls(client):
     res = client.get("/api/v1/onboarding", headers=headers)
     assert res.status_code == 200
     assert res.json()["hasAssistant"] is True
+
+
+def test_zone_apercu_couverture(client):
+    headers = register(client)
+    r = client.get("/api/v1/zones/coverage?circles=48.8566,2.3522,10", headers=headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["mainCities"][0] == "Paris"
+    assert client.get("/api/v1/zones/coverage?circles=abc", headers=headers).status_code == 422
+    assert body["departements"][0]["name"] in {"Hauts-de-Seine", "Seine-Saint-Denis", "Val-de-Marne", "Paris"}
+
+
+def test_zones_saisies_a_la_main(client):
+    headers = register(client)
+    r = client.put(
+        "/api/v1/zones",
+        json=[{"areaType": "departement", "areaCode": "69"}, {"areaType": "commune", "areaCode": "75056"}],
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert {z["label"] for z in r.json()} == {"Rhône (69)", "Paris (75)"}
+    bad = client.put("/api/v1/zones", json=[{"areaType": "departement", "areaCode": "zz"}], headers=headers)
+    assert bad.status_code == 422
+    assert client.get("/api/v1/zones/search?q=lyon", headers=headers).json()[0]["label"] == "Lyon (69)"
 
 
 def test_reset_password_accepte_la_regle_d_inscription(client, monkeypatch):

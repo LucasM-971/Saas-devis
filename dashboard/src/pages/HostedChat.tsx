@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Bot, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { Bot, Loader2, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ChatThread } from '@/components/chat/ChatThread';
 import { accentStyle } from '@/components/chat/accent';
-import { isQuoteButton, starterSuggestions, useChatConversation, type ChatConfig } from '@/lib/chat-engine';
+import {
+  contactMessage,
+  isContactButton,
+  isQuoteButton,
+  starterSuggestions,
+  useChatConversation,
+  type ChatConfig,
+  type ContactInfo,
+} from '@/lib/chat-engine';
+import { ContactForm } from '@/components/chat/ContactForm';
 import type { MessageBloc, QA } from '@/lib/chat-match';
 
 // Réponse de GET /api/v1/chat/config/{public_id}.
@@ -93,18 +102,42 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
   const [input, setInput] = useState('');
   const starters = useMemo(() => starterSuggestions(cfg.qas, cfg.blocs, cfg.prixM2, cfg.tarifs), [cfg]);
 
+  const alreadyQuoted = messages.some((m) => m.quote || m.sent);
+  const hasContact = messages.some((m) => m.role === 'user' && m.content.startsWith('Mes coordonnées :'));
+  const [callbackForm, setCallbackForm] = useState(false);
+  // Formulaire affiché sous la dernière réponse de l'IA qui demande les coordonnées.
+  const lastBot = [...messages].reverse().find((m) => m.role === 'bot' && !m.loading);
+  const showContactForm =
+    canQuote && !alreadyQuoted && !busy && (callbackForm || Boolean(lastBot?.contactForm));
+
   const handleSend = (text: string) => {
     setInput('');
     // Bouton de fin « Faire la demande de devis » : envoie la demande au lieu de la discussion.
+    // Bouton unique, proposé par l'IA une fois les infos réunies ; ignoré si déjà transmis.
     if (canQuote && isQuoteButton(text)) {
-      void requestQuote(text);
+      if (!alreadyQuoted) void requestQuote(text);
+      return;
+    }
+    // « Être contacté » : transmet la demande comme prospect (formulaire si pas encore de coordonnées).
+    if (canQuote && isContactButton(text)) {
+      if (alreadyQuoted) return;
+      if (hasContact) void requestQuote(text, undefined, true);
+      else setCallbackForm(true);
       return;
     }
     send(text);
   };
 
-  const hasExchanged = messages.some((m) => m.role === 'user');
-  const alreadyQuoted = messages.some((m) => m.quote);
+  const submitContact = (c: ContactInfo) => {
+    const text = contactMessage(c);
+    if (callbackForm) {
+      setCallbackForm(false);
+      void requestQuote(text, text, true);
+    } else {
+      send(text);
+    }
+  };
+
 
   return (
     <div style={accentStyle(primaryColor)} className="grid min-h-dvh place-items-center bg-slate-100 p-0 sm:p-6">
@@ -156,17 +189,13 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
                   </button>
                 </div>
               )}
-              {canQuote && hasExchanged && !alreadyQuoted ? (
-                <div className="border-t border-slate-100 px-3 pt-3">
-                  <button
-                    onClick={() => void requestQuote()}
-                    disabled={busy}
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--chat-accent)] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                  >
-                    <FileText className="size-4" /> Générer mon devis estimatif
-                  </button>
-                </div>
-              ) : null}
+              {showContactForm && (
+                <ContactForm
+                  busy={busy}
+                  submitLabel={callbackForm ? 'Être recontacté' : 'Envoyer mes coordonnées'}
+                  onSubmit={submitContact}
+                />
+              )}
             </>
           }
         />

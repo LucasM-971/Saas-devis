@@ -20,6 +20,7 @@ def _extraction_schema(catalog: list[CatalogItem], services: list[ServiceRef]) -
         "properties": {
             "service_slug": service_slug,
             "postal_code": {"type": ["string", "null"]},
+            "city": {"type": ["string", "null"]},
             "customer": {
                 "type": "object",
                 "properties": {
@@ -48,7 +49,7 @@ def _extraction_schema(catalog: list[CatalogItem], services: list[ServiceRef]) -
             "notes": {"type": ["string", "null"]},
         },
         "required": [
-            "service_slug", "postal_code", "customer", "items", "materials", "budget", "notes",
+            "service_slug", "postal_code", "city", "customer", "items", "materials", "budget", "notes",
         ],
         "additionalProperties": False,
     }

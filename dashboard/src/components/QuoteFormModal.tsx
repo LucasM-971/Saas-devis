@@ -270,22 +270,25 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
           PDF
         </Button>
         {quote &&
-          nextActions(quote.status).map((action) => (
-            <Button
-              key={action.to}
-              size="sm"
-              variant={action.variant}
-              onClick={() => changeStatus(action.to)}
-            >
-              {action.label}
-            </Button>
-          ))}
-        {quote?.status === 'pret' && quote.clientEmail && (
-          <Button size="sm" onClick={sendByEmail} loading={sending}>
-            <Send className="size-4" />
-            Envoyer par e-mail
-          </Button>
-        )}
+          nextActions(quote.status).map((action) =>
+            // « Valider et envoyer » doit réellement envoyer l'e-mail au client,
+            // pas seulement changer le statut.
+            action.to === 'envoye' ? (
+              <Button key={action.to} size="sm" onClick={sendByEmail} loading={sending}>
+                <Send className="size-4" />
+                {action.label}
+              </Button>
+            ) : (
+              <Button
+                key={action.to}
+                size="sm"
+                variant={action.variant}
+                onClick={() => changeStatus(action.to)}
+              >
+                {action.label}
+              </Button>
+            ),
+          )}
         {quote?.status === 'brouillon' && (
           <Button
             size="sm"

@@ -27,8 +27,12 @@ function authHeaders(): Record<string, string> {
 export class ApiError extends Error {
   readonly code: number;
   readonly status: number;
-  constructor(code: number, status: number) {
-    super(errorMessage(code));
+  constructor(code: number, status: number, missing?: string[]) {
+    super(
+      code === 30008 && missing?.length
+        ? `Mentions obligatoires manquantes : ${missing.join(', ')}. Complétez-les dans Paramètres (ou sur le devis pour l'adresse du client).`
+        : errorMessage(code),
+    );
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
@@ -116,7 +120,11 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     /* corps non-JSON */
   }
-  const error = new ApiError(extractCode(body, res.status), res.status);
+  const missing =
+    body && typeof body === 'object' && Array.isArray((body as { missing?: unknown }).missing)
+      ? ((body as { missing: unknown[] }).missing.filter((m) => typeof m === 'string') as string[])
+      : undefined;
+  const error = new ApiError(extractCode(body, res.status), res.status, missing);
   // Prévient l'AuthProvider : il déconnecte et le routeur renvoie vers /login.
   if (SESSION_EXPIRED_CODES.has(error.code) && typeof window !== 'undefined') {
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
