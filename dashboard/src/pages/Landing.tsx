@@ -972,6 +972,7 @@ type PlanCard = {
   tagline: string;
   price: string;
   basePrice: string;
+  free: boolean;
   cta: string;
   features: readonly string[];
   featured: boolean;
@@ -989,7 +990,13 @@ function Pricing() {
     tagline: plan.tagline,
     price: `${plan.priceYearly}${NBSP}€`,
     basePrice: `${plan.priceMonthly}${NBSP}€`,
-    cta: plan.featured ? 'Essayer gratuitement' : `Choisir ${plan.name}`,
+    free: plan.priceMonthly === 0,
+    cta:
+      plan.priceMonthly === 0
+        ? 'Commencer gratuitement'
+        : plan.featured
+          ? 'Essayer gratuitement'
+          : `Choisir ${plan.name}`,
     features: plan.features,
     featured: plan.featured,
   }));
@@ -1007,7 +1014,7 @@ function Pricing() {
         <div
           role="group"
           aria-label="Choisir une offre"
-          className="bg-surface mt-8 grid grid-cols-3 gap-1 rounded-lg border border-slate-200 p-1 lg:hidden"
+          className="bg-surface mt-8 grid grid-cols-4 gap-1 rounded-lg border border-slate-200 p-1 lg:hidden"
         >
           {cards.map((plan) => (
             <button
@@ -1027,7 +1034,7 @@ function Pricing() {
           ))}
         </div>
 
-        <div className="mt-4 grid gap-6 lg:mt-12 lg:grid-cols-[repeat(3,minmax(0,1fr))]">
+        <div className="mt-4 grid gap-6 lg:mt-12 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
           {cards.map((plan) => {
             const isSelected = plan.id === selected;
             return (
@@ -1052,14 +1059,18 @@ function Pricing() {
                 <p className="mt-1 text-sm text-slate-600">{plan.tagline}</p>
 
                 <p className="mt-6 flex flex-wrap items-baseline gap-x-2">
-                  <s className="text-lg text-slate-400 tabular-nums">
-                    <span className="sr-only">au lieu de </span>
-                    {plan.basePrice}
-                  </s>
+                  {!plan.free && (
+                    <s className="text-lg text-slate-400 tabular-nums">
+                      <span className="sr-only">au lieu de </span>
+                      {plan.basePrice}
+                    </s>
+                  )}
                   <span className="text-4xl font-medium text-slate-900 tabular-nums">
                     {plan.price}
                   </span>
-                  <span className="text-sm text-slate-600">HT / mois, facturé à l&rsquo;année</span>
+                  <span className="text-sm text-slate-600">
+                    {plan.free ? 'sans carte bancaire' : <>HT / mois, facturé à l&rsquo;année</>}
+                  </span>
                 </p>
 
                 <Link

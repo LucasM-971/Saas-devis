@@ -93,16 +93,16 @@ def test_webhook_active_puis_resilie(client, stripe_on, monkeypatch):
 
     _send(client, monkeypatch, "customer.subscription.deleted", _sub(cid, "pro", status="canceled"))
     body = client.get("/api/v1/billing/plan", headers=headers).json()
-    assert body["plan"] == "essentiel"
+    assert body["plan"] == "gratuit"
     assert body["hasSubscription"] is False
 
 
-def test_webhook_impaye_repasse_a_essentiel(client, stripe_on, monkeypatch):
+def test_webhook_impaye_repasse_a_gratuit(client, stripe_on, monkeypatch):
     headers = register(client)
     cid = _company_id(client, headers)
     _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "pro"))
     _send(client, monkeypatch, "customer.subscription.updated", _sub(cid, "pro", status="unpaid"))
-    assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "essentiel"
+    assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "gratuit"
 
 
 def test_checkout_et_portail_reserves_au_proprietaire(client, stripe_on):
@@ -253,6 +253,8 @@ def test_checkout_apres_l_essai_paiement_immediat(client, stripe_on, monkeypatch
 def test_essai_termine_lecture_seule(client, stripe_on, db_sessionmaker):
     headers = register(client)
     cid = _company_id(client, headers)
+    # Offre payante sans abonnement (l'offre gratuite, elle, garde toujours l'accès).
+    _set_company(db_sessionmaker, cid, plan="essentiel")
     _expire_trial(db_sessionmaker, cid)
 
     body = client.get("/api/v1/billing/plan", headers=headers).json()
@@ -271,6 +273,8 @@ def test_essai_termine_assistant_public_desactive(client, stripe_on, db_sessionm
     public_id = company["publicId"]
     assert client.get(f"/api/v1/chat/config/{public_id}").status_code == 200
 
+    # Offre payante sans abonnement (l'offre gratuite garde toujours l'accès).
+    _set_company(db_sessionmaker, company["id"], plan="essentiel")
     _expire_trial(db_sessionmaker, company["id"])
     r = client.get(f"/api/v1/chat/config/{public_id}")
     assert r.status_code == 403
@@ -293,6 +297,7 @@ def test_essai_termine_souscription_et_suppression_restent_possibles(
 def test_abonnement_retablit_l_acces(client, stripe_on, monkeypatch, db_sessionmaker):
     headers = register(client)
     cid = _company_id(client, headers)
+    _set_company(db_sessionmaker, cid, plan="essentiel")
     _expire_trial(db_sessionmaker, cid)
     assert _rename(client, headers).status_code == 403
 
@@ -317,13 +322,14 @@ def test_essai_stripe_annule_sans_carte_puis_lecture_seule(
     # Fin d'essai sans moyen de paiement : Stripe annule, l'essai est échu.
     _send(client, monkeypatch, "customer.subscription.deleted", {**sub, "status": "canceled"})
     _expire_trial(db_sessionmaker, cid)
+    # Retour à l'offre gratuite : le service reste utilisable.
     body = client.get("/api/v1/billing/plan", headers=headers).json()
-    assert body["plan"] == "essentiel"
-    assert body["access"] is False
-    assert _rename(client, headers).status_code == 403
+    assert body["plan"] == "gratuit"
+    assert body["access"] is True
+    assert _rename(client, headers).status_code == 200
 
 
-def test_impaye_apres_essai_lecture_seule(client, stripe_on, monkeypatch, db_sessionmaker):
+def test_impaye_apres_essai_repasse_en_gratuit(client, stripe_on, monkeypatch, db_sessionmaker):
     headers = register(client)
     cid = _company_id(client, headers)
     _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "pro"))
@@ -331,7 +337,8 @@ def test_impaye_apres_essai_lecture_seule(client, stripe_on, monkeypatch, db_ses
     assert _rename(client, headers).status_code == 200
 
     _send(client, monkeypatch, "customer.subscription.updated", _sub(cid, "pro", status="unpaid"))
-    assert _rename(client, headers).status_code == 403
+    assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "gratuit"
+    assert _rename(client, headers).status_code == 200
 
 
 def test_espace_supplementaire_couvert_par_l_offre_entreprise(

@@ -39,6 +39,8 @@ def _add_member(db_sessionmaker, role: str) -> tuple[dict, str]:
 
 def test_zones_remplacement_et_lecture(client):
     headers = register(client)
+    # Plusieurs zones : offre sans limite de zones.
+    client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers)
     r = client.put(
         "/api/v1/zones",
         json=[{"postalCode": "75011"}, {"postalCode": "75012", "label": "Paris 12"}, {"postalCode": "75011"}],
@@ -54,6 +56,8 @@ def test_zones_remplacement_et_lecture(client):
 
 def test_zones_par_rayon(client):
     headers = register(client)
+    # Plusieurs zones : offre sans limite de zones.
+    client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers)
     r = client.put(
         "/api/v1/zones",
         json=[{"lat": 45.76, "lng": 4.84, "radiusKm": 30}, {"postalCode": "75011"}],
@@ -481,6 +485,8 @@ def test_zone_apercu_couverture(client):
 
 def test_zones_saisies_a_la_main(client):
     headers = register(client)
+    # Plusieurs zones : offre sans limite de zones.
+    client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers)
     r = client.put(
         "/api/v1/zones",
         json=[{"areaType": "departement", "areaCode": "69"}, {"areaType": "commune", "areaCode": "75056"}],

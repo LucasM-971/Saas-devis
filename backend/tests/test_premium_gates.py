@@ -1,5 +1,7 @@
 """Gates par offre : quota de devis, personnalisation du modèle, multi-entreprises."""
 
+import pytest
+
 from tests.conftest import register
 
 QUOTE_BODY = {
@@ -17,14 +19,14 @@ def _set_plan(client, headers, plan: str) -> None:
 # ─── GET /billing/plan ────────────────────────────────────────────────────────
 
 
-def test_plan_par_defaut_essentiel_avec_quota(client):
+def test_plan_par_defaut_gratuit_avec_quota(client):
     headers = register(client)
     r = client.get("/api/v1/billing/plan", headers=headers)
     assert r.status_code == 200
     body = r.json()
-    assert body["plan"] == "essentiel"
+    assert body["plan"] == "gratuit"
     assert body["features"]["quote_customization"] is False
-    assert body["quoteQuota"] == {"used": 0, "limit": 50}
+    assert body["quoteQuota"] == {"used": 0, "limit": 30}
 
 
 def test_passage_pro_debloque_la_personnalisation(client):
@@ -54,16 +56,16 @@ def test_plan_inconnu_rejete(client):
 # ─── Quota mensuel de devis ───────────────────────────────────────────────────
 
 
-def test_quota_essentiel_bloque_le_51e_devis(client):
+def test_quota_gratuit_bloque_le_31e_devis(client):
     headers = register(client)
-    for _ in range(50):
+    for _ in range(30):
         assert client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers).status_code == 201
     r = client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers)
     assert r.status_code == 403
     assert r.json()["code"] == 12001
     # Le quota est bien reflété par l'API billing.
     quota = client.get("/api/v1/billing/plan", headers=headers).json()["quoteQuota"]
-    assert quota == {"used": 50, "limit": 50}
+    assert quota == {"used": 30, "limit": 30}
 
 
 def test_quota_entreprise_illimite(client):
@@ -151,18 +153,23 @@ def test_changement_de_plan_reserve_au_owner(client, db_sessionmaker):
 # ─── Utilisateurs, zones, marque blanche ──────────────────────────────────────
 
 
+@pytest.fixture
+def no_email(monkeypatch):
+    monkeypatch.setattr("app.api.v1.invitations.send_email", lambda **kw: None)
+
+
 def _invite(client, headers, email):
     return client.post("/api/v1/invitations", json={"email": email, "role": "member"}, headers=headers)
 
 
-def test_invitation_bloquee_en_essentiel(client):
+def test_invitation_bloquee_en_gratuit(client, no_email):
     headers = register(client)
     r = _invite(client, headers, "bob@acme.fr")
     assert r.status_code == 403
     assert r.json()["code"] == 12008
 
 
-def test_pro_limite_a_trois_utilisateurs(client):
+def test_pro_limite_a_trois_utilisateurs(client, no_email):
     headers = register(client)
     _set_plan(client, headers, "pro")
     assert _invite(client, headers, "b@acme.fr").status_code == 201
@@ -175,8 +182,16 @@ def _zones(n):
     return [{"postalCode": f"750{i:02d}"} for i in range(1, n + 1)]
 
 
+def test_gratuit_limite_a_une_zone(client):
+    headers = register(client)
+    assert client.put("/api/v1/zones", json=_zones(1), headers=headers).status_code == 200
+    r = client.put("/api/v1/zones", json=_zones(2), headers=headers)
+    assert r.status_code == 403 and r.json()["code"] == 12009
+
+
 def test_essentiel_limite_a_trois_zones(client):
     headers = register(client)
+    _set_plan(client, headers, "essentiel")
     assert client.put("/api/v1/zones", json=_zones(3), headers=headers).status_code == 200
     r = client.put("/api/v1/zones", json=_zones(4), headers=headers)
     assert r.status_code == 403 and r.json()["code"] == 12009

@@ -22,7 +22,7 @@ export type User = {
   isSuperadmin?: boolean;
 };
 
-export type Plan = 'essentiel' | 'pro' | 'entreprise';
+export type Plan = 'gratuit' | 'essentiel' | 'pro' | 'entreprise';
 
 export type Company = {
   id: string;
