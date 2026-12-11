@@ -242,7 +242,12 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
 
     # Réponse connue d'avance (politesse, FAQ exacte, suivi après envoi) : pas d'appel LLM.
     canned = canned_reply(
-        payload.message, request_sent=sent, company_name=company.name, qas=qas
+        payload.message, request_sent=sent, company_name=company.name, qas=qas,
+        zone_labels=list(db.scalars(
+            select(ServiceZone.label)
+            .where(ServiceZone.company_id == company.id, ServiceZone.is_active.is_(True))
+            .order_by(ServiceZone.id)
+        )),
     )
     if canned is not None:
         _append_turns(conversation, [("assistant", canned)])

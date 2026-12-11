@@ -36,6 +36,14 @@ _STATUS_PATTERNS = (
 )
 _STATUS_MAX_WORDS = 14
 
+# Questions courtes sur les horaires / la zone d'intervention.
+_HOURS_PATTERNS = (r"\bhoraires?\b", r"\bouverts?\b", r"\bouverture\b", r"\bfermes?\b")
+_ZONE_PATTERNS = (
+    r"\bzones?\b", r"\bsecteurs?\b", r"\bintervenez\b", r"\bdeplacez\b",
+    r"\bvous venez\b", r"\bquelles? (villes?|communes?|regions?|departements?)\b",
+)
+_INFO_MAX_WORDS = 12
+
 
 def _normalize(text: str) -> str:
     text = unicodedata.normalize("NFKD", text.lower())
@@ -50,6 +58,7 @@ def canned_reply(
     request_sent: bool,
     company_name: str,
     qas: list[QAItem],
+    zone_labels: list[str] | None = None,
 ) -> str | None:
     norm = _normalize(message)
     if not norm:
@@ -61,6 +70,30 @@ def canned_reply(
     for qa in qas:
         if qa.answer.strip() and _normalize(qa.question) == norm:
             return qa.answer.strip()
+
+    short = len(words) <= _INFO_MAX_WORDS
+
+    # 1b. Horaires : réponse de la FAQ qui parle d'horaires, sinon on laisse l'IA.
+    if short and any(re.search(p, norm) for p in _HOURS_PATTERNS):
+        for qa in qas:
+            if qa.answer.strip() and any(
+                re.search(p, _normalize(qa.question)) for p in _HOURS_PATTERNS
+            ):
+                return qa.answer.strip()
+
+    # 1c. Zone d'intervention : liste des zones configurées (question sans lieu précis).
+    labels = [z.strip() for z in (zone_labels or []) if z and z.strip()]
+    if (
+        labels
+        and short
+        and any(re.search(p, norm) for p in _ZONE_PATTERNS)
+        and not re.search(r"\d", norm)
+    ):
+        liste = ", ".join(f"**{z}**" for z in dict.fromkeys(labels))
+        return (
+            f"{team.capitalize()} intervient sur : {liste}. "
+            "Indiquez-moi votre code postal pour que je vérifie que vous êtes bien couvert."
+        )
 
     # 2. Politesse seule.
     if all(w in _POLITE_WORDS for w in words) and (

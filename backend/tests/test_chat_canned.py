@@ -35,3 +35,28 @@ def test_salutation():
 
 def test_vraie_question_part_au_llm():
     assert r("Merci, et pour une terrasse de 30 m2 ?", sent=True) is None
+
+
+def z(msg, zones=("Lyon", "Villeurbanne"), qas=QAS):
+    return canned_reply(msg, request_sent=False, company_name="Acme", qas=qas, zone_labels=list(zones))
+
+
+def test_horaires_reformule():
+    assert z("Vous êtes ouverts quand ?") == "Du lundi au vendredi, 8h-18h."
+
+
+def test_horaires_sans_faq_part_au_llm():
+    assert z("Quels horaires ?", qas=[]) is None
+
+
+def test_zone():
+    rep = z("Quelle est votre zone d'intervention ?")
+    assert "Lyon" in rep and "Villeurbanne" in rep
+
+
+def test_zone_avec_code_postal_part_au_llm():
+    assert z("Vous intervenez à 69003 ?") is None
+
+
+def test_zone_sans_zones_part_au_llm():
+    assert z("Quelle est votre zone ?", zones=()) is None
