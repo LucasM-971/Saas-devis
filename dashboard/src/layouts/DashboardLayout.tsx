@@ -67,8 +67,8 @@ export default function DashboardLayout() {
           <VerifyEmailBanner />
           {/* key = entreprise active : l'essai est propre à chaque entreprise */}
           <TrialBanner key={activeCompanyId ?? 'none'} />
-          <main className={`flex-1 ${noScroll ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-6 xl:px-8`}>
-            <div className="mx-auto max-w-6xl">
+          <main className={`flex-1 ${noScroll ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}>
+            <div className="mx-auto max-w-[90rem]">
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}
               <PageTransition key={activeCompanyId ?? 'none'}>
                 <Outlet />

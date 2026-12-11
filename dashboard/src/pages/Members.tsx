@@ -124,7 +124,7 @@ export default function Members() {
                       >
                         {(close) => (
                           <>
-                            <p className="px-3 pb-1 pt-1.5 text-xs font-medium uppercase tracking-wide text-slate-400">
+                            <p className="px-3 pb-1 pt-1.5 bg-slate-50 text-xs font-medium text-slate-500">
                               Rôle
                             </p>
                             {ASSIGNABLE_ROLES.map((role) => (

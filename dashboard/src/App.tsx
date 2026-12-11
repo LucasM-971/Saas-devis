@@ -26,6 +26,7 @@ import Audit from '@/pages/Audit';
 import Settings from '@/pages/Settings';
 import Subscription from '@/pages/Subscription';
 import ChatAI from '@/pages/ChatAI';
+import Admin from '@/pages/Admin';
 
 import Maintenance from '@/pages/Maintenance';
 import { Cgu, Confidentialite, MentionsLegales } from '@/pages/legal/LegalPages';
@@ -77,6 +78,7 @@ export default function App() {
               <Route path="chat" element={<ChatAI />} />
               <Route path="subscription" element={<Subscription />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="admin" element={<Admin />} />
             </Route>
           </Route>
 

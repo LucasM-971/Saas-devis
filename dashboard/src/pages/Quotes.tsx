@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clock, Euro, FileText, MessageSquareText, Plus, TrendingUp, Upload, X } from 'lucide-react';
+import {
+  Clock,
+  Euro,
+  FileText,
+  MessageSquareText,
+  Plus,
+  TrendingUp,
+  Upload,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
+import { Pagination, usePagination } from '@/components/Pagination';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
 import { SearchInput } from '@/components/SearchInput';
@@ -17,12 +27,19 @@ import { api } from '@/lib/api';
 import { countByGroup, filterQuotes, type QuoteFilter } from '@/lib/quotes';
 import { computeDashboardStats } from '@/lib/stats';
 import { computeQuoteTotals } from '@/lib/quote-math';
-import { GROUP_META, GROUP_ORDER, STATUS_ORDER, groupOf, type QuoteGroup } from '@/lib/quote-status';
+import {
+  GROUP_META,
+  GROUP_ORDER,
+  STATUS_ORDER,
+  groupOf,
+  type QuoteGroup,
+} from '@/lib/quote-status';
 import { formatCurrency, formatDate, formatPercent } from '@/lib/format';
 import type { Quote, QuoteDraft, QuoteStatus } from '@/types';
 
 // Formats acceptés à l'import (le serveur retombe sur du texte brut au besoin).
-const IMPORT_ACCEPT = '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain';
+const IMPORT_ACCEPT =
+  '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain';
 
 export default function Quotes() {
   const { data, loading, error, refetch } = useApi<Quote[]>('/api/v1/quotes');
@@ -47,9 +64,14 @@ export default function Quotes() {
     }
     // ?status= accepte un groupe ou un statut précis (ouvert sur son groupe).
     const status = params.get('status');
-    if (status && (GROUP_ORDER.includes(status as QuoteGroup) || STATUS_ORDER.includes(status as QuoteStatus))) {
+    if (
+      status &&
+      (GROUP_ORDER.includes(status as QuoteGroup) || STATUS_ORDER.includes(status as QuoteStatus))
+    ) {
       setFilter(
-        GROUP_ORDER.includes(status as QuoteGroup) ? (status as QuoteGroup) : groupOf(status as QuoteStatus),
+        GROUP_ORDER.includes(status as QuoteGroup)
+          ? (status as QuoteGroup)
+          : groupOf(status as QuoteStatus),
       );
       setParams({}, { replace: true });
       return;
@@ -70,6 +92,7 @@ export default function Quotes() {
       ),
     [quotes, filter, search],
   );
+  const pager = usePagination(visible, 10, `${filter}|${search}`);
   const selected = quotes.find((q) => q.id === selectedId) ?? null;
 
   // Importe un fichier (PDF/DOCX/texte) → brouillon extrait → formulaire pré-rempli.
@@ -131,20 +154,23 @@ export default function Quotes() {
       />
 
       {importError && (
-        <div role="alert" className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-danger-line bg-danger-wash px-4 py-3 text-sm text-danger-deep">
+        <div
+          role="alert"
+          className="border-danger-line bg-danger-wash text-danger-deep mt-4 flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
+        >
           <span>Import impossible : {importError}</span>
           <button
             type="button"
             aria-label="Fermer"
             onClick={() => setImportError(null)}
-            className="shrink-0 text-rose-400 hover:text-danger"
+            className="hover:text-danger shrink-0 text-rose-400"
           >
             <X className="size-4" />
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={FileText} tone="brand" label="Total devis" value={String(quotes.length)} />
         <StatCard
           icon={Clock}
@@ -167,29 +193,27 @@ export default function Quotes() {
         />
       </div>
 
-      {/* Filtres par statut */}
-      <FilterPills
-        label="Filtrer par statut"
-        className="mt-6"
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { id: 'tous', label: 'Tous', count: quotes.length },
-          ...GROUP_ORDER.map((group) => ({
-            id: group,
-            label: GROUP_META[group].label,
-            count: counts[group],
-          })),
-        ]}
-      />
-
-      <Card className="mt-4" padded={false}>
-        <div className="border-b border-slate-100 p-3 sm:p-4">
+      <Card className="mt-6" padded={false}>
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Rechercher une référence ou un client…"
-            className="sm:max-w-sm"
+            className="sm:max-w-sm sm:flex-1"
+          />
+          <FilterPills
+            label="Filtrer par statut"
+            title="Statut"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: 'tous', label: 'Tous', count: quotes.length },
+              ...GROUP_ORDER.map((group) => ({
+                id: group,
+                label: GROUP_META[group].label,
+                count: counts[group],
+              })),
+            ]}
           />
         </div>
 
@@ -203,23 +227,27 @@ export default function Quotes() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-400">
-                  <th className="hidden px-3 py-2.5 sm:table-cell sm:px-5 font-medium">Référence</th>
-                  <th className="px-3 py-2.5 sm:px-5 font-medium">Client</th>
-                  <th className="hidden px-3 py-2.5 xl:table-cell sm:px-5 font-medium">Date</th>
-                  <th className="hidden px-3 py-2.5 sm:table-cell sm:px-5 font-medium">Statut</th>
-                  <th className="px-3 py-2.5 sm:px-5 text-right font-medium">Montant TTC</th>
+                <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
+                  <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-5">
+                    Référence
+                  </th>
+                  <th className="px-3 py-2.5 font-medium sm:px-5">Client</th>
+                  <th className="hidden px-3 py-2.5 font-medium sm:px-5 xl:table-cell">Date</th>
+                  <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-5">Statut</th>
+                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map((quote) => (
+                {pager.pageItems.map((quote) => (
                   <tr
                     key={quote.id}
                     onClick={() => setSelectedId(quote.id)}
                     className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60"
                   >
-                    <td className="hidden px-3 py-3 font-medium text-slate-700 sm:table-cell sm:px-5">{quote.reference}</td>
-                    <td className="px-3 py-3 sm:px-5 text-slate-600">
+                    <td className="hidden px-3 py-3 font-medium text-slate-700 sm:table-cell sm:px-5">
+                      {quote.reference}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600 sm:px-5">
                       <div className="flex items-center gap-2">
                         <span className="min-w-0">
                           <span className="block truncate">{quote.clientName}</span>
@@ -236,7 +264,7 @@ export default function Quotes() {
                               e.stopPropagation();
                               setTranscript(quote);
                             }}
-                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
                           >
                             <MessageSquareText className="size-3.5" />
                             Chat
@@ -244,7 +272,9 @@ export default function Quotes() {
                         )}
                       </div>
                     </td>
-                    <td className="hidden px-3 py-3 text-slate-500 sm:px-5 xl:table-cell">{formatDate(quote.createdAt)}</td>
+                    <td className="hidden px-3 py-3 text-slate-500 sm:px-5 xl:table-cell">
+                      {formatDate(quote.createdAt)}
+                    </td>
                     <td className="hidden px-3 py-3 sm:table-cell sm:px-5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge status={quote.status} />
@@ -258,7 +288,7 @@ export default function Quotes() {
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-3 sm:px-5 text-right font-medium whitespace-nowrap tabular-nums text-slate-700">
+                    <td className="px-3 py-3 text-right font-medium whitespace-nowrap text-slate-700 tabular-nums sm:px-5">
                       {formatCurrency(computeQuoteTotals(quote).total)}
                     </td>
                   </tr>
@@ -267,6 +297,14 @@ export default function Quotes() {
             </table>
           </div>
         )}
+        <Pagination
+          page={pager.page}
+          pageCount={pager.pageCount}
+          total={pager.total}
+          pageSize={pager.pageSize}
+          onPageChange={pager.setPage}
+          noun="devis"
+        />
       </Card>
 
       <QuoteFormModal

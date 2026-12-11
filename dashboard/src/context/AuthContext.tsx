@@ -29,6 +29,7 @@ type MeResponse = {
   first_name: string | null;
   last_name: string | null;
   email_verified: boolean;
+  is_superadmin?: boolean;
   memberships: { company: ApiCompany; role: Role }[];
 };
 
@@ -79,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         name: [me.first_name, me.last_name].filter(Boolean).join(' ') || me.email,
         email: me.email,
         emailVerified: me.email_verified,
+        isSuperadmin: me.is_superadmin ?? false,
       };
       const memberships: Membership[] = me.memberships.map((m) => ({
         company: toCompany(m.company),

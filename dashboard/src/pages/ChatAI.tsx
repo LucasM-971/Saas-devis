@@ -24,7 +24,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
-import { Tabs, type Tab } from '@/components/Tabs';
+import { FilterPills } from '@/components/FilterPills';
+import type { Tab } from '@/components/Tabs';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Field } from '@/components/ui/Field';
@@ -160,7 +161,14 @@ export default function ChatAI() {
           </Button>
         }
       />
-      <Tabs tabs={PAGE_TABS} active={tab} onChange={setTab} className="mb-6" />
+      <FilterPills
+        label="Section du Chat AI"
+        title="Section"
+        className="mb-4 sm:max-w-sm"
+        value={tab}
+        onChange={setTab}
+        options={PAGE_TABS.map(({ id, label }) => ({ id, label }))}
+      />
       {loadState === 'loading' && (
         <p className="py-12 text-center text-sm text-slate-400">Chargement de votre assistant…</p>
       )}
@@ -207,9 +215,9 @@ function KnowledgeTab({
   const isEmpty = qas.length === 0 && blocs.length === 0 && !prixM2 && tarifs.length === 0;
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
       {/* Colonne gauche : test du chat, toujours visible pendant l'édition */}
-      <Card padded={false} className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100vh-14rem)] lg:min-h-[32rem]">
+      <Card padded={false} className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100vh-15rem)] lg:min-h-[32rem]">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div className="flex items-center gap-3">
             <SectionIcon icon={MessageSquare} size="lg" />

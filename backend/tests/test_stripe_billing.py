@@ -57,7 +57,7 @@ def test_checkout_renvoie_url(client, stripe_on, monkeypatch):
     monkeypatch.setattr(stripe_billing, "has_live_subscription", lambda c: False)
     monkeypatch.setattr(
         stripe_billing, "create_checkout_url",
-        lambda db, c, plan, interval, email: f"https://checkout.stripe.com/{plan}/{interval}",
+        lambda db, c, plan, interval, email, origin=None: f"https://checkout.stripe.com/{plan}/{interval}",
     )
     r = client.post(
         "/api/v1/billing/checkout", json={"plan": "pro", "interval": "yearly"}, headers=headers
@@ -425,3 +425,14 @@ def test_webhook_mise_a_jour_en_attente_ne_change_pas_le_plan(client, stripe_on,
     pending = {**_sub(cid, plan="pro"), "pending_update": {"subscription_items": []}}
     _send(client, monkeypatch, "customer.subscription.updated", pending)
     assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "pro"
+
+
+def test_return_base_suit_l_origine_hors_prod(monkeypatch):
+    monkeypatch.setattr(stripe_billing.settings, "environment", "dev")
+    monkeypatch.setattr(stripe_billing.settings, "frontend_url", "http://localhost:5173")
+    assert stripe_billing.return_base("http://192.168.1.20:5173") == "http://192.168.1.20:5173"
+    assert stripe_billing.return_base("javascript:alert(1)") == "http://localhost:5173"
+    assert stripe_billing.return_base(None) == "http://localhost:5173"
+    monkeypatch.setattr(stripe_billing.settings, "environment", "prod")
+    monkeypatch.setattr(stripe_billing.settings, "frontend_url", "https://quotra.fr")
+    assert stripe_billing.return_base("https://evil.example") == "https://quotra.fr"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MailWarning } from 'lucide-react';
+import { MailWarning, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
@@ -10,6 +10,8 @@ export function VerifyEmailBanner() {
   const { user, refreshSession } = useAuth();
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState('');
+  // Fermeture valable jusqu'au prochain rechargement de la page (pas de stockage).
+  const [dismissed, setDismissed] = useState(false);
   const unverified = user?.emailVerified === false;
 
   // Lien souvent ouvert sur le téléphone : la session de cet onglet reste « à confirmer »
@@ -31,7 +33,7 @@ export function VerifyEmailBanner() {
     return () => window.removeEventListener('focus', check);
   }, [unverified, refreshSession]);
 
-  if (!user || !unverified) return null;
+  if (!user || !unverified || dismissed) return null;
 
   const resend = async () => {
     setState('sending');
@@ -63,6 +65,14 @@ export function VerifyEmailBanner() {
           Renvoyer l'e-mail
         </Button>
       )}
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        aria-label="Fermer"
+        className="-mr-1 rounded p-1 text-amber-900/70 hover:bg-amber-100 hover:text-amber-900"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
       {error && (
         <span role="alert" className="text-danger w-full">
           {error}

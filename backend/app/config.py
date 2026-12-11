@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Compte de démonstration public (identifiants affichés sur la landing) :
     # lecture seule côté serveur et jamais bloqué par les échecs de connexion.
     demo_account_email: str = "demo@quotra.com"
+    # Console d'administration de la plateforme (/admin) : e-mails autorisés, séparés
+    # par des virgules. Vide = console désactivée (404 pour tout le monde).
+    superadmin_emails: str = ""
     # Limitation de débit des endpoints publics / auth (désactivable en local).
     rate_limit_enabled: bool = True
     # Plafond d'appels IA par entreprise sur 24 h glissantes (chat public, aperçu,

@@ -1,24 +1,24 @@
 @import 'tailwindcss';
 
-/** Design system : fond slate clair, accent indigo */
+/** Design system « Ardoise » : fond gris ardoise clair, accent bleu encre, bordures plutôt qu'ombres */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Surfaces neutres */
-  --color-canvas: #fafaf8;
+  --color-canvas: #f6f7f9;
   --color-surface: #ffffff;
 
-  /* Accent de marque (orange BTP) */
-  --color-brand-50: #fff7ed;
-  --color-brand-100: #ffedd5;
-  --color-brand-200: #fed7aa;
-  --color-brand-300: #fdba74;
-  --color-brand-400: #fb923c;
-  --color-brand-500: #f97316;
-  --color-brand-600: #ea580c;
-  --color-brand-700: #c2410c;
-  --color-brand-800: #9a3412;
-  --color-brand-900: #7c2d12;
+  /* Accent de marque (bleu encre) */
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7f5;
+  --color-brand-200: #c7d2e6;
+  --color-brand-300: #9fb0d4;
+  --color-brand-400: #5b72b0;
+  --color-brand-500: #2f4a94;
+  --color-brand-600: #1e3a8a;
+  --color-brand-700: #172f73;
+  --color-brand-800: #13265c;
+  --color-brand-900: #0f1d45;
 
   /* Erreur et actions destructives (DESIGN.md : danger) */
   --color-danger: #e11d48;
@@ -27,11 +27,15 @@
   --color-danger-line: #fecdd3;
 
   /* Ombres douces, peu contrastées */
-  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+  --shadow-card: 0 1px 1px 0 rgb(15 23 42 / 0.03);
   --shadow-pop: 0 4px 6px -1px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.06);
 
-  /* Rayons (alignés sur la maquette Figma : ~8 à 12px) */
-  --radius-card: 0.75rem;
+  /* Rayons resserrés : un rendu plus sobre et professionnel (4 à 10px) */
+  --radius-card: 0.5rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.75rem;
 }
 
 @layer base {
@@ -47,21 +51,11 @@
     overflow-x: clip;
   }
 
-  /* Échelle globale de l'interface (tout est en rem → zoom proportionnel). */
-  /* Mobile 16px → tablette 18px → bureau 20px. */
+  /* Échelle globale de l'interface : 16px partout, pour une densité d'outil pro */
+  /* qui fait tenir chaque page dans l'écran sans défiler. */
   html {
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
-  }
-  @media (min-width: 768px) {
-    html {
-      font-size: 18px;
-    }
-  }
-  @media (min-width: 1280px) {
-    html {
-      font-size: 20px;
-    }
   }
 
   body {

@@ -252,7 +252,8 @@ export function PlanManager() {
         )}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* Mobile : offres empilées ; ≥ md : 3 colonnes de largeur égale. */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 [&>*]:min-w-0">
         {PLANS.map((p, index) => {
           const isCurrent = p.id === current.id && !firstSubscription;
           const upgrade = index > currentIndex;
@@ -269,7 +270,7 @@ export function PlanManager() {
               key={p.id}
               aria-label={`Offre ${p.name}`}
               className={cn(
-                'flex flex-col rounded-xl border bg-white p-6',
+                'flex flex-col rounded-xl border bg-white p-4 lg:p-5',
                 isCurrent ? 'border-brand-600 ring-brand-600 ring-1' : 'border-slate-200',
               )}
             >
@@ -281,27 +282,27 @@ export function PlanManager() {
                   p.id === RECOMMENDED && <Badge tone="brand">Recommandé</Badge>
                 )}
               </div>
-              <p className="mt-5 flex items-baseline gap-1">
+              <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
                 {yearly && (
-                  <s className="mr-1 text-lg text-slate-400 tabular-nums">
+                  <s className="text-base text-slate-400 tabular-nums">
                     <span className="sr-only">au lieu de </span>
                     {p.price} €
                   </s>
                 )}
-                <span className="text-3xl font-semibold text-slate-900 tabular-nums">
+                <span className="text-2xl font-semibold text-slate-900 tabular-nums xl:text-3xl">
                   {price} €
                 </span>
                 <span className="text-sm text-slate-500">HT / mois</span>
               </p>
-              <ul className={'mt-5 flex-1 space-y-2.5 text-sm text-slate-700'}>
+              <ul className={'mt-4 flex-1 space-y-1 text-sm text-slate-700'}>
                 {p.includes.map((item) => (
                   <li key={item} className="flex items-start gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                    <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
                     {item}
                   </li>
                 ))}
               </ul>
-              <div className="mt-6">
+              <div className="mt-4">
                 {isCurrent ? (
                   <p className="py-2 text-center text-sm text-slate-500">Votre offre en cours</p>
                 ) : (
