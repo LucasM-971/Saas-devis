@@ -113,7 +113,8 @@ def test_chat_public_plafonne_par_entreprise(client, db_sessionmaker, monkeypatc
 def test_chat_public_ignore_l_historique_du_navigateur(client, db_sessionmaker, fake_reply):
     public_id = _public_company(db_sessionmaker)
     r = client.post(
-        "/api/v1/chat/message", json={"company_public_id": public_id, "message": "Bonjour"}
+        "/api/v1/chat/message",
+        json={"company_public_id": public_id, "message": "Je veux repeindre ma cuisine"},
     )
     assert r.status_code == 200
     session_uid = r.json()["session_uid"]
@@ -131,6 +132,6 @@ def test_chat_public_ignore_l_historique_du_navigateur(client, db_sessionmaker, 
     assert r.status_code == 200
     history = fake_reply[-1]["history"]
     assert [(m.role, m.content) for m in history] == [
-        ("user", "Bonjour"),
+        ("user", "Je veux repeindre ma cuisine"),
         ("assistant", "Réponse simulée"),
     ]

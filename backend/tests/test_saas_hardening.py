@@ -185,7 +185,8 @@ def test_rate_limit_chat_message(client, db_sessionmaker, monkeypatch):
     finally:
         db.close()
     reset_all_limiters()
-    body = {"company_public_id": public_id, "message": "Bonjour"}
+    # Message qui part au LLM (une salutation seule reçoit une réponse pré-écrite).
+    body = {"company_public_id": public_id, "message": "Je veux repeindre ma cuisine"}
     # Sans clé LLM l'endpoint répond 503, mais le limiteur compte chaque appel.
     statuses = [client.post("/api/v1/chat/message", json=body).status_code for _ in range(22)]
     assert statuses[:20] == [503] * 20
