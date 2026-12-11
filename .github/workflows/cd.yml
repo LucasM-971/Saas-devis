@@ -53,6 +53,7 @@ jobs:
             result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
               -f head_sha="$SHA" -f event=push -f per_page=100 \
               --jq '.workflow_runs[] | select(.conclusion == "success") | .head_branch')
+            echo "Branches avec une CI réussie pour $SHA : ${result:-(aucune)}"
             if grep -Fxq "$BRANCH" <<< "$result" \
               || { [[ "$BRANCH" == prod ]] && grep -Fxq main <<< "$result"; }; then
               ok=true
