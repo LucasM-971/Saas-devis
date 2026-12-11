@@ -490,3 +490,26 @@ def test_zones_saisies_a_la_main(client):
     bad = client.put("/api/v1/zones", json=[{"areaType": "departement", "areaCode": "zz"}], headers=headers)
     assert bad.status_code == 422
     assert client.get("/api/v1/zones/search?q=lyon", headers=headers).json()[0]["label"] == "Lyon (69)"
+
+
+def test_reset_password_accepte_la_regle_d_inscription(client, monkeypatch):
+    emails: list[dict] = []
+    monkeypatch.setattr("app.api.v1.auth.send_email", lambda **kw: emails.append(kw))
+    register(client)
+    emails.clear()
+    client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"})
+    token = emails[0]["html"].split("token=")[1].split('"')[0]
+    # 8 caractères sans spécial : refusé ; 9 avec spécial : accepté (même règle qu'à l'inscription).
+    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "abcdefgh"}).status_code == 422
+    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "abcdefg!9"}).status_code == 204
+
+
+def test_forgot_password_smtp_en_panne_repond_204(client, monkeypatch):
+    import smtplib
+
+    def boom(**kw):
+        raise smtplib.SMTPException("panne")
+
+    register(client)
+    monkeypatch.setattr("app.api.v1.auth.send_email", boom)
+    assert client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"}).status_code == 204
