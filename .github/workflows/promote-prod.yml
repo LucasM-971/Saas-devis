@@ -1,0 +1,48 @@
+name: Promotion prod
+
+# Quand la CI passe sur un push de main, avance prod sur ce commit (fast-forward
+# uniquement : si prod a divergé, on échoue au lieu d'écraser), puis relance la CI
+# sur prod. Un push fait avec GITHUB_TOKEN ne déclenche aucun workflow ; un
+# workflow_dispatch, si. La CD prend ensuite le relais comme pour un push manuel.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: promote-prod
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Avancer prod sur le commit validé
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch origin prod
+          if git merge-base --is-ancestor "$SHA" origin/prod; then
+            echo "prod contient déjà $SHA, rien à faire."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git push origin "$SHA:refs/heads/prod"
+
+      - name: Lancer la CI sur prod (déclenche la CD)
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run CI --ref prod --repo "$GITHUB_REPOSITORY"
