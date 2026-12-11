@@ -1,11 +1,13 @@
 """Durcissement SaaS : zones, onboarding, permissions, rate limit, audit, e-mails."""
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
 from app.config import settings
 from app.core.rate_limit import reset_all_limiters
-from app.models import Company, Membership, Service, User
+from app.models import Company, Membership, PasswordResetToken, Service, User
 from tests.conftest import register
 
 QUOTE_BODY = {
@@ -301,6 +303,32 @@ def test_reset_password_flow(client, monkeypatch):
 def test_reset_password_token_invalide(client):
     r = client.post("/api/v1/auth/reset-password", json={"token": "bidon", "password": "nouveau-mdp-123"})
     assert r.status_code == 400
+
+
+def test_reset_password_expire_apres_15_minutes(client, db_sessionmaker, monkeypatch):
+    emails = []
+    monkeypatch.setattr("app.api.v1.auth.send_email", lambda **kw: emails.append(kw))
+    register(client)
+    response = client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"})
+    assert response.status_code == 204
+    html = emails[-1]["html"]
+    assert "15 minutes" in html
+    token = html.split("token=")[1].split('"')[0]
+    check_url = "/api/v1/auth/reset-password/check"
+    assert client.get(check_url, params={"token": token}).status_code == 204
+
+    with db_sessionmaker() as db:
+        entry = db.scalar(select(PasswordResetToken))
+        assert entry.expires_at - entry.created_at == timedelta(minutes=15)
+        # Reproduit un lien émis avec l'ancienne durée de validité.
+        entry.created_at -= timedelta(minutes=16)
+        entry.expires_at = entry.created_at + timedelta(hours=1)
+        db.commit()
+
+    assert client.get(check_url, params={"token": token}).status_code == 400
+    assert client.post(
+        "/api/v1/auth/reset-password", json={"token": token, "password": "nouveau-mdp-123"}
+    ).status_code == 400
 
 
 # ─── Pagination du journal ────────────────────────────────────────────────────

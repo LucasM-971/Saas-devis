@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -7,15 +7,29 @@ import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { PasswordChecklist } from '@/components/PasswordChecklist';
-import { api, userMessage } from '@/lib/api';
+import { ApiError, api, userMessage } from '@/lib/api';
 import { resetSchema, type ResetValues } from '@/lib/validation/auth';
 import { toast } from '@/lib/toast';
 
 export default function ResetPassword() {
-  const [done, setDone] = useState(false);
-  const setApiError = (msg: string) => { toast.error(msg); };
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
+  return <ResetPasswordForm key={token} token={token} />;
+}
+
+function ResetPasswordForm({ token }: { token: string }) {
+  const [done, setDone] = useState(false);
+  const setApiError = (msg: string) => { toast.error(msg); };
+  // Lien valable 15 minutes : vérifié dès l'ouverture de la page.
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!token) return;
+    api
+      .get(`/api/v1/auth/reset-password/check?token=${encodeURIComponent(token)}`)
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 400) setExpired(true);
+      });
+  }, [token]);
   const {
     register,
     handleSubmit,
@@ -30,6 +44,10 @@ export default function ResetPassword() {
       await api.post('/api/v1/auth/reset-password', { token, password: values.password });
       setDone(true);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 400) {
+        setExpired(true);
+        return;
+      }
       setApiError(userMessage(e));
     }
   });
@@ -58,6 +76,22 @@ export default function ResetPassword() {
         footer={
           <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
             Aller à la connexion
+          </Link>
+        }
+      >
+        <span />
+      </AuthCard>
+    );
+  }
+
+  if (expired) {
+    return (
+      <AuthCard
+        title="Lien expiré"
+        subtitle="Ce lien de réinitialisation n'est plus valable (15 minutes) ou a déjà été utilisé. Refaites une demande."
+        footer={
+          <Link to="/forgot-password" className="font-medium text-brand-600 hover:text-brand-700">
+            Demander un nouveau lien
           </Link>
         }
       >
