@@ -28,6 +28,14 @@ class CompanyDetailOut(BaseModel):
     insuranceCoverage: str | None = None
     mediatorName: str | None = None
     mediatorUrl: str | None = None
+    # Paiement des factures par les clients.
+    paymentMethods: list[str] = []
+    bankHolder: str | None = None
+    iban: str | None = None
+    bic: str | None = None
+    checkPayableTo: str | None = None
+    paymentLinkUrl: str | None = None
+    paymentInstructions: str | None = None
 
 
 # Longueurs alignées sur les colonnes
@@ -53,6 +61,14 @@ class CompanyUpdateIn(BaseModel):
     insuranceCoverage: str | None = Field(default=None, max_length=160)
     mediatorName: str | None = Field(default=None, max_length=120)
     mediatorUrl: str | None = Field(default=None, max_length=255)
+    # Paiement des factures (vide → effacé).
+    paymentMethods: list[str] | None = Field(default=None, max_length=5)
+    bankHolder: str | None = Field(default=None, max_length=120)
+    iban: str | None = Field(default=None, max_length=42)  # espaces tolérés
+    bic: str | None = Field(default=None, max_length=11)
+    checkPayableTo: str | None = Field(default=None, max_length=120)
+    paymentLinkUrl: str | None = Field(default=None, max_length=255)
+    paymentInstructions: str | None = Field(default=None, max_length=255)
 
 
 class CompanyCreateIn(BaseModel):

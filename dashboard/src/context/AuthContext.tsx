@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, SESSION_EXPIRED_EVENT } from '@/lib/api';
 import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
-import type { Company, Membership, Plan, Role, User } from '@/types';
+import type { Company, Membership, PaymentMethod, Plan, Role, User } from '@/types';
 import type { TradeId } from '@/lib/trades';
 import { AuthContext, type AuthContextValue, type NewCompanyInput } from './auth-context';
 
@@ -33,6 +33,13 @@ type ApiCompany = {
   insuranceCoverage?: string | null;
   mediatorName?: string | null;
   mediatorUrl?: string | null;
+  paymentMethods?: string[];
+  bankHolder?: string | null;
+  iban?: string | null;
+  bic?: string | null;
+  checkPayableTo?: string | null;
+  paymentLinkUrl?: string | null;
+  paymentInstructions?: string | null;
 };
 
 type MeResponse = {
@@ -72,6 +79,13 @@ function toCompany(c: ApiCompany): Company {
     insuranceCoverage: c.insuranceCoverage ?? undefined,
     mediatorName: c.mediatorName ?? undefined,
     mediatorUrl: c.mediatorUrl ?? undefined,
+    paymentMethods: (c.paymentMethods ?? []) as PaymentMethod[],
+    bankHolder: c.bankHolder ?? undefined,
+    iban: c.iban ?? undefined,
+    bic: c.bic ?? undefined,
+    checkPayableTo: c.checkPayableTo ?? undefined,
+    paymentLinkUrl: c.paymentLinkUrl ?? undefined,
+    paymentInstructions: c.paymentInstructions ?? undefined,
   };
 }
 

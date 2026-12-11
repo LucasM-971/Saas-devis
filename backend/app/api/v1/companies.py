@@ -16,6 +16,13 @@ from app.services.company_setup import (
     sync_services_with_metiers,
 )
 from app.services.features import has_feature
+from app.services.payment_info import (
+    PAYMENT_METHODS,
+    is_valid_bic,
+    is_valid_iban,
+    normalize_iban,
+    parse_methods,
+)
 from app.services.permissions import require_admin
 from app.services.slugs import unique_company_slug
 
@@ -47,6 +54,13 @@ def serialize_company(company: Company) -> CompanyDetailOut:
         insuranceCoverage=company.insurance_coverage,
         mediatorName=company.mediator_name,
         mediatorUrl=company.mediator_url,
+        paymentMethods=parse_methods(company.payment_methods),
+        bankHolder=company.bank_holder,
+        iban=company.iban,
+        bic=company.bic,
+        checkPayableTo=company.check_payable_to,
+        paymentLinkUrl=company.payment_link_url,
+        paymentInstructions=company.payment_instructions,
     )
 
 
@@ -105,11 +119,15 @@ def update_current_company(
         "insuranceCoverage": "insurance_coverage",
         "mediatorName": "mediator_name",
         "mediatorUrl": "mediator_url",
+        "bankHolder": "bank_holder",
+        "checkPayableTo": "check_payable_to",
+        "paymentInstructions": "payment_instructions",
     }
     for field, column in _LEGAL_TEXT_FIELDS.items():
         value = getattr(payload, field)
         if value is not None:
             setattr(company, column, value or None)
+    _apply_payment_settings(company, payload)
     if payload.vatExempt is not None:
         company.vat_exempt = payload.vatExempt
     if payload.invoiceReminders is not None:
@@ -118,6 +136,33 @@ def update_current_company(
     db.commit()
     db.refresh(company)
     return serialize_company(company)
+
+
+def _apply_payment_settings(company: Company, payload: CompanyUpdateIn) -> None:
+    unprocessable = status.HTTP_422_UNPROCESSABLE_CONTENT
+    if payload.paymentMethods is not None:
+        methods = list(dict.fromkeys(payload.paymentMethods))
+        if any(m not in PAYMENT_METHODS for m in methods):
+            raise HTTPException(unprocessable, "Moyen de paiement inconnu")
+        company.payment_methods = ",".join(methods) or None
+    if payload.iban is not None:
+        if payload.iban.strip() and not is_valid_iban(payload.iban):
+            raise HTTPException(unprocessable, "IBAN invalide")
+        company.iban = normalize_iban(payload.iban) or None
+    if payload.bic is not None:
+        if payload.bic.strip() and not is_valid_bic(payload.bic):
+            raise HTTPException(unprocessable, "BIC invalide")
+        company.bic = payload.bic.strip().upper() or None
+    if payload.paymentLinkUrl is not None:
+        url = payload.paymentLinkUrl.strip()
+        if url and not url.startswith("https://"):
+            raise HTTPException(unprocessable, "Le lien de paiement doit commencer par https://")
+        company.payment_link_url = url or None
+    methods = parse_methods(company.payment_methods)
+    if "virement" in methods and not company.iban:
+        raise HTTPException(unprocessable, "Renseignez l'IBAN pour accepter le virement")
+    if "lien" in methods and not company.payment_link_url:
+        raise HTTPException(unprocessable, "Renseignez le lien pour accepter le paiement en ligne")
 
 
 # Crée un espace entreprise supplémentaire (gate premium : multi_company).

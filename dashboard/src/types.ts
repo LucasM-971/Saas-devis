@@ -49,7 +49,17 @@ export type Company = {
   insuranceCoverage?: string; // couverture géographique de l'assurance
   mediatorName?: string; // médiateur de la consommation
   mediatorUrl?: string; // site du médiateur
+  // ── Paiement des factures par les clients ────────────────────────────────
+  paymentMethods?: PaymentMethod[]; // moyens acceptés
+  bankHolder?: string; // titulaire du compte
+  iban?: string;
+  bic?: string;
+  checkPayableTo?: string; // ordre des chèques
+  paymentLinkUrl?: string; // lien de paiement en ligne (Stripe, SumUp, PayPal…)
+  paymentInstructions?: string; // consignes libres
 };
+
+export type PaymentMethod = 'virement' | 'cheque' | 'especes' | 'carte' | 'lien';
 
 // Réponse de GET /api/v1/billing/plan : drapeaux + quota du mois.
 export type PlanInfo = {

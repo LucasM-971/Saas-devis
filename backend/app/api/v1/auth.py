@@ -5,7 +5,7 @@ import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
@@ -48,7 +48,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
 
 # Durée de validité d'un lien de réinitialisation de mot de passe.
-RESET_TOKEN_TTL = timedelta(hours=1)
+RESET_TOKEN_TTL = timedelta(minutes=15)
 
 # Préférences de notification par défaut (aligné sur Réglages › Notifications).
 DEFAULT_NOTIFICATION_PREFS = {
@@ -392,11 +392,13 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
         return
 
     token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     db.add(
         PasswordResetToken(
             user_id=user.id,
             token_hash=_hash_token(token),
-            expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + RESET_TOKEN_TTL,
+            created_at=now,
+            expires_at=now + RESET_TOKEN_TTL,
         )
     )
     db.commit()
@@ -413,22 +415,39 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
         logger.exception("Envoi de l'e-mail de réinitialisation impossible")
 
 
+def _valid_reset_entry(db: DbSession, token: str, now: datetime) -> PasswordResetToken:
+    entry = db.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash == _hash_token(token))
+    )
+    if (
+        entry is None
+        or entry.used_at is not None
+        or min(entry.expires_at, entry.created_at + RESET_TOKEN_TTL) <= now
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Lien invalide ou expiré : refaites une demande."
+        )
+    return entry
+
+
+# Vérifie un lien de reset à l'ouverture de la page (lien valable 15 minutes).
+@router.get(
+    "/reset-password/check",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[_auth_rate_limit],
+)
+def check_reset_token(db: DbSession, token: str = Query(max_length=64)) -> None:
+    _valid_reset_entry(db, token, datetime.now(timezone.utc).replace(tzinfo=None))
+
+
 @router.post(
     "/reset-password",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[_auth_rate_limit],
 )
 def reset_password(payload: ResetPasswordIn, db: DbSession) -> None:
-    entry = db.scalar(
-        select(PasswordResetToken).where(
-            PasswordResetToken.token_hash == _hash_token(payload.token)
-        )
-    )
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    if entry is None or entry.used_at is not None or entry.expires_at < now:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Lien invalide ou expiré : refaites une demande."
-        )
+    entry = _valid_reset_entry(db, payload.token, now)
 
     user = db.get(User, entry.user_id)
     if user is None:

@@ -4,6 +4,7 @@ import html as html_lib
 
 from app.email.sender import render_template, send_email
 from app.models import Company, Invoice
+from app.services.payment_info import online_payment_url, payment_lines
 from app.services.quote_mailer import _eur
 
 
@@ -41,6 +42,21 @@ def send_invoice_email(
             '<p style="margin:0 0 16px;">Règlement attendu avant le '
             f"<strong>{invoice.due_on.strftime('%d/%m/%Y')}</strong>.</p>"
         )
+    payment_block = ""
+    lines = payment_lines(company)
+    if lines:
+        items = "".join(f'<li style="margin:0 0 4px;">{html_lib.escape(line)}</li>' for line in lines)
+        payment_block = (
+            '<p style="margin:0 0 6px;font-weight:bold;">Comment régler</p>'
+            f'<ul style="margin:0 0 16px;padding-left:18px;color:#334155;font-size:14px;">{items}</ul>'
+        )
+    url = online_payment_url(company)
+    if url:
+        payment_block += (
+            f'<p style="margin:0 0 16px;"><a href="{html_lib.escape(url, quote=True)}" '
+            'style="display:inline-block;background:#ea580c;color:#ffffff;padding:10px 18px;'
+            'border-radius:8px;text-decoration:none;font-weight:bold;">Payer en ligne</a></p>'
+        )
     notes_block = ""
     if invoice.notes:
         notes_block = (
@@ -53,6 +69,7 @@ def send_invoice_email(
         client_name=html_lib.escape(invoice.customer_name or "client"),
         intro=intro,
         due_block=due_block,
+        payment_block=payment_block,
         notes_block=notes_block,
     )
     title = "Votre facture d'acompte" if is_deposit else "Votre facture"
