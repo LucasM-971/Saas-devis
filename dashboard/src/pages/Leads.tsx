@@ -124,7 +124,7 @@ export default function Leads() {
         </p>
       )}
 
-      <Card className="mt-6" padded={false}>
+      <Card data-tour="leads-list" className="mt-6" padded={false}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
           <SearchInput
             value={search}

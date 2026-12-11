@@ -168,3 +168,11 @@
     transform: none !important;
   }
 }
+
+/* Visite guidée : chaque bulle arrive en glissant légèrement */
+@keyframes tour-in {
+  from { transform: translateY(8px) scale(0.98); }
+  to { transform: none; }
+}
+.tour-bubble { animation: tour-in 280ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .tour-bubble { animation: none; } }

@@ -23,7 +23,9 @@ export default function Subscription() {
         title="Abonnement"
         subtitle="Choisissez l’offre adaptée à votre activité."
       />
-      <PlanManager />
+      <div data-tour="plans">
+        <PlanManager />
+      </div>
     </div>
   );
 }

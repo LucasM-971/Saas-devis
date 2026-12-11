@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { GuidedTour } from '@/components/GuidedTour';
 import { PageTransition } from '@/components/PageTransition';
 import { Sidebar } from '@/components/Sidebar';
 import { Topbar } from '@/components/Topbar';
@@ -8,7 +9,31 @@ import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function DashboardLayout() {
-  const { activeCompanyId } = useAuth();
+  const { activeCompanyId, user } = useAuth();
+  const pathname = useLocation().pathname;
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourKey = `tour-seen:${user?.id ?? 'anon'}`;
+
+  // Visite guidée lancée automatiquement à la première arrivée sur l'accueil.
+  useEffect(() => {
+    if (pathname !== '/app' || !user) return;
+    try {
+      if (localStorage.getItem(tourKey)) return;
+    } catch {
+      return;
+    }
+    setTourOpen(true);
+  }, [pathname, user, tourKey]);
+
+  const startTour = () => setTourOpen(true);
+  const closeTour = () => {
+    setTourOpen(false);
+    try {
+      localStorage.setItem(tourKey, '1');
+    } catch {
+      /* stockage indisponible */
+    }
+  };
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -17,7 +42,7 @@ export default function DashboardLayout() {
       return false;
     }
   });
-  const noScroll = useLocation().pathname.startsWith('/app/quote-template');
+  const noScroll = pathname.startsWith('/app/quote-template');
 
   // Menu mobile ouvert : Échap le ferme, passage en ≥lg aussi.
   useEffect(() => {
@@ -63,11 +88,11 @@ export default function DashboardLayout() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <Topbar onMenuToggle={() => setSidebarOpen((v) => !v)} />
+          <Topbar onMenuToggle={() => setSidebarOpen((v) => !v)} onStartTour={startTour} />
           <VerifyEmailBanner />
           {/* key = entreprise active : l'essai est propre à chaque entreprise */}
           <TrialBanner key={activeCompanyId ?? 'none'} />
-          <main className={`flex-1 ${noScroll ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}>
+          <main data-tour="main" className={`flex-1 ${noScroll ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}>
             <div className="mx-auto max-w-[90rem]">
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}
               <PageTransition key={activeCompanyId ?? 'none'}>
@@ -77,6 +102,7 @@ export default function DashboardLayout() {
           </main>
         </div>
       </div>
+      <GuidedTour open={tourOpen} onClose={closeTour} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Building2, Check, ChevronDown, Lock, LogOut, Menu, Plus, UserRound } from 'lucide-react';
+import { Building2, Check, ChevronDown, CircleHelp, Lock, LogOut, Menu, Plus, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,9 +13,9 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-type Props = { onMenuToggle: () => void };
+type Props = { onMenuToggle: () => void; onStartTour: () => void };
 
-export function Topbar({ onMenuToggle }: Props) {
+export function Topbar({ onMenuToggle, onStartTour }: Props) {
   const { user, memberships, activeMembership, switchCompany, logout } = useAuth();
   const navigate = useNavigate();
   // Multi-entreprises réservé à l'offre Entreprise (sur une entreprise dont l'user est propriétaire).
@@ -39,7 +39,7 @@ export function Topbar({ onMenuToggle }: Props) {
       <Dropdown
         align="left"
         trigger={
-          <span className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <span data-tour="company-switcher" className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Building2 className="size-4 shrink-0 text-slate-400" />
             <span className="max-w-[7.5rem] truncate sm:max-w-[12rem]">
               {activeMembership?.company.name}
@@ -89,7 +89,18 @@ export function Topbar({ onMenuToggle }: Props) {
       {/* Actions droite */}
       <div className="flex items-center gap-2 sm:gap-3">
         {/* Bouton texte sur sm+, icône seule sur xs */}
+        <button
+          type="button"
+          data-tour="help"
+          onClick={onStartTour}
+          className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          aria-label="Visite guidée du dashboard"
+          title="Visite guidée du dashboard"
+        >
+          <CircleHelp className="size-5" />
+        </button>
         <Button
+          data-tour="new-quote"
           size="sm"
           className="hidden sm:inline-flex"
           onClick={() => navigate('/app/quotes?new=1')}
@@ -98,6 +109,7 @@ export function Topbar({ onMenuToggle }: Props) {
           Nouveau devis
         </Button>
         <Button
+          data-tour="new-quote"
           size="sm"
           className="sm:hidden"
           onClick={() => navigate('/app/quotes?new=1')}

@@ -73,7 +73,7 @@ export default function Members() {
         }
       />
 
-      <Card padded={false}>
+      <Card data-tour="members-list" padded={false}>
         {members.length === 0 ? (
           <EmptyState
             icon={UsersRound}

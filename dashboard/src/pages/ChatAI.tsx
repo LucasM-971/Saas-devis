@@ -162,6 +162,7 @@ export default function ChatAI() {
         }
       />
       <FilterPills
+        tour="chat-tabs"
         label="Section du Chat AI"
         title="Section"
         className="mb-4 sm:max-w-sm"

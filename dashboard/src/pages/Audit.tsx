@@ -126,7 +126,7 @@ export default function Audit() {
       />
       {exportError && <p className="mb-4 text-sm text-rose-600">{exportError}</p>}
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div data-tour="audit-filters" className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SearchInput
           value={search}
           onChange={setSearch}
