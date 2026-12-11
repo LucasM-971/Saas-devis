@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
-import { Tabs, type Tab } from '@/components/Tabs';
+import { FilterPills } from '@/components/FilterPills';
+import type { Tab } from '@/components/Tabs';
 import { TradePicker } from '@/components/TradePicker';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -62,7 +63,14 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Réglages" />
-      <Tabs tabs={TABS} active={tab} onChange={setTab} className="mb-6" />
+      <FilterPills
+        label="Section des réglages"
+        title="Section"
+        className="mb-4 sm:max-w-sm"
+        value={tab}
+        onChange={setTab}
+        options={TABS.map(({ id, label }) => ({ id, label }))}
+      />
 
       {tab === 'profil' && <ProfileSection />}
       {tab === 'entreprise' && <CompanySection key={companyKey} />}

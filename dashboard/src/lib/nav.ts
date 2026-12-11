@@ -1,4 +1,4 @@
-import { Bot, CreditCard, FileText, LayoutDashboard, Palette, ScrollText, Settings, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Bot, ShieldCheck, CreditCard, FileText, LayoutDashboard, Palette, ScrollText, Settings, UserCog, Users, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
@@ -14,3 +14,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/app/subscription', label: 'Abonnement', icon: CreditCard },
   { to: '/app/settings', label: 'Réglages', icon: Settings },
 ];
+
+// Console plateforme : affichée seulement aux superadmins (le serveur revérifie).
+export const ADMIN_NAV_ITEM: NavItem = { to: '/app/admin', label: 'Console plateforme', icon: ShieldCheck };

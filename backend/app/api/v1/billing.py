@@ -175,7 +175,11 @@ def _require_stripe() -> None:
 # avec abonnement actif : prorata encaissé immédiatement, l'offre change une fois payée.
 @router.post("/checkout", response_model=RedirectOut)
 def checkout(
-    payload: CheckoutIn, db: DbSession, membership: ActiveMembership, user: CurrentUser
+    payload: CheckoutIn,
+    db: DbSession,
+    membership: ActiveMembership,
+    user: CurrentUser,
+    origin: str | None = Header(None),
 ) -> RedirectOut:
     _require_stripe()
     company = _owner_company(db, membership)
@@ -184,10 +188,12 @@ def checkout(
     try:
         if stripe_billing.has_live_subscription(company):
             # Prorata encaissé tout de suite ; URL de facture si le paiement reste à régler.
-            url = stripe_billing.change_subscription_price(company, payload.plan, payload.interval)
+            url = stripe_billing.change_subscription_price(
+                db, company, payload.plan, payload.interval
+            )
             return RedirectOut(url=url)
         url = stripe_billing.create_checkout_url(
-            db, company, payload.plan, payload.interval, user.email
+            db, company, payload.plan, payload.interval, user.email, origin
         )
     except (stripe.StripeError, LookupError):
         log.exception("Stripe : échec du checkout (entreprise %s)", company.id)
@@ -220,13 +226,15 @@ def confirm_checkout(
 
 # Portail client Stripe : factures, moyen de paiement, résiliation.
 @router.post("/portal", response_model=RedirectOut)
-def portal(db: DbSession, membership: ActiveMembership) -> RedirectOut:
+def portal(
+    db: DbSession, membership: ActiveMembership, origin: str | None = Header(None)
+) -> RedirectOut:
     _require_stripe()
     company = _owner_company(db, membership)
     if not company.stripe_customer_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Aucun abonnement")
     try:
-        return RedirectOut(url=stripe_billing.create_portal_url(company))
+        return RedirectOut(url=stripe_billing.create_portal_url(company, origin))
     except stripe.StripeError:
         log.exception("Stripe : échec du portail (entreprise %s)", company.id)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Paiement indisponible") from None

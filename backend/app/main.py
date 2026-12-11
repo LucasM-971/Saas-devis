@@ -1,8 +1,9 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 
-import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
+import app.models
 from app.api.v1 import (
+    admin,
     audit,
     auth,
     billing,
@@ -84,6 +85,7 @@ install_error_handlers(app)
 
 
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(companies.router)
 app.include_router(billing.router)
 app.include_router(quotes.router)

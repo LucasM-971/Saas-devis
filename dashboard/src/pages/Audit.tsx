@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, ScrollText } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
+import { Pagination, usePagination } from '@/components/Pagination';
 import { SearchInput } from '@/components/SearchInput';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterPills, type FilterOption } from '@/components/FilterPills';
@@ -88,9 +89,9 @@ export default function Audit() {
     }
   };
 
-  const groups = useMemo(() => {
+  const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const filtered = entries.filter((entry) => {
+    return entries.filter((entry) => {
       if (type !== 'tous' && entry.type !== type) return false;
       if (!needle) return true;
       return (
@@ -99,8 +100,10 @@ export default function Audit() {
         entry.target.toLowerCase().includes(needle)
       );
     });
-    return groupAuditByDay(filtered);
   }, [entries, type, search]);
+  // 10 événements par page : le journal tient dans l'écran sans défiler.
+  const pager = usePagination(filtered, 10, `${type}|${search}`);
+  const groups = useMemo(() => groupAuditByDay(pager.pageItems), [pager.pageItems]);
 
   if (loading) return <LoadingState label="Chargement du journal…" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
@@ -111,7 +114,12 @@ export default function Audit() {
         title="Journal d'activité"
         subtitle="L'historique des actions sur votre espace."
         action={
-          <Button variant="secondary" onClick={exportCsv} loading={exporting} disabled={entries.length === 0}>
+          <Button
+            variant="secondary"
+            onClick={exportCsv}
+            loading={exporting}
+            disabled={entries.length === 0}
+          >
             <Download className="size-4" /> Exporter en CSV
           </Button>
         }
@@ -125,7 +133,13 @@ export default function Audit() {
           placeholder="Rechercher…"
           className="w-full sm:order-last sm:max-w-xs"
         />
-        <FilterPills label="Filtrer par type" value={type} onChange={setType} options={TYPE_FILTERS} />
+        <FilterPills
+          label="Filtrer par type"
+          title="Type"
+          value={type}
+          onChange={setType}
+          options={TYPE_FILTERS}
+        />
       </div>
 
       {groups.length === 0 ? (
@@ -137,44 +151,53 @@ export default function Audit() {
           />
         </Card>
       ) : (
-        <div className="space-y-6">
+        <Card padded={false}>
           {groups.map((group) => (
-            <div key={group.key}>
-              <p className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            <section key={group.key} aria-label={group.label}>
+              <p className="border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-xs font-medium text-slate-500">
                 {group.label}
               </p>
-              <Card padded={false}>
-                <ul className="divide-y divide-slate-100">
-                  {group.entries.map((entry) => {
-                    const meta = AUDIT_TYPE_META[entry.type];
-                    const Icon = meta.icon;
-                    return (
-                      <li key={entry.id} className="flex items-center gap-3 px-5 py-3.5">
-                        <span
-                          className={cn(
-                            'grid size-9 shrink-0 place-items-center rounded-full',
-                            TONE_STYLES[meta.tone],
-                          )}
-                        >
-                          <Icon className="size-4" />
-                        </span>
-                        <p className="text-sm text-slate-600">
-                          <span className="font-medium text-slate-900">{entry.actor}</span>{' '}
-                          {entry.action}{' '}
-                          <span className="font-medium text-slate-700">{entry.target}</span>
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
-            </div>
+              <ul>
+                {group.entries.map((entry) => {
+                  const meta = AUDIT_TYPE_META[entry.type];
+                  const Icon = meta.icon;
+                  return (
+                    <li
+                      key={entry.id}
+                      className="flex items-center gap-3 border-b border-slate-100 px-4 py-2.5 last:border-b-0"
+                    >
+                      <span
+                        className={cn(
+                          'grid size-7 shrink-0 place-items-center rounded-md',
+                          TONE_STYLES[meta.tone],
+                        )}
+                      >
+                        <Icon className="size-4" />
+                      </span>
+                      <p className="text-sm text-slate-600">
+                        <span className="font-medium text-slate-900">{entry.actor}</span>{' '}
+                        {entry.action}{' '}
+                        <span className="font-medium text-slate-700">{entry.target}</span>
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
-        </div>
+          <Pagination
+            page={pager.page}
+            pageCount={pager.pageCount}
+            total={pager.total}
+            pageSize={pager.pageSize}
+            onPageChange={pager.setPage}
+            noun="événements"
+          />
+        </Card>
       )}
 
-      {hasMore && (
-        <div className="mt-6 flex justify-center">
+      {hasMore && pager.page === pager.pageCount && (
+        <div className="mt-4 flex justify-center">
           <Button variant="secondary" onClick={loadMore} loading={loadingMore}>
             Charger plus d'événements
           </Button>

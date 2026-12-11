@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { NAV_ITEMS } from '@/lib/nav';
+import { ADMIN_NAV_ITEM, NAV_ITEMS } from '@/lib/nav';
+import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 
 type Props = { open: boolean; collapsed: boolean; onClose: () => void; onToggleCollapsed: () => void };
@@ -12,6 +13,8 @@ type Tip = { label: string; top: number; left: number };
 
 export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) {
   const [tip, setTip] = useState<Tip | null>(null);
+  const { user } = useAuth();
+  const items = user?.isSuperadmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
 
   // Le <nav> défile (overflow), ce qui couperait une infobulle en position absolue :
   // on la rend donc dans un portail, en position fixe, calée sur l'icône survolée.
@@ -51,7 +54,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
       </div>
 
       <nav onScroll={hideTip} className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+        {items.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}

@@ -372,7 +372,7 @@ export function QuoteTemplateEditor() {
           {/* Aperçu, reste visible pendant le défilement */}
           <div className="lg:sticky lg:top-0 lg:self-start">
             <div className="mb-3 hidden justify-end lg:flex">{actionsBar}</div>
-            <div className="h-[calc(100vh-140px)] min-h-[400px] overflow-hidden rounded-card border border-slate-200 bg-slate-100">
+            <div className="h-[calc(100vh-150px)] min-h-[400px] overflow-hidden rounded-card border border-slate-200 bg-slate-100">
               {pdfUrl && (
                 <iframe
                   key={pdfUrl}

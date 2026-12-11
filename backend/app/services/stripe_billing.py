@@ -7,6 +7,7 @@ n'est modifié que par les webhooks (source de vérité : Stripe).
 
 import logging
 import math
+import re
 from datetime import UTC, datetime
 
 import stripe
@@ -59,8 +60,24 @@ def _ensure_customer(db: Session, company: Company, email: str | None) -> str:
     return customer.id
 
 
-def _return_url(status: str) -> str:
-    return f"{settings.frontend_url.rstrip('/')}/app/subscription?checkout={status}"
+def return_base(origin: str | None) -> str:
+    """Origine du dashboard vers laquelle Stripe renvoie après paiement.
+
+    En prod : toujours FRONTEND_URL. Ailleurs (dev, OrbStack, IP du réseau local,
+    autre port…) : l'origine de la page qui a lancé le paiement, pour que le retour
+    tombe sur le serveur réellement utilisé et non sur un localhost:5173 injoignable.
+    """
+    fallback = settings.frontend_url.rstrip("/")
+    if settings.environment == "prod" or not origin:
+        return fallback
+    origin = origin.rstrip("/")
+    if not re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+", origin):
+        return fallback
+    return origin
+
+
+def _return_url(status: str, origin: str | None = None) -> str:
+    return f"{return_base(origin)}/app/subscription?checkout={status}"
 
 
 def _remaining_trial_days(company: Company) -> int:
@@ -72,7 +89,12 @@ def _remaining_trial_days(company: Company) -> int:
 
 
 def create_checkout_url(
-    db: Session, company: Company, plan: str, interval: str, email: str | None
+    db: Session,
+    company: Company,
+    plan: str,
+    interval: str,
+    email: str | None,
+    origin: str | None = None,
 ) -> str:
     customer_id = _ensure_customer(db, company, email)
     params: dict = {
@@ -82,8 +104,8 @@ def create_checkout_url(
         "line_items": [{"price": _price_id(plan, interval), "quantity": 1}],
         "subscription_data": {"metadata": {"company_id": str(company.id)}},
         # Stripe remplace {CHECKOUT_SESSION_ID} : la page de retour peut vérifier le paiement.
-        "success_url": _return_url("success") + "&session_id={CHECKOUT_SESSION_ID}",
-        "cancel_url": _return_url("cancel"),
+        "success_url": _return_url("success", origin) + "&session_id={CHECKOUT_SESSION_ID}",
+        "cancel_url": _return_url("cancel", origin),
         "allow_promotion_codes": True,
         "billing_address_collection": "required",
         "tax_id_collection": {"enabled": True},
@@ -104,7 +126,9 @@ def create_checkout_url(
     return session.url
 
 
-def change_subscription_price(company: Company, plan: str, interval: str) -> str | None:
+def change_subscription_price(
+    db: Session, company: Company, plan: str, interval: str
+) -> str | None:
     """Abonnement existant : change de prix, prorata facturé et encaissé immédiatement.
 
     Le changement n'est appliqué par Stripe qu'une fois la facture de prorata payée
@@ -127,6 +151,9 @@ def change_subscription_price(company: Company, plan: str, interval: str) -> str
     )
     updated = _as_dict(updated)
     if not updated.get("pending_update"):
+        # Prorata payé : l'offre change tout de suite, sans attendre le webhook
+        # (absent en local, parfois en retard en prod ; il repassera sans effet).
+        _sync_subscription(db, updated, deleted=False)
         return None
     invoice = updated.get("latest_invoice")
     return invoice.get("hosted_invoice_url") if isinstance(invoice, dict) else None
@@ -157,10 +184,10 @@ def has_live_subscription(company: Company) -> bool:
     return sub.status in _ACTIVE_STATUSES
 
 
-def create_portal_url(company: Company) -> str:
+def create_portal_url(company: Company, origin: str | None = None) -> str:
     session = stripe.billing_portal.Session.create(
         customer=company.stripe_customer_id,
-        return_url=_return_url("portal"),
+        return_url=_return_url("portal", origin),
         api_key=_key(),
     )
     return session.url

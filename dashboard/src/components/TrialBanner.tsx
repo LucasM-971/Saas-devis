@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Clock, Lock } from 'lucide-react';
+import { Clock, Lock, X } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button-variants';
 import { useApi } from '@/hooks/useApi';
 import type { PlanInfo } from '@/types';
@@ -9,9 +10,11 @@ const DAY_MS = 86_400_000;
 // Essai en cours (jours restants) ou terminé sans abonnement (lecture seule, côté serveur).
 export function TrialBanner() {
   const { data: plan } = useApi<PlanInfo>('/api/v1/billing/plan');
+  // Fermeture valable jusqu'au prochain rechargement de la page (pas de stockage).
+  const [dismissed, setDismissed] = useState(false);
   const onSubscriptionPage = useLocation().pathname.startsWith('/app/subscription');
 
-  if (!plan || !plan.onlinePayment) return null;
+  if (!plan || !plan.onlinePayment || dismissed) return null;
 
   const expired = !plan.access;
   if (!expired && (!plan.trialEndsAt || plan.hasSubscription)) return null;
@@ -47,6 +50,14 @@ export function TrialBanner() {
           Choisir une offre
         </Link>
       )}
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        aria-label="Fermer"
+        className={`-mr-1 rounded p-1 ${expired ? 'text-rose-900/70 hover:bg-rose-100 hover:text-rose-900' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-700'}`}
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }

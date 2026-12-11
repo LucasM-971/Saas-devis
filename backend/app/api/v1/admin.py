@@ -1,0 +1,221 @@
+"""Console d'administration de la plateforme, réservée aux e-mails SUPERADMIN_EMAILS.
+
+Lecture seule. Pour tout autre compte, la route répond 404 : son existence ne fuit pas.
+"""
+
+import re
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import func, select
+
+from app.api.deps import CurrentUser, DbSession
+from app.config import settings
+from app.models import (
+    Company,
+    Conversation,
+    Membership,
+    PriceItem,
+    Quote,
+    ServiceZone,
+    User,
+)
+from app.services.features import PLAN_PRICES
+
+router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+
+TRIAL_WARNING_DAYS = 3
+INACTIVE_DAYS = 14
+NEW_SIGNUP_HOURS = 24
+FAILED_PAYMENT_STATUSES = frozenset({"past_due", "unpaid", "incomplete", "incomplete_expired", "canceled"})
+
+
+def superadmin_emails() -> set[str]:
+    return {e.strip().lower() for e in settings.superadmin_emails.split(",") if e.strip()}
+
+
+def is_superadmin(user: User) -> bool:
+    return (user.email or "").strip().lower() in superadmin_emails()
+
+
+def require_superadmin(user: CurrentUser) -> User:
+    if not is_superadmin(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
+    return user
+
+
+Superadmin = Annotated[User, Depends(require_superadmin)]
+
+
+class AdminCompany(BaseModel):
+    id: int
+    name: str
+    ownerEmail: str | None
+    metier: str | None
+    department: str | None
+    city: str | None
+    plan: str
+    subscriptionStatus: str | None
+    state: str  # trial | paying | payment_failed | expired | disabled
+    createdAt: datetime
+    customerForDays: int
+    trialEndsAt: datetime | None
+    lastActivityAt: datetime | None
+    quotesCount: int
+    conversationsCount: int
+    onboardingComplete: bool
+
+
+class AdminAlert(BaseModel):
+    kind: str  # trial_ending | trial_expired | payment_failed | inactive | new_signup
+    severity: str  # critical | warning | info
+    companyId: int
+    companyName: str
+    message: str
+
+
+class AdminOverview(BaseModel):
+    generatedAt: datetime
+    totals: dict[str, int]
+    estimatedMrr: int
+    byPlan: dict[str, int]
+    byDepartment: dict[str, int]
+    byMetier: dict[str, int]
+    companies: list[AdminCompany]
+    alerts: list[AdminAlert]
+
+
+_POSTAL = re.compile(r"\b(\d{5})\b\s*([A-Za-zÀ-ÿ' -]+)?")
+
+
+def parse_location(address: str | None) -> tuple[str | None, str | None]:
+    """Département et ville déduits du code postal de l'adresse libre."""
+    if not address:
+        return None, None
+    m = _POSTAL.search(address)
+    if not m:
+        return None, None
+    cp = m.group(1)
+    dept = cp[:3] if cp.startswith("97") else cp[:2]
+    city = (m.group(2) or "").strip(" ,-") or None
+    return dept, city
+
+
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _per_company(db, model: type, agg) -> dict[int, object]:
+    rows = db.execute(select(model.company_id, agg).group_by(model.company_id)).all()
+    return {cid: v for cid, v in rows}
+
+
+def _state(c: Company, now: datetime) -> str:
+    if not c.is_active:
+        return "disabled"
+    if c.subscription_status == "active":
+        return "paying"
+    if c.subscription_status in FAILED_PAYMENT_STATUSES:
+        return "payment_failed"
+    if c.subscription_status == "trialing" or (c.trial_ends_at and c.trial_ends_at > now):
+        return "trial"
+    return "expired"
+
+
+@router.get("/overview", response_model=AdminOverview)
+def overview(db: DbSession, _: Superadmin) -> AdminOverview:
+    now = _now()
+    companies = db.scalars(select(Company).order_by(Company.created_at.desc())).all()
+
+    quotes_count = _per_company(db, Quote, func.count())
+    convs_count = _per_company(db, Conversation, func.count())
+    last_quote = _per_company(db, Quote, func.max(Quote.updated_at))
+    last_conv = _per_company(db, Conversation, func.max(Conversation.created_at))
+    has_catalog = _per_company(db, PriceItem, func.count())
+    has_zones = _per_company(db, ServiceZone, func.count())
+    owners = dict(
+        db.execute(
+            select(Membership.company_id, User.email)
+            .join(User, User.id == Membership.user_id)
+            .where(Membership.role == "owner")
+            .order_by(Membership.id.desc())
+        ).all()
+    )
+
+    rows: list[AdminCompany] = []
+    alerts: list[AdminAlert] = []
+    for c in companies:
+        dept, city = parse_location(c.address)
+        activity = [d for d in (last_quote.get(c.id), last_conv.get(c.id)) if d]
+        last_activity = max(activity) if activity else None
+        state = _state(c, now)
+        onboarding = bool(c.metier and has_catalog.get(c.id) and has_zones.get(c.id))
+        rows.append(
+            AdminCompany(
+                id=c.id,
+                name=c.name,
+                ownerEmail=owners.get(c.id),
+                metier=c.metier,
+                department=dept,
+                city=city,
+                plan=c.plan,
+                subscriptionStatus=c.subscription_status,
+                state=state,
+                createdAt=c.created_at,
+                customerForDays=(now - c.created_at).days,
+                trialEndsAt=c.trial_ends_at if state == "trial" else None,
+                lastActivityAt=last_activity,
+                quotesCount=int(quotes_count.get(c.id, 0)),
+                conversationsCount=int(convs_count.get(c.id, 0)),
+                onboardingComplete=onboarding,
+            )
+        )
+
+        def alert(kind: str, severity: str, message: str, c: Company = c) -> None:
+            alerts.append(
+                AdminAlert(kind=kind, severity=severity, companyId=c.id, companyName=c.name, message=message)
+            )
+
+        if state == "payment_failed":
+            alert("payment_failed", "critical", f"Paiement en échec (statut Stripe : {c.subscription_status})")
+        if state == "trial" and c.trial_ends_at and c.trial_ends_at - now <= timedelta(days=TRIAL_WARNING_DAYS):
+            days = max(0, (c.trial_ends_at - now).days)
+            alert("trial_ending", "warning", f"Essai terminé dans {days} j, pas encore abonné")
+        if state == "expired" and c.trial_ends_at and now - c.trial_ends_at <= timedelta(days=30):
+            alert("trial_expired", "warning", "Essai expiré sans abonnement")
+        if state in ("paying", "trial"):
+            ref = last_activity or c.created_at
+            if now - ref > timedelta(days=INACTIVE_DAYS):
+                alert("inactive", "warning", f"Aucune activité depuis {(now - ref).days} j")
+        if now - c.created_at <= timedelta(hours=NEW_SIGNUP_HOURS):
+            detail = "onboarding terminé" if onboarding else "onboarding pas terminé"
+            alert("new_signup", "info", f"Nouvelle inscription ({detail})")
+
+    severity_rank = {"critical": 0, "warning": 1, "info": 2}
+    alerts.sort(key=lambda a: severity_rank[a.severity])
+
+    states = Counter(r.state for r in rows)
+    paying = [r for r in rows if r.state in ("paying", "payment_failed")]
+    return AdminOverview(
+        generatedAt=now,
+        totals={
+            "companies": len(rows),
+            "active": states["paying"] + states["trial"],
+            "paying": states["paying"],
+            "trial": states["trial"],
+            "paymentFailed": states["payment_failed"],
+            "expired": states["expired"],
+            "disabled": states["disabled"],
+            "users": db.scalar(select(func.count()).select_from(User)) or 0,
+            "newLast7Days": sum(1 for r in rows if now - r.createdAt <= timedelta(days=7)),
+        },
+        estimatedMrr=sum(PLAN_PRICES.get(r.plan, {}).get("monthly", 0) for r in paying if r.state == "paying"),
+        byPlan=dict(Counter(r.plan for r in paying)),
+        byDepartment=dict(Counter(r.department or "?" for r in rows).most_common()),
+        byMetier=dict(Counter(r.metier or "?" for r in rows).most_common()),
+        companies=rows,
+        alerts=alerts,
+    )
