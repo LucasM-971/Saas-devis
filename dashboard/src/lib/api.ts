@@ -81,6 +81,10 @@ const MESSAGES: Record<number, string> = {
   12006:
     'Votre essai gratuit est terminé : votre espace est en lecture seule. Choisissez une offre dans Abonnement pour continuer.',
   12007: "L'assistant de cette entreprise est indisponible pour le moment.",
+  12008:
+    "Limite d'utilisateurs atteinte (code 12008) : votre offre ne permet pas d'ajouter quelqu'un de plus. Les invitations en attente comptent aussi : annulez celles qui ne servent plus, ou passez à une offre supérieure dans Abonnement.",
+  12009:
+    'Limite de zones atteinte (code 12009) : votre offre ne permet pas de zone supplémentaire. Supprimez une zone ou passez à une offre supérieure dans Abonnement.',
   20003: 'Code postal invalide.',
   21003: "L'entreprise doit garder au moins un propriétaire.",
   21005: "Cette personne fait déjà partie de l'équipe.",

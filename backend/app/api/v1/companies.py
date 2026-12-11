@@ -41,6 +41,7 @@ def serialize_company(company: Company) -> CompanyDetailOut:
         defaultVatRate=float(company.default_vat_rate),
         metier=primary_metier(company.metier),
         metiers=parse_metiers(company.metier),
+        customActivity=company.custom_activity,
         plan=company.plan,
         legalForm=company.legal_form,
         shareCapital=company.share_capital,
@@ -106,6 +107,9 @@ def update_current_company(
         # Le métier définit le service chiffrable par le chat
         if company.metier:
             sync_service_with_metier(db, company.id, company.metier)
+
+    if "customActivity" in payload.model_fields_set:
+        company.custom_activity = (payload.customActivity or "").strip() or None
 
     # Champs vides → NULL
     _LEGAL_TEXT_FIELDS = {

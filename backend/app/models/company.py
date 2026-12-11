@@ -34,6 +34,7 @@ class Company(IdMixin, TimestampMixin, Base):
     default_vat_rate: Mapped[Decimal] = mapped_column(Numeric(4, 3), default=Decimal("0.200"))
     # Métiers du bâtiment, séparés par des virgules ; le premier est le principal.
     metier: Mapped[str | None] = mapped_column(String(120))
+    custom_activity: Mapped[str | None] = mapped_column(String(120))
     plan: Mapped[str] = mapped_column(Enum(*PLANS), default="gratuit")
     is_active: Mapped[bool] = mapped_column(default=True)
     # Abonnement Stripe (renseignés par le Checkout et les webhooks).

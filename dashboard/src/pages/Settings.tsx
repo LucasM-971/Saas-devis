@@ -16,6 +16,7 @@ import {
 import { PageHeader } from '@/components/PageHeader';
 import { FilterPills } from '@/components/FilterPills';
 import type { Tab } from '@/components/Tabs';
+import { CustomActivityField } from '@/components/CustomActivityField';
 import { TradePicker } from '@/components/TradePicker';
 import { TwoFactorSettings } from '@/components/TwoFactorSettings';
 import { ZoneEditor } from '@/components/ZoneEditor';
@@ -426,7 +427,7 @@ function CompanySection() {
   );
 }
 
-// Choix du métier + grille tarifaire (persistés via l'API : company.metier + price_items).
+// Choix des métiers et grille tarifaire.
 function CatalogSection() {
   const { activeMembership, refreshSession } = useAuth();
   const company = activeMembership?.company;
@@ -435,7 +436,14 @@ function CatalogSection() {
 
   const { data: apiItems, loading, error: loadError } = useApi<CatalogItem[]>('/api/v1/pricing/items');
   const [metiers, setMetiers] = useState<TradeId[]>(companyMetiers);
-  const [draftMetiers, setDraftMetiers] = useState<TradeId[]>(companyMetiers);
+  const [customActivity, setCustomActivity] = useState(company?.customActivity ?? '');
+  const [draftChoices, setDraftChoices] = useState<(TradeId | 'autre')[]>(
+    customActivity ? [...companyMetiers, 'autre'] : companyMetiers,
+  );
+  const [draftActivity, setDraftActivity] = useState(customActivity);
+  const [savingMetiers, setSavingMetiers] = useState(false);
+  const hasSelection = metiers.length > 0 || !!customActivity;
+  const hasCustomChoice = draftChoices.includes('autre');
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [saved, setSaved] = useState(false);
   const setSaveError = (msg: string) => { toast.error(msg); };
@@ -453,13 +461,29 @@ function CatalogSection() {
     setDirty(true);
   };
 
-  // Valide les métiers cochés et ajoute les prix courants des métiers nouvellement choisis.
-  const applyMetiers = () => {
-    const added = draftMetiers.filter((id) => !metiers.includes(id));
-    setMetiers(draftMetiers);
-    setItems((prev) => added.reduce((acc, id) => mergeCatalog(acc, presetCatalog(id)), prev));
-    setEditingMetier(false);
-    touch();
+  const applyMetiers = async () => {
+    const nextMetiers = draftChoices.filter((id) => id !== 'autre');
+    const nextActivity = hasCustomChoice ? draftActivity.trim() : null;
+    const added = nextMetiers.filter((id) => !metiers.includes(id));
+    setSavingMetiers(true);
+    try {
+      await api.patch('/api/v1/companies/current', {
+        ...(nextMetiers.join() !== metiers.join() ? { metiers: nextMetiers } : {}),
+        customActivity: nextActivity,
+      });
+      setMetiers(nextMetiers);
+      setCustomActivity(nextActivity ?? '');
+      setEditingMetier(false);
+      if (added.length > 0) {
+        setItems((prev) => added.reduce((acc, id) => mergeCatalog(acc, presetCatalog(id)), prev));
+        touch();
+      }
+      await refreshSession();
+    } catch (e) {
+      setSaveError(userMessage(e));
+    } finally {
+      setSavingMetiers(false);
+    }
   };
 
   const loadPreset = () => {
@@ -489,10 +513,6 @@ function CatalogSection() {
       const savedItems = await api.put<CatalogItem[]>('/api/v1/pricing/items', body);
       setItems(savedItems);
       setDirty(false);
-      if (metiers.join() !== companyMetiers.join()) {
-        await api.patch('/api/v1/companies/current', { metiers });
-        await refreshSession();
-      }
       setSaved(true);
     } catch (e) {
       setSaveError(userMessage(e));
@@ -512,30 +532,38 @@ function CatalogSection() {
     );
   }
 
-  if (metiers.length === 0 || editingMetier) {
+  if (!hasSelection || editingMetier) {
     return (
       <Card padded={false}>
         <div className="px-5 pt-5 pb-4">
           <h2 className="text-base font-semibold text-slate-900">Vos métiers</h2>
         </div>
         <div className="px-5 pb-5">
-          <TradePicker value={draftMetiers} onChange={setDraftMetiers} />
+          <TradePicker value={draftChoices} onChange={setDraftChoices} />
+          {hasCustomChoice && (
+            <CustomActivityField value={draftActivity} onChange={setDraftActivity} />
+          )}
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
-          {metiers.length > 0 && (
+          {hasSelection && (
             <Button
               size="sm"
               variant="ghost"
+              disabled={savingMetiers}
               onClick={() => {
-                setDraftMetiers(metiers);
                 setEditingMetier(false);
               }}
             >
               Annuler
             </Button>
           )}
-          <Button size="sm" disabled={draftMetiers.length === 0} onClick={applyMetiers}>
-            Valider{draftMetiers.length > 1 ? ` (${draftMetiers.length})` : ''}
+          <Button
+            size="sm"
+            loading={savingMetiers}
+            disabled={draftChoices.length === 0 || (hasCustomChoice && !draftActivity.trim())}
+            onClick={applyMetiers}
+          >
+            Valider{draftChoices.length > 1 ? ` (${draftChoices.length})` : ''}
           </Button>
         </div>
       </Card>
@@ -551,7 +579,8 @@ function CatalogSection() {
         <button
           type="button"
           onClick={() => {
-            setDraftMetiers(metiers);
+            setDraftChoices(customActivity ? [...metiers, 'autre'] : metiers);
+            setDraftActivity(customActivity);
             setEditingMetier(true);
           }}
           className="flex max-w-full flex-wrap items-center justify-end gap-1.5 rounded-lg p-1 text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
@@ -561,6 +590,11 @@ function CatalogSection() {
               {getTrade(id)?.label}
             </span>
           ))}
+          {customActivity && (
+            <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-0.5 text-slate-700">
+              {customActivity}
+            </span>
+          )}
           <span className="px-1 text-brand-600 underline underline-offset-2">modifier</span>
         </button>
       </div>
@@ -568,10 +602,12 @@ function CatalogSection() {
       {items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 border-t border-slate-100 px-5 py-10 text-center">
           <p className="text-sm text-slate-600">Votre liste est vide.</p>
-          <Button size="sm" variant="secondary" onClick={loadPreset}>
-            <Wand2 className="size-4" aria-hidden="true" />
-            Remplir avec les prix courants
-          </Button>
+          {metiers.length > 0 && (
+            <Button size="sm" variant="secondary" onClick={loadPreset}>
+              <Wand2 className="size-4" aria-hidden="true" />
+              Remplir avec les prix courants
+            </Button>
+          )}
         </div>
       ) : (
         <div role="table" aria-label="Vos prix" className="px-5">
@@ -638,14 +674,15 @@ function CatalogSection() {
               </div>
             </div>
           ))}
-          <div className="py-2">
-            <Button size="sm" variant="ghost" onClick={addItem}>
-              <Plus className="size-4" aria-hidden="true" />
-              Ajouter une ligne
-            </Button>
-          </div>
         </div>
       )}
+
+      <div className="px-5 py-2">
+        <Button size="sm" variant="ghost" onClick={addItem}>
+          <Plus className="size-4" aria-hidden="true" />
+          Ajouter une ligne
+        </Button>
+      </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 px-5 py-4">
         <Button onClick={save} loading={saving} disabled={!dirty && !saving}>

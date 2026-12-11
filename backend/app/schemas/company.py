@@ -14,6 +14,7 @@ class CompanyDetailOut(BaseModel):
     defaultVatRate: float = 0.2
     metier: str | None = None  # métier principal
     metiers: list[str] = []
+    customActivity: str | None = None
     plan: str = "gratuit"
     # Mentions légales françaises (affichées sur les devis).
     legalForm: str | None = None
@@ -48,6 +49,7 @@ class CompanyUpdateIn(BaseModel):
     defaultVatRate: float | None = Field(default=None, ge=0, le=1)
     metier: str | None = Field(default=None, max_length=30)
     metiers: list[str] | None = Field(default=None, max_length=6)
+    customActivity: str | None = Field(default=None, max_length=120)
     # Mentions légales françaises (facultatives, mise à jour partielle).
     legalForm: str | None = Field(default=None, max_length=60)
     shareCapital: str | None = Field(default=None, max_length=40)

@@ -965,85 +965,72 @@ function DemoSection() {
   );
 }
 
-// Offres servies par l'API (prix et capacités viennent de features.py).
-type PlanCard = {
-  id: string;
-  name: string;
-  tagline: string;
-  price: string;
-  basePrice: string;
-  free: boolean;
-  cta: string;
-  features: readonly string[];
-  featured: boolean;
-};
+const planPriceFormat = new Intl.NumberFormat('fr-FR', {
+  style: 'currency',
+  currency: 'EUR',
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+});
 
 function Pricing() {
   const { isAuthenticated } = useAuth();
-  const { data: plans } = useApi<PublicPlan[]>('/api/v1/billing/plans');
-  const [picked, setPicked] = useState<string | null>(null);
-  if (!plans || plans.length === 0) return null;
-
-  const cards: PlanCard[] = plans.map((plan) => ({
-    id: String(plan.id),
-    name: plan.name,
-    tagline: plan.tagline,
-    price: `${plan.priceYearly}${NBSP}€`,
-    basePrice: `${plan.priceMonthly}${NBSP}€`,
-    free: plan.priceMonthly === 0,
-    cta:
-      plan.priceMonthly === 0
-        ? 'Commencer gratuitement'
-        : plan.featured
-          ? 'Essayer gratuitement'
-          : `Choisir ${plan.name}`,
-    features: plan.features,
-    featured: plan.featured,
-  }));
-
-  const selected = picked ?? cards.find((c) => c.featured)?.id ?? cards[0].id;
+  const { data: plans, loading, refetch } = useApi<PublicPlan[]>('/api/v1/billing/plans');
+  const [interval, setInterval] = useState<'monthly' | 'yearly'>('yearly');
+  if (!plans?.length) {
+    return (
+      <section id="tarifs" className="bg-canvas scroll-mt-16 py-16 lg:py-24">
+        <div className={container}>
+          <h2 className={h2Cls}>Tarifs</h2>
+          <p role="status" className="mt-4 text-slate-600">
+            {loading ? 'Chargement des offres…' : 'Les offres sont momentanément indisponibles.'}
+          </p>
+          {!loading && (
+            <button type="button" className={cn(btnSecondary, btnSize, 'mt-4')} onClick={refetch}>
+              Réessayer
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="tarifs" className="bg-canvas scroll-mt-16 py-16 lg:py-24">
       <div className={container}>
         <Reveal>
-          <h2 className={h2Cls}>Tarifs sans engagement</h2>
+          <h2 className={h2Cls}>Tarifs</h2>
+          <div
+            role="group"
+            aria-label="Période de facturation"
+            className="bg-surface mt-6 inline-flex gap-1 rounded-lg border border-slate-200 p-1"
+          >
+            {(['yearly', 'monthly'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={interval === option}
+                onClick={() => setInterval(option)}
+                className={cn(
+                  'rounded-md px-4 py-2 text-sm font-medium',
+                  interval === option ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                )}
+              >
+                {option === 'monthly' ? 'Mensuel' : 'Annuel'}
+              </button>
+            ))}
+          </div>
         </Reveal>
 
-        {/* Mobile : une offre à la fois, choisie ici. */}
-        <div
-          role="group"
-          aria-label="Choisir une offre"
-          className="bg-surface mt-8 grid grid-cols-4 gap-1 rounded-lg border border-slate-200 p-1 lg:hidden"
-        >
-          {cards.map((plan) => (
-            <button
-              key={plan.id}
-              type="button"
-              aria-pressed={plan.id === selected}
-              onClick={() => setPicked(plan.id)}
-              className={cn(
-                'h-11 rounded-md text-sm font-medium transition-colors active:bg-slate-200 disabled:opacity-50',
-                plan.id === selected
-                  ? 'bg-slate-900 text-white active:bg-slate-900'
-                  : 'text-slate-600 hover:bg-slate-100',
-              )}
-            >
-              {plan.name}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-4 grid gap-6 lg:mt-12 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
-          {cards.map((plan) => {
-            const isSelected = plan.id === selected;
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4">
+          {plans.map((plan) => {
+            const free = plan.priceMonthly === 0;
+            const price = interval === 'yearly' ? plan.priceYearly : plan.priceMonthly;
             return (
               <div
-                key={isSelected ? `${plan.id}-on` : plan.id}
+                key={plan.id}
                 className={cn(
-                  'rounded-card bg-surface flex-col border p-6 lg:flex lg:p-7',
+                  'rounded-card bg-surface flex min-w-0 flex-col border p-6 lg:p-7',
                   plan.featured ? 'border-slate-900' : 'border-slate-200',
-                  isSelected ? 'lp-swap flex lg:animate-none' : 'hidden',
                 )}
               >
                 <div className="flex items-center gap-3">
@@ -1059,26 +1046,29 @@ function Pricing() {
                 <p className="mt-1 text-sm text-slate-600">{plan.tagline}</p>
 
                 <p className="mt-6 flex flex-wrap items-baseline gap-x-2">
-                  {!plan.free && (
-                    <s className="text-lg text-slate-400 tabular-nums">
-                      <span className="sr-only">au lieu de </span>
-                      {plan.basePrice}
+                  {!free && interval === 'yearly' && (
+                    <s className="text-sm text-slate-500 tabular-nums">
+                      <span className="sr-only">Tarif mensuel : </span>
+                      {planPriceFormat.format(plan.priceMonthly)}
                     </s>
                   )}
                   <span className="text-4xl font-medium text-slate-900 tabular-nums">
-                    {plan.price}
+                    {planPriceFormat.format(price)}
                   </span>
                   <span className="text-sm text-slate-600">
-                    {plan.free ? 'sans carte bancaire' : <>HT / mois, facturé à l&rsquo;année</>}
+                    {free
+                      ? 'sans carte bancaire'
+                      : interval === 'yearly'
+                        ? 'HT / mois en équivalent, facturé à l’année'
+                        : 'HT / mois, facturé chaque mois'}
                   </span>
                 </p>
 
                 <Link
-                  // Connecté : choix de l'offre et paiement depuis la page Abonnement.
-                  to={isAuthenticated ? `/app/subscription?plan=${plan.id}` : '/register'}
+                  to={isAuthenticated ? '/app/subscription' : '/register'}
                   className={cn('mt-6 w-full', btnSize, plan.featured ? btnPrimary : btnSecondary)}
                 >
-                  {plan.cta}
+                  {isAuthenticated ? 'Voir les offres' : free ? 'Commencer gratuitement' : 'Démarrer l’essai'}
                 </Link>
 
                 {plan.features.length > 0 && (
@@ -1086,7 +1076,7 @@ function Pricing() {
                     {plan.features.map((f) => (
                       <li
                         key={f}
-                        className="flex items-start gap-2.5 max-lg:[&:nth-child(n+5)]:hidden"
+                        className="flex items-start gap-2.5"
                       >
                         <Check
                           className="text-brand-700 mt-0.5 size-4 shrink-0"
@@ -1103,9 +1093,8 @@ function Pricing() {
           })}
         </div>
 
-        <p className="mt-8 hidden text-sm text-slate-500 sm:block">
-          Essai gratuit de 14 jours. Paiement mensuel, ou annuel avec environ 2 mois offerts. Prix
-          hors taxes,{' '}
+        <p className="mt-8 text-sm text-slate-500">
+          Essai gratuit de 14 jours. Prix hors taxes,{' '}
           <Link to="/cgu" className="rounded-sm underline underline-offset-2 hover:text-slate-900">
             voir les CGV
           </Link>

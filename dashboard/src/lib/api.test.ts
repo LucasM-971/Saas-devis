@@ -25,6 +25,9 @@ describe('userMessage', () => {
   it('traduit un code connu en message actionnable', () => {
     expect(userMessage(new ApiError(10004, 401))).toBe('E-mail ou mot de passe incorrect.');
     expect(userMessage(new ApiError(12001, 403))).toContain('offre supérieure');
+    const seats = userMessage(new ApiError(12008, 403));
+    expect(seats).toContain('code 12008');
+    expect(seats).toContain('invitations en attente');
   });
 
   it('garde le message générique avec code pour une erreur serveur', () => {

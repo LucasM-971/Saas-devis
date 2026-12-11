@@ -6,6 +6,7 @@ import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
 import { ArrowLeft, Check, ChevronDown, HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
+import { CustomActivityField } from '@/components/CustomActivityField';
 import { Input } from '@/components/ui/Input';
 import { Logo } from '@/components/Logo';
 import { ZoneEditor } from '@/components/ZoneEditor';
@@ -29,7 +30,6 @@ type OnboardingInput = z.input<typeof onboardingSchema>;
 type OnboardingValues = z.infer<typeof onboardingSchema>;
 
 
-// « Autre métier » : pas de métier enregistré ni de grille pré-remplie (aucun changement backend).
 type Choice = TradeId | 'autre';
 const STEPS = ['Votre métier', 'Votre zone', 'Votre entreprise'] as const;
 type Step = 1 | 2 | 3;
@@ -45,8 +45,9 @@ export default function Onboarding() {
     window.scrollTo(0, 0);
   }, [step]);
   const [metier, setMetier] = useState<Choice | null>(
-    activeMembership?.company.metier ?? null,
+    activeMembership?.company.metier ?? (activeMembership?.company.customActivity ? 'autre' : null),
   );
+  const [customActivity, setCustomActivity] = useState(activeMembership?.company.customActivity ?? '');
   const [savingMetier, setSavingMetier] = useState(false);
   const setError = (msg: string) => { toast.error(msg); };
 
@@ -85,23 +86,23 @@ export default function Onboarding() {
 
   // Étape 1 → 2 : enregistre le métier et pré-remplit le catalogue s'il est vide.
   const confirmMetier = async () => {
-    if (!metier) return;
-    if (metier === 'autre') {
-      setStep(2);
-      return;
-    }
+    if (!metier || savingMetier || (metier === 'autre' && !customActivity.trim())) return;
     setSavingMetier(true);
     try {
-      const existing = await api.get<CatalogItem[]>('/api/v1/pricing/items');
-      if (existing.length === 0) {
-        const seed = presetCatalog(metier).map(({ label, unit, unitPrice }) => ({
-          label,
-          unit,
-          unitPrice,
-        }));
-        await api.put('/api/v1/pricing/items', seed);
+      if (metier === 'autre') {
+        await api.patch('/api/v1/companies/current', { metiers: [], customActivity: customActivity.trim() });
+      } else {
+        const existing = await api.get<CatalogItem[]>('/api/v1/pricing/items');
+        if (existing.length === 0) {
+          const seed = presetCatalog(metier).map(({ label, unit, unitPrice }) => ({
+            label,
+            unit,
+            unitPrice,
+          }));
+          await api.put('/api/v1/pricing/items', seed);
+        }
+        await api.patch('/api/v1/companies/current', { metier, customActivity: null });
       }
-      await api.patch('/api/v1/companies/current', { metier });
       await refreshSession();
       setStep(2);
     } catch (e) {
@@ -178,6 +179,10 @@ export default function Onboarding() {
 
               <TradeChoices value={metier} onChange={setMetier} onConfirm={() => void confirmMetier()} />
 
+              {metier === 'autre' && (
+                <CustomActivityField value={customActivity} onChange={setCustomActivity} />
+              )}
+
               <p className="sr-only" aria-live="polite">
                 {metier ? `${CHOICES.find((c) => c.id === metier)?.label} sélectionné` : ''}
               </p>
@@ -187,7 +192,7 @@ export default function Onboarding() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                <Button size="lg" disabled={!metier} loading={savingMetier} onClick={confirmMetier} className="w-full sm:w-auto">
+                <Button size="lg" disabled={!metier || (metier === 'autre' && !customActivity.trim())} loading={savingMetier} onClick={confirmMetier} className="w-full sm:w-auto">
                   Continuer
                 </Button>
               </div>
