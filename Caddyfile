@@ -19,13 +19,15 @@
 	redir @www https://{$DOMAIN}{uri} permanent
 
 	root * /srv/dashboard
-	header X-Frame-Options "DENY"
+	header X-Frame-Options "SAMEORIGIN"
 	# CSP : scripts du build uniquement (ni inline ni eval), API sur api.<domaine>,
 	# aperçus PDF de jsPDF (URL blob: dans une iframe : frame-src, et object-src pour
 	# les navigateurs qui les affichent comme un plugin). Styles inline autorisés : le
 	# document PDF hérite de cette politique et la visionneuse de Chrome en utilise.
-	# Logos en data:, photos de la landing (Pexels, Unsplash).
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN} https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	# Logos en data:, photos de la landing (Pexels, Unsplash). frame-ancestors 'self' et
+	# X-Frame-Options SAMEORIGIN : le PDF blob: hérite de la CSP et doit pouvoir s'afficher
+	# dans notre propre page (les autres sites restent interdits).
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN} https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	# SPA : toute route inconnue renvoie index.html
 	try_files {path} /index.html
@@ -36,8 +38,13 @@
 	# déploiement, des fichiers que le CD a supprimés (rsync --delete).
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	@pages not path /assets/*
+	@pages not path /assets/* /d /d/* /reset-password /verify-email /accept-invite
 	header @pages Cache-Control "no-cache"
+	@liens_prives path /d /d/* /reset-password /verify-email /accept-invite
+	header @liens_prives {
+		Cache-Control "no-store"
+		Referrer-Policy "no-referrer"
+	}
 }
 
 api.{$DOMAIN} {
