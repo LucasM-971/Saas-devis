@@ -47,7 +47,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   widget:
-    name: Widget (syntaxe JS)
+    name: Widget (syntaxe JS · marque blanche)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -57,6 +57,14 @@ jobs:
           node-version: 22
       - name: Vérifier la syntaxe des modules
         run: for f in widget/src/*.js; do node --check "$f"; done
+      # La mention « Propulsé par » doit rester conditionnée à show_branding (offres marque blanche).
+      - name: Mention Quottra conditionnée
+        run: |
+          grep -n "Propulsé par" widget/src/*.js
+          if grep -n "Propulsé par" widget/src/*.js | grep -v "show_branding"; then
+            echo "::error::Mention « Propulsé par » affichée sans tenir compte de show_branding."
+            exit 1
+          fi
 
   backend:
     name: Backend (lint · tests · audit)
@@ -92,7 +100,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
 
       - name: Installer les dépendances
-        run: pip install -r requirements.txt ruff pip-audit
+        run: pip install -r requirements.txt ruff pip-audit pytest-cov
 
       - name: Lint (erreurs bloquantes uniquement)
         run: ruff check --select E9,F63,F7,F82 .
@@ -100,16 +108,65 @@ jobs:
       - name: Vérifier l'import de l'application
         run: python -c "import app.main"
 
-      - name: Tests unitaires
-        run: pytest -q
+      - name: Migrations (une seule tête Alembic)
+        run: |
+          heads=$(python -m alembic heads | wc -l)
+          python -m alembic heads
+          if [ "$heads" -ne 1 ]; then
+            echo "::error::$heads têtes Alembic : fusionner les migrations."
+            exit 1
+          fi
+
+      - name: Migrations (montée, descente d'un cran, remontée)
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          python -m alembic upgrade head
+          python -m alembic downgrade -1
+          python -m alembic upgrade head
+          # Base rendue vide pour les tests (leurs fixtures font create_all/drop_all).
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+          import app.models  # noqa: F401
+          from app.database import Base
+          engine = create_engine(os.environ["DATABASE_URL"])
+          Base.metadata.drop_all(engine)
+          with engine.begin() as conn:
+              conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+          PY
+
+      - name: Tests unitaires (avec couverture)
+        run: pytest -q --cov=app --cov-report=term-missing:skip-covered --cov-report=xml
+
+      - name: Rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Audit des dépendances
         run: pip-audit -r requirements.txt
 
   docker:
-    name: Image Docker backend (build)
+    name: Image Docker backend (build · démarrage)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: devis_ai
+          MYSQL_USER: devis
+          MYSQL_PASSWORD: devis
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -118,5 +175,49 @@ jobs:
         with:
           context: backend
           push: false
+          load: true
+          tags: quotra-backend:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Même démarrage qu'en prod : entrypoint.sh applique les migrations puis lance l'API.
+      - name: Démarrer le conteneur
+        run: |
+          docker run -d --name backend --network host \
+            -e DATABASE_URL=mysql+pymysql://devis:devis@127.0.0.1:3306/devis_ai \
+            -e EMAIL_MODE=console \
+            quotra-backend:ci
+
+      - name: Smoke test (santé, base, API publique)
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health && break
+            [ "$i" = 30 ] && { docker logs backend; exit 1; }
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/health/db
+          plans=$(curl -fsS http://127.0.0.1:8000/api/v1/billing/plans)
+          echo "$plans" | python3 -c 'import json,sys; ids=[p["id"] for p in json.load(sys.stdin)]; print(ids); assert ids[0] == "gratuit", ids'
+          # Les migrations ont bien été appliquées jusqu'à la tête.
+          docker exec backend python -m alembic current | tee /dev/stderr | grep -q '(head)'
+
+      - name: Logs du conteneur
+        if: failure()
+        run: docker logs backend
+
+  config:
+    name: Workflows & Compose (validation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+      - name: docker compose config
+        run: |
+          docker compose -f docker-compose.yml config -q
+          # Valeurs factices : on vérifie seulement la syntaxe et les interpolations.
+          touch .env backend/.env.prod
+          docker compose -f docker-compose.prod.yml config -q
+      - name: Caddyfile
+        run: docker run --rm -e DOMAIN=example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
