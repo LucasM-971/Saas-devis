@@ -1,11 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { X } from 'lucide-react';
 import { MemoryRouter } from 'react-router-dom';
 import { GuidedTour, type TourStep } from './GuidedTour';
 
 const steps: TourStep[] = [
-  { title: 'Bienvenue', body: 'Intro' },
-  { target: 'absent', title: 'Devis', body: 'Cible introuvable : bulle centrée' },
+  { section: 'A', icon: X, title: 'Bienvenue', body: 'Intro' },
+  {
+    target: 'absent',
+    section: 'B',
+    icon: X,
+    title: 'Devis',
+    body: 'Cible introuvable : bulle centrée',
+  },
 ];
 
 describe('GuidedTour', () => {
@@ -16,7 +23,6 @@ describe('GuidedTour', () => {
         <GuidedTour open onClose={onClose} steps={steps} />
       </MemoryRouter>,
     );
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "C'est parti" }));
     expect(await screen.findByRole('heading', { name: 'Devis' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Précédent' }));
@@ -33,7 +39,7 @@ describe('GuidedTour', () => {
         <GuidedTour open onClose={onClose} steps={steps} />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Passer la visite' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Passer' }));
     expect(onClose).toHaveBeenCalledOnce();
   });
 
