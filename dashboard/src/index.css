@@ -175,4 +175,10 @@
   to { transform: none; }
 }
 .tour-bubble { animation: tour-in 280ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .tour-bubble { animation: none; } }
+@keyframes tour-pop {
+  0% { transform: scale(0.6) rotate(-8deg); }
+  60% { transform: scale(1.08) rotate(2deg); }
+  100% { transform: none; }
+}
+.tour-icon { animation: tour-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 80ms both; }
+@media (prefers-reduced-motion: reduce) { .tour-bubble, .tour-icon { animation: none; } }
