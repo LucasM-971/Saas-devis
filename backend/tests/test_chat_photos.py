@@ -6,6 +6,8 @@ import uuid
 import pytest
 from PIL import Image
 
+from tests.conftest import chat_proof
+
 from app.api.v1 import chat as chat_api
 from app.config import settings
 from app.core.rate_limit import CHAT_PHOTO_COMPANY_DAILY_LIMITER
@@ -51,6 +53,7 @@ def _upload(client, public_id, session_uid, data=JPEG, reply=True):
         data={
             "company_public_id": public_id,
             "session_uid": session_uid,
+            "session_token": chat_proof(public_id, session_uid),
             "reply": "true" if reply else "false",
         },
         files={"file": ("chantier.jpg", data, "image/jpeg")},

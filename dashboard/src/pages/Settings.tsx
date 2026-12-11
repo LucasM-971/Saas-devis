@@ -28,7 +28,7 @@ import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
-import { api, userMessage } from '@/lib/api';
+import { api, ApiError, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { mergeCatalog, presetCatalog } from '@/lib/catalog';
 import { getTrade, type CatalogItem, type TradeId } from '@/lib/trades';
@@ -185,6 +185,8 @@ const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
 
 function CompanySection() {
   const { activeMembership, refreshSession } = useAuth();
+  const [paymentPassword, setPaymentPassword] = useState('');
+  const canEditPayments = activeMembership?.role === 'owner';
   const {
     register,
     handleSubmit,
@@ -224,6 +226,25 @@ function CompanySection() {
 
   const { saving, saved, save } = useSave(async () => {
     const v = getValues();
+    const company = activeMembership?.company;
+    const paymentFields = {
+      paymentMethods: v.paymentMethods ?? [],
+      bankHolder: v.bankHolder ?? '',
+      iban: v.iban ?? '',
+      bic: v.bic ?? '',
+      checkPayableTo: v.checkPayableTo ?? '',
+      paymentLinkUrl: v.paymentLinkUrl ?? '',
+      paymentInstructions: v.paymentInstructions ?? '',
+    };
+    const paymentChanged = canEditPayments && Object.entries(paymentFields).some(([field, value]) => {
+      const current = company?.[field as keyof typeof paymentFields];
+      return Array.isArray(value)
+        ? [...value].sort().join(',') !== (Array.isArray(current) ? [...current].sort().join(',') : '')
+        : value.trim() !== (current ?? '');
+    });
+    if (paymentChanged && !paymentPassword) {
+      throw new ApiError(10020, 422);
+    }
     await api.patch('/api/v1/companies/current', {
       name: v.name,
       siret: v.siret ?? '',
@@ -241,14 +262,9 @@ function CompanySection() {
       insuranceCoverage: v.insuranceCoverage ?? '',
       mediatorName: v.mediatorName ?? '',
       mediatorUrl: v.mediatorUrl ?? '',
-      paymentMethods: v.paymentMethods ?? [],
-      bankHolder: v.bankHolder ?? '',
-      iban: v.iban ?? '',
-      bic: v.bic ?? '',
-      checkPayableTo: v.checkPayableTo ?? '',
-      paymentLinkUrl: v.paymentLinkUrl ?? '',
-      paymentInstructions: v.paymentInstructions ?? '',
+      ...(paymentChanged ? { ...paymentFields, paymentPassword } : {}),
     });
+    setPaymentPassword('');
     await refreshSession();
   });
 
@@ -363,10 +379,11 @@ function CompanySection() {
         <div className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Paiement des factures</p>
           <p className="mt-0.5 text-xs text-slate-400">
-            Les moyens de paiement cochés et leurs coordonnées apparaissent sur vos factures et
-            dans l'e-mail envoyé au client.
+            Ces réglages s’appliquent aux nouvelles factures.
+            {canEditPayments ? ' Confirmez votre mot de passe pour les modifier.' : ' Seul le propriétaire peut les modifier.'}
           </p>
         </div>
+        <fieldset disabled={!canEditPayments} className="flex flex-col gap-4">
         <div className="grid gap-2 sm:grid-cols-2">
           {PAYMENT_METHOD_OPTIONS.map((m) => (
             <label
@@ -420,6 +437,13 @@ function CompanySection() {
         >
           <Input id="paymentInstructions" invalid={!!errors.paymentInstructions} {...register('paymentInstructions')} />
         </Field>
+        {canEditPayments && (
+          <Field label="Mot de passe pour modifier les paiements" htmlFor="paymentPassword">
+            <Input id="paymentPassword" type="password" autoComplete="current-password"
+              value={paymentPassword} onChange={(event) => setPaymentPassword(event.target.value)} />
+          </Field>
+        )}
+        </fieldset>
 
         <SaveRow saved={saved} saving={saving} />
       </form>
@@ -786,14 +810,10 @@ function DataSection() {
 
   const exportData = () =>
     run('export', async () => {
-      const data = await api.get<unknown>('/api/v1/companies/current/export');
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `quotra-export-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await api.download(
+        '/api/v1/companies/current/export?archive=true',
+        `quotra-export-${new Date().toISOString().slice(0, 10)}.zip`,
+      );
       toast.success('Export des données téléchargé');
     });
 
@@ -826,7 +846,7 @@ function DataSection() {
       <div className="divide-y divide-slate-100 text-sm text-slate-600">
         {canExport && (
           <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-            <span className="flex-1">Télécharger toutes les données de l'entreprise (JSON).</span>
+            <span className="flex-1">Télécharger les données, documents et photos de l’entreprise (ZIP).</span>
             <Button className="shrink-0 whitespace-nowrap" variant="secondary" loading={busy === 'export'} onClick={exportData}>
               Exporter
             </Button>

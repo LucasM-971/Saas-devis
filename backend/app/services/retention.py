@@ -13,12 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     AuditLog,
+    AuthSession,
     Conversation,
     EmailVerificationToken,
     Invitation,
     Lead,
+    LoginChallenge,
     PasswordResetToken,
     Quote,
+    RateLimitBucket,
+    StripeEvent,
 )
 
 # Conversation sans suite (ni prospect ni devis) : 30 jours.
@@ -72,6 +76,12 @@ def purge(db: Session, now: datetime | None = None) -> PurgeReport:
     run("invitations_expirees", delete(Invitation).where(Invitation.expires_at < now - TOKENS))
     for model, name in ((PasswordResetToken, "reset_tokens"), (EmailVerificationToken, "email_tokens")):
         run(name, delete(model).where(or_(model.expires_at < now, model.used_at.is_not(None))))
+    run("defis_a2f", delete(LoginChallenge).where(
+        or_(LoginChallenge.expires_at < now, LoginChallenge.used_at.is_not(None))
+    ))
+    run("sessions_expirees", delete(AuthSession).where(AuthSession.expires_at < now))
+    run("limites_expirees", delete(RateLimitBucket).where(RateLimitBucket.expires_at < now))
+    run("evenements_stripe", delete(StripeEvent).where(StripeEvent.received_at < now - timedelta(days=90)))
 
     db.commit()
     return report

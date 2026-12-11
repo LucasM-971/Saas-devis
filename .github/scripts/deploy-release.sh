@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$1
+release=$2
+image=$3
+health_url=$4
+
+[[ $root =~ ^/[a-zA-Z0-9._/-]+$ && ! $root =~ (^|/)\.\.(/|$) ]]
+[[ $release == "$root/releases/"* && ${release##*/} =~ ^[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]
+[[ $image =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+[[ $health_url == https://* ]]
+test -s "$release/dashboard/dist/index.html"
+test -s "$release/widget/src/embed.js"
+test -s "$release/docker-compose.prod.yml"
+
+cd "$root"
+exec 9>.deploy.lock
+flock -x 9
+
+compose() {
+  local path=$1 tag=$2
+  shift 2
+  RELEASE_DIR="$path" BACKEND_IMAGE="$tag" docker compose --project-directory "$root" \
+    -f "$path/docker-compose.prod.yml" "$@"
+}
+
+previous=
+previous_image=
+if [[ -L current ]]; then
+  previous=$(readlink -f current)
+  [[ $previous == "$root/releases/"* ]]
+  previous_image=$(cat "$previous/.backend-image")
+elif [[ -f docker-compose.prod.yml ]]; then
+  old_container=$(docker compose --project-directory "$root" -f docker-compose.prod.yml ps -q backend)
+  if [[ -n $old_container ]]; then
+    previous=$root
+    previous_image=$(docker inspect --format '{{.Config.Image}}' "$old_container")
+  fi
+fi
+
+changed=false
+cleanup() {
+  local code=$?
+  if [[ $code != 0 && $changed == true ]]; then
+    if [[ -n $previous ]]; then
+      compose "$previous" "$previous_image" up -d --wait --no-build || echo "Rétablissement incomplet" >&2
+    else
+      compose "$release" "$image" stop backend caddy relances backup || true
+    fi
+  fi
+  docker logout ghcr.io >/dev/null 2>&1 || true
+  exit "$code"
+}
+trap cleanup EXIT
+
+compose "$release" "$image" --profile maintenance config -q
+compose "$release" "$image" pull backend caddy
+compose "$release" "$image" run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+compose "$release" "$image" up -d --wait db
+compose "$release" "$image" run --rm --no-deps migrations
+
+changed=true
+compose "$release" "$image" up -d --wait --no-deps --no-build backend
+curl -fsS --retry 4 --retry-delay 2 http://127.0.0.1:8000/health/db
+compose "$release" "$image" up -d --wait --no-deps --no-build caddy relances backup
+curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${health_url%/}/health/db"
+
+printf '%s\n' "$image" > "$release/.backend-image"
+ln -s "$release" ".current-${release##*/}"
+mv -Tf ".current-${release##*/}" current

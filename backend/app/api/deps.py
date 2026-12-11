@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -6,22 +7,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.core.security import decode_token, token_version
+from app.core.security import access_token_claims
 from app.database import get_db
-from app.models import Company, Membership, User
+from app.models import AuthSession, Company, Membership, User
 from app.services.access import has_access
+from app.services.sessions import SAFE_METHODS, cookie_name, require_dashboard_origin
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 DbSession = Annotated[Session, Depends(get_db)]
-
-SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # Écritures permises sans abonnement : souscrire, et supprimer ses données ou ses accès.
 _WRITES_WITHOUT_ACCESS: tuple[tuple[str, str], ...] = (
     ("*", "/api/v1/billing/"),
     ("DELETE", "/api/v1/companies/current"),
     ("DELETE", "/api/v1/members/"),
+    ("POST", "/api/v1/invoices/archive/"),
 )
 
 
@@ -45,25 +46,39 @@ def get_current_user(
     db: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> User:
-    if credentials is None:
+    token = credentials.credentials if credentials else request.cookies.get(cookie_name())
+    if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Authentification requise")
-    user_id = decode_token(credentials.credentials)
-    if user_id is None:
+    if credentials is None and request.method not in SAFE_METHODS:
+        require_dashboard_origin(request)
+    claims = access_token_claims(token)
+    if claims is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
     try:
-        user_pk = int(user_id)
+        user_pk = int(claims["sub"])
     except (TypeError, ValueError):
         # `sub` non numérique : token forgé ou d'un autre système → 401, pas 500.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré") from None
     user = db.get(User, user_pk)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable")
-    if token_version(credentials.credentials) != (user.token_version or 0):
+    version = claims.get("ver", 0)
+    if type(version) is not int or version != (user.token_version or 0):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
+    sid = claims.get("sid")
+    if sid is not None:
+        active = db.get(AuthSession, sid)
+        if active is None or active.user_id != user.id or active.expires_at <= datetime.now(UTC).replace(tzinfo=None):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
+    elif credentials is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
     # Lecture seule quel que soit le rôle : ni création d'entreprise, ni suppression
     # du compte, ni déconnexion globale, ni envoi d'e-mail, ni appel à l'IA.
-    if request.method not in SAFE_METHODS and is_demo_account(user):
+    if request.method not in SAFE_METHODS and is_demo_account(user) and request.url.path != "/api/v1/auth/logout":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte de démonstration en lecture seule")
+    request.state.two_factor_verified = claims.get("mfa") is True
+    request.state.session_id = sid
+    request.state.authenticated_at = claims.get("iat", 0)
     return user
 
 
@@ -78,9 +93,22 @@ def get_active_membership(
     current_user: CurrentUser,
     x_company_id: Annotated[int | None, Header()] = None,
 ) -> Membership:
-    stmt = select(Membership).where(Membership.user_id == current_user.id)
+    recovery = (request.method, request.url.path) in {
+        ("GET", "/api/v1/companies/current/export"),
+        ("DELETE", "/api/v1/companies/current"),
+        ("POST", "/api/v1/billing/portal"),
+    }
+    stmt = select(Membership).join(Company, Company.id == Membership.company_id).where(
+        Membership.user_id == current_user.id, Membership.status == "active",
+    )
     if x_company_id is not None:
         stmt = stmt.where(Membership.company_id == x_company_id)
+    if not recovery:
+        stmt = stmt.where(Company.is_active.is_(True))
+    else:
+        stmt = stmt.where(Company.is_active.is_(True) | (Membership.role == "owner"))
+        if x_company_id is None:
+            stmt = stmt.order_by(Company.is_active.desc())
     membership = db.scalars(stmt.order_by(Membership.id)).first()
     if membership is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Aucune entreprise active")

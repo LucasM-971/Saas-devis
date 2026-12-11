@@ -74,11 +74,13 @@ class QuoteOut(BaseModel):
     # Réponse du client via le lien public (null = pas encore répondu).
     customerDecisionAt: str | None = None
     customerRejectionReason: str | None = None
+    publicLinkActive: bool = False
     lines: list[QuoteLineOut]
 
 
 class ShareLinkOut(BaseModel):
     url: str
+    decisionCode: str | None = None
 
 
 class StatusUpdate(BaseModel):

@@ -46,9 +46,21 @@ Ajouter ton domaine sur Cloudflare puis créer 3 enregistrements **A** vers l'IP
 
 ```bash
 git clone <ton-repo> quotra && cd quotra
-cp .env.prod.example backend/.env.prod
-nano backend/.env.prod   # remplir DOMAIN, mots de passe, SECRET_KEY, Brevo…
 ```
+
+Créer les six fichiers d’environnement sous `backend/` à partir des blocs
+de `.env.prod.example`. Leur attribuer le mode `0600`. Après avoir démarré
+MySQL pour la première fois, provisionner des comptes distincts sur
+`devis_ai`. Sur une instance existante, créer ces comptes avant la bascule.
+
+| Service | Variables de connexion | Droits MySQL |
+|---|---|---|
+| API | `.env.prod` | `SELECT, INSERT, UPDATE, DELETE` |
+| Relances et purge | `.env.relances.prod` | `SELECT, INSERT, UPDATE, DELETE` |
+| Migrations | `.env.migrations.prod` | DDL et DML sur le schéma `devis_ai` uniquement |
+| Sauvegarde | `.env.backup.prod` | Lecture et inspection des vues, déclencheurs et routines du schéma |
+| MySQL | `.env.db.prod` | Compte d’initialisation MySQL et nom du schéma |
+| Caddy | `.env.caddy.prod` | Domaine public uniquement |
 
 Générer les secrets : `openssl rand -hex 32`.
 
@@ -61,7 +73,10 @@ cd dashboard && npm ci && VITE_API_URL=https://api.votre-domaine.fr npm run buil
 Si tu le construis sur ton Mac, copie `dashboard/dist` vers la VM (`scp -r`).
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --wait db
+docker compose -f docker-compose.prod.yml build backend
+docker compose -f docker-compose.prod.yml run --rm migrations
+docker compose -f docker-compose.prod.yml up -d --wait
 docker compose -f docker-compose.prod.yml logs -f caddy backend
 ```
 
@@ -80,7 +95,9 @@ Le widget est servi tel quel depuis `cdn.<DOMAIN>` :
 
 ```bash
 git pull
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml build backend
+docker compose -f docker-compose.prod.yml run --rm migrations
+docker compose -f docker-compose.prod.yml up -d --wait
 ```
 
 Si le `Caddyfile` ou `backend/scripts/backup_mysql.sh` a changé, redémarrer les
@@ -97,28 +114,64 @@ bloque : l'erreur apparaît dans la console.
 
 ## 8. Déploiement automatique (GitHub Actions, optionnel)
 
-À chaque push sur `staging` ou `prod` dont la CI passe, le workflow `CD` :
+Le workflow CD vérifie que le SHA correspond à la tête de la branche cible et
+à un push validé par la CI. Pour la production, la promotion depuis `main`
+est également reconnue. Chaque déploiement prépare un dossier `releases/`
+contenant le dashboard, le widget, Caddy et la configuration. L’image backend
+est sélectionnée par son empreinte OCI. Si une vérification échoue après le
+démarrage, le script réactive la version précédente. Les migrations déjà
+appliquées doivent rester compatibles avec la version précédente de l’API.
 
-- publie l'image du backend sur GHCR et construit le dashboard ;
-- envoie au serveur le dashboard, le widget, le `Caddyfile`, `docker-compose.prod.yml`
-  et le script de sauvegarde ;
-- relance les conteneurs, recharge Caddy et vérifie `/health`.
+Configurer `VITE_API_URL` et, pour le staging, `VITE_STAGING_API_URL` dans les
+variables du dépôt. Configurer les secrets `DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, `DEPLOY_PATH` et `DEPLOY_KNOWN_HOSTS` dans les
+environnements GitHub `production` et `staging`. Cette dernière valeur doit
+contenir une entrée `known_hosts` vérifiée depuis la console du serveur ou
+une autre source de confiance. Restreindre les branches et les validations
+dans chaque environnement GitHub.
 
-À configurer dans GitHub (Settings → Secrets and variables → Actions) :
-
-- variable de dépôt `VITE_API_URL` = `https://api.votre-domaine.fr` (sans elle, le build
-  échoue) ;
-- secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (clé privée dédiée au
-  déploiement, sa clé publique dans `~/.ssh/authorized_keys` du serveur) et
-  `DEPLOY_PATH` (dossier sur le serveur), au niveau du dépôt ou des environnements
-  `production` et `staging` ;
-- variable optionnelle `HEALTHCHECK_URL` = `https://api.votre-domaine.fr/health`.
-
-Sur le serveur, le dossier `DEPLOY_PATH` n'a besoin que de `backend/.env.prod` : le CD
-apporte le reste. Avec le CD, ne fais plus de `git pull` sur le serveur, les deux
-méthodes écrivent les mêmes fichiers.
+Placer les six fichiers de service sous `DEPLOY_PATH/backend` avant la
+première mise à jour par CD. Le lien `current` pointe sur la dernière version
+validée. Conserver au minimum cette version et la précédente. Le passage au CD
+se fait sur les artefacts versionnés, via le workflow, avec les volumes Compose
+existants. Le dossier de projet Compose reste `DEPLOY_PATH`.
 
 ## Sauvegardes hors serveur
 
-Les dumps chiffrés sont dans `./backups`. Les copier régulièrement ailleurs
-(Cloudflare R2 ou Backblaze B2, 10 Go gratuits) avec `rclone`.
+Le service vérifie le flux chiffré avant de publier le fichier dans `./backups`.
+Un échec de dump conserve les copies précédentes. Configurer un transfert régulier
+des fichiers `devis_ai-*.sql.gz.enc` vers un stockage hors VPS et surveiller la date
+de la dernière copie. Conserver une copie de la phrase de chiffrement dans un
+gestionnaire de secrets distinct de ce stockage.
+
+Vérifier régulièrement une restauration sur un MySQL isolé. Déchiffrer une
+copie, la décompresser, puis l’importer dans une base de test vide avec les mêmes
+paramètres MySQL que la production. Vérifier les migrations et la lecture d’un
+échantillon de devis et de factures. Le service Compose ne configure aucun
+fournisseur de stockage distant.
+
+## Mise à niveau des accès et documents
+
+- Renseigner `SUPERADMIN_USER_IDS` avec les identifiants internes des comptes
+  provisionnés et vérifiés. Les titulaires se reconnectent après activation de
+  l’A2F. L’ancienne variable `SUPERADMIN_EMAILS` n’accorde plus d’accès.
+- La migration `026` transforme les anciens liens de devis encore ouverts en
+  empreintes à durée limitée et efface les jetons en clair. Les liens encore
+  valides avec un PDF d’origine et un e-mail client passent par le parcours de
+  code. Pour un ancien lien sans e-mail associé ou sans PDF, créer un nouveau
+  lien depuis le dashboard. Si le client n’a pas d’e-mail associé, transmettre
+  le code séparément du lien. Les deux versions sont archivées séparément pour
+  les nouvelles acceptations. Pour les anciennes, la migration conserve le PDF
+  existant. Si l’ancienne génération l’avait remplacé, chercher l’original
+  dans l’e-mail d’envoi ou les sauvegardes.
+- Demander aux propriétaires d’archiver le PDF original de leurs factures
+  historiques via **Factures → Archiver le PDF original**. Le PDF demeure
+  inchangé lors des téléchargements et envois. Les relances reprennent une fois
+  l’original archivé. Les nouvelles factures sont archivées dès leur émission.
+- Examiner la rétention des anciens journaux et de Sentry. Révoquer les liens
+  encore actifs concernés par une exposition. Le formatage actuel des
+  journaux ne retire pas les valeurs des données déjà exportées.
+- Faire une sauvegarde avant migration et éviter d’exécuter un downgrade
+  Alembic après l’émission de nouveaux documents, car il retire leurs colonnes
+  d’archivage. Un retour à l’image applicative précédente conserve ces colonnes
+  mais réintroduit ses anciens parcours.

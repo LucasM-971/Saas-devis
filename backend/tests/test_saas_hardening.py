@@ -335,7 +335,7 @@ def test_reset_password_expire_apres_15_minutes(client, db_sessionmaker, monkeyp
     assert "15 minutes" in html
     token = html.split("token=")[1].split('"')[0]
     check_url = "/api/v1/auth/reset-password/check"
-    assert client.get(check_url, params={"token": token}).status_code == 204
+    assert client.post(check_url, json={"token": token}).status_code == 204
 
     with db_sessionmaker() as db:
         entry = db.scalar(select(PasswordResetToken))
@@ -345,7 +345,7 @@ def test_reset_password_expire_apres_15_minutes(client, db_sessionmaker, monkeyp
         entry.expires_at = entry.created_at + timedelta(hours=1)
         db.commit()
 
-    assert client.get(check_url, params={"token": token}).status_code == 400
+    assert client.post(check_url, json={"token": token}).status_code == 400
     assert client.post(
         "/api/v1/auth/reset-password", json={"token": token, "password": "nouveau-mdp-123"}
     ).status_code == 400

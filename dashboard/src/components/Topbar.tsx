@@ -147,10 +147,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
               </DropdownItem>
               <DropdownItem
                 className="text-danger hover:bg-danger-wash"
-                onClick={() => {
-                  logout();
-                  navigate('/login');
-                }}
+                onClick={() => void logout().then((closed) => { if (closed) navigate('/login'); })}
               >
                 <LogOut className="size-4" />
                 Se déconnecter

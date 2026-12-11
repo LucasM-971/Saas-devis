@@ -1,18 +1,19 @@
-"""Console d'administration de la plateforme, réservée aux e-mails SUPERADMIN_EMAILS.
+"""Console d'administration de la plateforme, réservée aux comptes provisionnés.
 
 Lecture seule. Pour tout autre compte, la route répond 404 : son existence ne fuit pas.
 """
 
 import re
+import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, is_demo_account
 from app.config import settings
 from app.models import (
     Company,
@@ -33,16 +34,20 @@ NEW_SIGNUP_HOURS = 24
 FAILED_PAYMENT_STATUSES = frozenset({"past_due", "unpaid", "incomplete", "incomplete_expired", "canceled"})
 
 
-def superadmin_emails() -> set[str]:
-    return {e.strip().lower() for e in settings.superadmin_emails.split(",") if e.strip()}
+def is_superadmin(user: User, request: Request) -> bool:
+    allowed_ids = {value.strip() for value in settings.superadmin_user_ids.split(",")}
+    return (
+        str(user.id) in allowed_ids
+        and user.email_verified_at is not None
+        and user.two_factor_enabled
+        and getattr(request.state, "two_factor_verified", False)
+        and time.time() - getattr(request.state, "authenticated_at", 0) < settings.privileged_session_minutes * 60
+        and not is_demo_account(user)
+    )
 
 
-def is_superadmin(user: User) -> bool:
-    return (user.email or "").strip().lower() in superadmin_emails()
-
-
-def require_superadmin(user: CurrentUser) -> User:
-    if not is_superadmin(user):
+def require_superadmin(user: CurrentUser, request: Request) -> User:
+    if not is_superadmin(user, request):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
     return user
 

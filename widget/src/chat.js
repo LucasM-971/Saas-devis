@@ -46,14 +46,6 @@ async function shrinkImage(file) {
   }
 }
 
-function newSessionUid() {
-  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
-
 // Tour enregistré côté serveur pour une photo (PHOTO_TURN, backend/app/llm/prompts.py).
 const PHOTO_TURN = '[Photo du chantier jointe]';
 
@@ -111,7 +103,11 @@ export function createChat(mount, { config, api }) {
   const isContactButton = (label) => /etre (re)?contacte/.test(norm(label));
   let hasContact = false;
   // Une session par ouverture du widget : relie messages, photos et devis côté serveur.
-  let sessionUid = newSessionUid();
+  let session;
+  const getSession = async () => {
+    session ??= await api.startSession(config.company_public_id);
+    return session;
+  };
 
   const thread = el('div', 'da-thread');
   thread.appendChild(privacyNotice(config));
@@ -282,9 +278,8 @@ export function createChat(mount, { config, api }) {
         company_public_id: config.company_public_id,
         message: trimmed,
         history: boundHistory(history.slice(0, -1)),
-        session_uid: sessionUid,
+        ...await getSession(),
       });
-      if (res.session_uid) sessionUid = res.session_uid;
       typing.remove();
       addBot(res.answer, res.buttons);
       history.push({ role: 'assistant', content: res.answer });
@@ -308,7 +303,7 @@ export function createChat(mount, { config, api }) {
         company_public_id: config.company_public_id,
         message: String(messageOverride || (lastUser && lastUser.content) || 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
         history: boundHistory(history),
-        session_uid: sessionUid,
+        ...await getSession(),
         callback,
       });
       typing.remove();
@@ -337,7 +332,7 @@ export function createChat(mount, { config, api }) {
     try {
       const res = await api.sendPhoto({
         company_public_id: config.company_public_id,
-        session_uid: sessionUid,
+        ...await getSession(),
         blob: await shrinkImage(file),
         reply: wantReply,
       });

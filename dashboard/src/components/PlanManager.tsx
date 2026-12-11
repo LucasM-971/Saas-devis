@@ -150,6 +150,7 @@ export function PlanManager() {
   const { used, limit } = plan.quoteQuota;
 
   const online = plan.onlinePayment;
+  const canChangePlan = online || plan.simulationAvailable;
   // Premier abonnement payant : l'offre actuelle n'est pas encore payée.
   const firstSubscription = online && !plan.hasSubscription;
 
@@ -323,7 +324,7 @@ export function PlanManager() {
                     // Retour au gratuit avec Stripe : résiliation via le portail client.
                     onClick={() => (online && p.id === 'gratuit' ? openPortal() : changePlan(p.id))}
                     loading={changing}
-                    disabled={!isOwner}
+                    disabled={!isOwner || !canChangePlan}
                   >
                     {label}
                   </Button>
@@ -336,6 +337,7 @@ export function PlanManager() {
 
       <div className="flex flex-col gap-1 text-xs text-slate-400">
         {!isOwner && <p>Seul le propriétaire de l'entreprise peut changer d'abonnement.</p>}
+        {!canChangePlan && <p>Le changement d’offre est indisponible pour le moment.</p>}
         {changeError && (
           <p role="alert" className="text-danger text-sm">
             {changeError}

@@ -1,12 +1,12 @@
 # Production : docker compose -f docker-compose.prod.yml up -d
-# Secrets dans backend/.env.prod (voir .env.prod.example).
+# Fichiers d'environnement distincts par service (voir .env.prod.example).
 # MySQL non exposé publiquement (loopback seulement, accès par tunnel SSH), TLS via reverse proxy, TRUST_PROXY_HEADERS=true.
 
 services:
   db:
     image: mysql:8.4
     restart: unless-stopped
-    env_file: ./backend/.env.prod # MYSQL_ROOT_PASSWORD, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD
+    env_file: ./backend/.env.db.prod
     volumes:
       - dbdata:/var/lib/mysql
     # Loopback du VPS uniquement (jamais exposé sur Internet) : accès depuis un poste
@@ -23,10 +23,11 @@ services:
     image: ${BACKEND_IMAGE:-quotra-backend:local}
     build: ./backend
     restart: unless-stopped
-    env_file: ./backend/.env.prod # DATABASE_URL, SECRET_KEY, ANTHROPIC_API_KEY, SMTP_*, SENTRY_DSN…
+    env_file: ./backend/.env.prod
     environment:
       # Imposé ici : les garde-fous de prod ne dépendent pas du contenu de .env.prod
       ENVIRONMENT: prod
+      RUN_MIGRATIONS: "false"
     # Pas de port public : Caddy y accède par le réseau Docker (backend:8000).
     ports:
       - '127.0.0.1:8000:8000'
@@ -38,19 +39,28 @@ services:
       interval: 15s
       retries: 6
 
+  migrations:
+    image: ${BACKEND_IMAGE:-quotra-backend:local}
+    profiles: [maintenance]
+    env_file: ./backend/.env.migrations.prod
+    entrypoint: ['alembic', 'upgrade', 'head']
+    depends_on:
+      db:
+        condition: service_healthy
+
   caddy:
     # Reverse proxy + HTTPS automatique (voir Caddyfile et docs/deploiement-oracle.md)
-    image: caddy:2.8
+    image: caddy:2.11.8
     restart: unless-stopped
-    env_file: ./backend/.env.prod # DOMAIN
+    env_file: ./backend/.env.caddy.prod
     ports:
       - '80:80'
       - '443:443'
       - '443:443/udp'
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./dashboard/dist:/srv/dashboard:ro
-      - ./widget/src:/srv/widget:ro
+      - ${RELEASE_DIR:-.}/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${RELEASE_DIR:-.}/dashboard/dist:/srv/dashboard:ro
+      - ${RELEASE_DIR:-.}/widget/src:/srv/widget:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -61,11 +71,11 @@ services:
   relances:
     image: ${BACKEND_IMAGE:-quotra-backend:local}
     restart: unless-stopped
-    env_file: ./backend/.env.prod
+    env_file: ./backend/.env.relances.prod
     environment:
-      ENVIRONMENT: prod
+      EMAIL_MODE: smtp
     entrypoint:
-      ['/bin/sh', '-c', 'while true; do python -m scripts.relancer_factures || echo "relances KO"; sleep 86400; done']
+      ['/bin/sh', '-c', 'while true; do python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.relancer_factures || echo "relances KO"; sleep 86400; done']
     depends_on:
       backend:
         condition: service_healthy
@@ -73,10 +83,10 @@ services:
   backup:
     image: mysql:8.4
     restart: unless-stopped
-    env_file: ./backend/.env.prod
+    env_file: ./backend/.env.backup.prod
     volumes:
       - ./backups:/backups
-      - ./backend/scripts/backup_mysql.sh:/backup.sh:ro
+      - ${RELEASE_DIR:-.}/backend/scripts/backup_mysql.sh:/backup.sh:ro
     entrypoint: ['/bin/sh', '-c', 'while true; do /backup.sh || echo "backup KO"; sleep 86400; done']
     depends_on:
       db:

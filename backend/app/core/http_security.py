@@ -41,6 +41,11 @@ class SecurityHeadersMiddleware:
                 message["headers"] = list(message["headers"]) + [
                     (k, v) for k, v in _SECURITY_HEADERS if k not in existing
                 ]
+                if scope["path"].startswith("/api/v1/"):
+                    message["headers"] = [
+                        (key, value) for key, value in message["headers"]
+                        if key.lower() not in {b"cache-control", b"referrer-policy"}
+                    ] + [(b"cache-control", b"no-store"), (b"referrer-policy", b"no-referrer")]
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
@@ -53,9 +58,9 @@ class PathCORSMiddleware:
         self, app: ASGIApp, public_prefixes: tuple[str, ...], dashboard_origins: list[str]
     ) -> None:
         self.public_prefixes = public_prefixes
-        common = {"allow_credentials": False, "allow_methods": ["*"], "allow_headers": ["*"]}
+        common = {"allow_methods": ["*"], "allow_headers": ["*"]}
         self.public = CORSMiddleware(app, allow_origins=["*"], **common)
-        self.private = CORSMiddleware(app, allow_origins=dashboard_origins, **common)
+        self.private = CORSMiddleware(app, allow_origins=dashboard_origins, allow_credentials=True, **common)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "") if scope["type"] == "http" else ""
@@ -129,7 +134,7 @@ def _content_length(scope: Scope) -> int | None:
 
 async def _reject_too_large(scope: Scope, send: Send) -> None:
     code = code_for(TOO_LARGE_STATUS, BODY_TOO_LARGE)
-    logger.info("error code=%s status=413 %s %s", code, scope.get("method"), scope.get("path"))
+    logger.info("error code=%s status=413 %s", code, scope.get("method"))
     body = json.dumps({"code": code}).encode()
     await send(
         {
@@ -144,33 +149,12 @@ async def _reject_too_large(scope: Scope, send: Send) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-_SENSITIVE_KEYS = {
-    "authorization", "cookie", "password", "email", "phone", "first_name", "last_name",
-    "transcript", "message", "history", "customer_email", "customer_phone", "token",
-}
-
-
-def _scrub(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {
-            k: "[filtré]" if str(k).lower() in _SENSITIVE_KEYS else _scrub(v)
-            for k, v in value.items()
-        }
-    if isinstance(value, list):
-        return [_scrub(v) for v in value]
-    return value
-
-
-# Sentry : retire corps de requête, en-têtes d'auth et variables locales sensibles.
+# Les URL, messages libres et variables locales peuvent tous contenir des secrets.
 def scrub_event(event: dict[str, Any], _hint: Any) -> dict[str, Any]:
-    request = event.get("request") or {}
-    request.pop("data", None)
-    request.pop("cookies", None)
-    if isinstance(request.get("headers"), dict):
-        request["headers"] = _scrub(request["headers"])
-    event.pop("user", None)
+    for field in ("request", "user", "breadcrumbs", "extra", "transaction", "logentry", "message"):
+        event.pop(field, None)
     for exc in (event.get("exception") or {}).get("values", []) or []:
+        exc.pop("value", None)
         for frame in (exc.get("stacktrace") or {}).get("frames", []) or []:
-            if "vars" in frame:
-                frame["vars"] = _scrub(frame["vars"])
+            frame.pop("vars", None)
     return event

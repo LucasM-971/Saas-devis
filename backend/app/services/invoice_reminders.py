@@ -12,15 +12,13 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from fastapi import HTTPException
 
-from app.api.v1.quote_templates import active_template_config
-from app.config import settings
 from app.email.sender import EmailNotConfigured
-from app.models import Company, Invoice, Quote
+from app.models import Company, Invoice
 from app.services import audit_service
 from app.services.invoice_mailer import send_invoice_email
-from app.services.invoice_pdf import previous_deposits, render_invoice_pdf
-from app.services.send_caps import client_emails_last_24h
+from app.services.send_caps import reserve_email
 
 log = logging.getLogger("relances")
 
@@ -56,9 +54,8 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
     now = _now()
     report = ReminderReport()
     rows = db.execute(
-        select(Invoice, Company, Quote)
+        select(Invoice, Company)
         .join(Company, Company.id == Invoice.company_id)
-        .outerjoin(Quote, Quote.id == Invoice.quote_id)
         .where(
             Company.invoice_reminders.is_(True),
             Company.is_active.is_(True),
@@ -69,24 +66,25 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
         .order_by(Invoice.company_id, Invoice.due_on)
     ).all()
 
-    for invoice, company, quote in rows:
+    for invoice, company in rows:
         if not is_due_for_reminder(invoice, today, now):
             continue
-        to = invoice.sent_to or (quote.customer_email if quote else None)
+        snapshot = invoice.document_snapshot
+        if snapshot is None or invoice.document_pdf is None:
+            log.warning("Relance suspendue : original de %s à archiver", invoice.reference)
+            report.failed.append(invoice.reference)
+            continue
+        to = invoice.sent_to or snapshot["client_email"]
         if not to:
             continue
-        if client_emails_last_24h(db, company.id) >= settings.daily_quote_emails_per_company:
-            if company.id not in report.skipped_cap:
+        try:
+            reserve_email(company.id, idempotency_key=f"reminder:{invoice.id}:{invoice.reminder_count}")
+        except HTTPException as exc:
+            if exc.status_code == 429 and company.id not in report.skipped_cap:
                 report.skipped_cap.append(company.id)
             continue
         try:
-            pdf = render_invoice_pdf(
-                invoice, quote, company, previous_deposits(db, invoice, quote),
-                template=active_template_config(db, company),
-            )
-            send_invoice_email(
-                invoice, company, pdf, to=to, reply_to=company.contact_email, reminder=True
-            )
+            send_invoice_email(invoice, to=to, reply_to=snapshot["reply_to"], reminder=True)
         except EmailNotConfigured:
             log.error("SMTP non configuré : relances interrompues")
             break

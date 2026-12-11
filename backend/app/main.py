@@ -43,6 +43,7 @@ if settings.sentry_dsn:
             dsn=settings.sentry_dsn,
             traces_sample_rate=0,
             send_default_pii=False,
+            include_local_variables=False,
             before_send=scrub_event,
         )
     except ImportError:  # pragma: no cover — sentry-sdk absent de l'environnement
@@ -69,6 +70,7 @@ app.add_middleware(
     limits=(
         (quote_templates.router.prefix, 12 * MIB),
         (f"{quotes.router.prefix}/import", quotes.MAX_IMPORT_BYTES + MIB // 4),
+        (f"{invoices.router.prefix}/archive/", invoices.MAX_ARCHIVE_BYTES + MIB // 4),
         ("/api/v1/chat/photo", 5 * MIB + MIB // 4),
     ),
 )

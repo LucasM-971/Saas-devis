@@ -87,7 +87,7 @@ export default function App() {
 
           {/* Chat hébergé — lien partageable donné aux clients (sans site web) */}
           <Route path="/c/:publicId" element={<HostedChat />} />
-          <Route path="/d/:token" element={<QuoteResponse />} />
+          <Route path="/d/:token?" element={<QuoteResponse />} />
           <Route path="/mentions-legales" element={<MentionsLegales />} />
           <Route path="/confidentialite" element={<Confidentialite />} />
           <Route path="/cgu" element={<Cgu />} />

@@ -5,7 +5,7 @@ import html
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 
@@ -16,13 +16,14 @@ from app.config import settings
 from app.services.features import seat_limit
 from app.core.rate_limit import AUTH_LIMITER, rate_limited
 from app.core.legal import TERMS_VERSION
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import hash_password, verify_password
 from app.email.sender import render_template, send_email
 from app.models import Company, Invitation, Membership, User
 from app.schemas.auth import TokenOut
 from app.services import audit_service
 from app.services.permissions import require_admin, require_verified_email
-from app.services.send_caps import assert_invitation_cap
+from app.services.send_caps import reserve_email
+from app.services.sessions import browser_session_requested, open_session
 
 router = APIRouter(prefix="/api/v1/invitations", tags=["invitations"])
 
@@ -76,6 +77,10 @@ class AcceptIn(BaseModel):
     last_name: str | None = Field(default=None, max_length=100)
 
 
+class LookupIn(BaseModel):
+    token: str = Field(max_length=64)
+
+
 # Membres + invitations encore valides ne dépassent pas le nombre d'utilisateurs de l'offre.
 def _assert_seat_available(db, company_id: int) -> None:
     company = db.get(Company, company_id)
@@ -102,7 +107,6 @@ def _assert_seat_available(db, company_id: int) -> None:
 def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> InviteOut:
     require_admin(membership)
     require_verified_email(db.get(User, membership.user_id))
-    assert_invitation_cap(db, membership.company_id)
     if payload.role not in INVITABLE_ROLES:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Rôle non attribuable")
 
@@ -144,6 +148,7 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
         if inviter
         else "Un membre de l'équipe"
     )
+    reserve_email(company_id, invitations=True)
     send_email(
         to=payload.email,
         subject=f"Invitation à rejoindre {company.name} sur Quottra",
@@ -152,7 +157,7 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
             company_name=html.escape(company.name),
             inviter_name=html.escape(inviter_name),
             role_label=ROLE_LABELS[payload.role],
-            invite_url=f"{settings.frontend_url}/accept-invite?token={token}",
+            invite_url=f"{settings.frontend_url.rstrip('/')}/accept-invite#token={token}",
             privacy_url=f"{settings.frontend_url}/confidentialite",
         ),
     )
@@ -176,7 +181,7 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
 @router.delete("/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke(invitation_id: int, db: DbSession, membership: ActiveMembership) -> None:
     require_admin(membership)
-    invitation = db.get(Invitation, invitation_id)
+    invitation = db.get(Invitation, invitation_id, with_for_update=True)
     if invitation is None or invitation.company_id != membership.company_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invitation introuvable")
     if invitation.status != "pending":
@@ -190,10 +195,9 @@ def revoke(invitation_id: int, db: DbSession, membership: ActiveMembership) -> N
     db.commit()
 
 
-def _get_valid_invitation(db: DbSession, token: str) -> Invitation:
-    invitation = db.scalar(
-        select(Invitation).where(Invitation.token_hash == _hash_token(token))
-    )
+def _get_valid_invitation(db: DbSession, token: str, *, lock: bool = False) -> Invitation:
+    statement = select(Invitation).where(Invitation.token_hash == _hash_token(token))
+    invitation = db.scalar(statement.with_for_update() if lock else statement)
     if invitation is None or invitation.status != "pending" or invitation.expires_at < _now():
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -203,9 +207,9 @@ def _get_valid_invitation(db: DbSession, token: str) -> Invitation:
 
 
 # Détails d'une invitation (page publique d'acceptation).
-@router.get("/lookup/{token}", response_model=LookupOut, dependencies=[_auth_rate_limit])
-def lookup(token: str, db: DbSession) -> LookupOut:
-    invitation = _get_valid_invitation(db, token)
+@router.post("/lookup", response_model=LookupOut, dependencies=[_auth_rate_limit])
+def lookup(payload: LookupIn, db: DbSession) -> LookupOut:
+    invitation = _get_valid_invitation(db, payload.token)
     company = db.get(Company, invitation.company_id)
     inviter = db.get(User, invitation.invited_by) if invitation.invited_by else None
     user_exists = bool(db.scalar(select(User.id).where(User.email == invitation.email)))
@@ -224,8 +228,12 @@ def lookup(token: str, db: DbSession) -> LookupOut:
 
 # Accepte l'invitation : crée ou vérifie le compte, ajoute le membre.
 @router.post("/accept", response_model=TokenOut, dependencies=[_auth_rate_limit])
-def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
-    invitation = _get_valid_invitation(db, payload.token)
+def accept(payload: AcceptIn, db: DbSession, request: Request, response: Response) -> TokenOut:
+    browser_session_requested(request)
+    invitation = _get_valid_invitation(db, payload.token, lock=True)
+    company = db.get(Company, invitation.company_id)
+    if company is None or not company.is_active:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invitation invalide, expirée ou déjà utilisée")
 
     user = db.scalar(select(User).where(User.email == invitation.email))
     if user is None:
@@ -270,5 +278,4 @@ def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
     )
     if user.two_factor_enabled and not is_demo_account(user):
         return login_challenge(db, user)
-    db.commit()
-    return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
+    return open_session(db, user, request, response)

@@ -1,7 +1,8 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Enum, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Enum, Numeric, String, Text, UniqueConstraint
+from sqlalchemy.dialects.mysql import MEDIUMBLOB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -30,6 +31,8 @@ class Invoice(IdMixin, TimestampMixin, Base):
     due_on: Mapped[date | None]
     paid_on: Mapped[date | None]
     notes: Mapped[str | None] = mapped_column(Text)
+    document_pdf: Mapped[bytes | None] = mapped_column(MEDIUMBLOB, deferred=True)
+    document_snapshot: Mapped[dict | None] = mapped_column(JSON)
     # Dernier envoi par e-mail au client (None : jamais envoyée).
     sent_at: Mapped[datetime | None]
     sent_to: Mapped[str | None] = mapped_column(String(255))

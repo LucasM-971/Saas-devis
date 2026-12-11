@@ -2,7 +2,7 @@ import { LoginCodeForm } from '@/components/LoginCodeForm';
 import type { LoginResponse } from '@/context/auth-context';
 import { passwordSchema } from '@/lib/validation/auth';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
@@ -30,7 +30,8 @@ type LoadState =
 // Acceptation d'invitation : création de compte ou mot de passe existant.
 export default function AcceptInvite() {
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const { hash } = useLocation();
+  const token = new URLSearchParams(hash.slice(1)).get('token') ?? params.get('token') ?? '';
   const navigate = useNavigate();
   const { handleLoginResponse } = useAuth();
 
@@ -46,7 +47,7 @@ export default function AcceptInvite() {
     if (!token) return;
     let cancelled = false;
     api
-      .get<Lookup>(`/api/v1/invitations/lookup/${token}`)
+      .post<Lookup>('/api/v1/invitations/lookup', { token })
       .then((invite) => !cancelled && setState({ status: 'ready', invite }))
       .catch(() => !cancelled && setState({ status: 'invalid' }));
     return () => {

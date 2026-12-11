@@ -42,7 +42,7 @@ def _get_membership(db: DbSession, member_id: str, company_id: int) -> Membershi
 
 # Retrouve une invitation en attente de l'entreprise active (sinon 404).
 def _get_invitation(db: DbSession, member_id: str, company_id: int) -> Invitation:
-    invitation = db.get(Invitation, _raw_id(member_id, "i"))
+    invitation = db.get(Invitation, _raw_id(member_id, "i"), with_for_update=True)
     if (
         invitation is None
         or invitation.company_id != company_id

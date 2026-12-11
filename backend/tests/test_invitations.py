@@ -28,7 +28,7 @@ def test_invitation_puis_acceptation_nouveau_compte(client, emails):
 
     # La page publique lit les détails via le token.
     token = _token_from(emails[0])
-    lookup = client.get(f"/api/v1/invitations/lookup/{token}").json()
+    lookup = client.post("/api/v1/invitations/lookup", json={"token": token}).json()
     assert lookup["companyName"] == "Acme"
     assert lookup["role"] == "member"
     assert lookup["userExists"] is False
@@ -45,7 +45,7 @@ def test_invitation_puis_acceptation_nouveau_compte(client, emails):
     assert me["memberships"][0]["role"] == "member"
 
     # Le token est consommé.
-    assert client.get(f"/api/v1/invitations/lookup/{token}").status_code == 400
+    assert client.post("/api/v1/invitations/lookup", json={"token": token}).status_code == 400
 
     # L'invité apparaît comme membre actif.
     members = client.get("/api/v1/members", headers=headers).json()
@@ -59,7 +59,7 @@ def test_acceptation_compte_existant_verifie_le_mot_de_passe(client, emails):
 
     client.post("/api/v1/invitations", json={"email": "bob@acme.fr", "role": "viewer"}, headers=headers)
     token = _token_from(emails[0])
-    assert client.get(f"/api/v1/invitations/lookup/{token}").json()["userExists"] is True
+    assert client.post("/api/v1/invitations/lookup", json={"token": token}).json()["userExists"] is True
 
     # Mauvais mot de passe : refusé, l'invitation reste utilisable.
     r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "mauvais-mdp"})
@@ -84,7 +84,7 @@ def test_revocation_invalide_le_lien(client, emails):
     r = client.delete(f"/api/v1/invitations/{invited['id'][1:]}", headers=headers)
     assert r.status_code == 204
 
-    assert client.get(f"/api/v1/invitations/lookup/{token}").status_code == 400
+    assert client.post("/api/v1/invitations/lookup", json={"token": token}).status_code == 400
     assert (
         client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12!"}).status_code
         == 400

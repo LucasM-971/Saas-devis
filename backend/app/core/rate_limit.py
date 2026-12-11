@@ -1,7 +1,4 @@
-"""Rate limiting en mémoire (fenêtre glissante par IP et endpoint).
-
-Mono-instance uniquement ; passer à Redis en multi-instances.
-"""
+"""Fenêtres glissantes, partagées via MySQL en production."""
 
 import math
 import threading
@@ -11,15 +8,17 @@ from collections import defaultdict, deque
 from fastapi import HTTPException, Request, status
 
 from app.config import settings
+from app.core.limits_store import reserve
 
 # Au-delà, purge des clés expirées
 _MAX_TRACKED_KEYS = 10_000
 
 
 class SlidingWindowLimiter:
-    def __init__(self, limit: int, window_seconds: float) -> None:
+    def __init__(self, limit: int, window_seconds: float, namespace: str = "") -> None:
         self.limit = limit
         self.window = window_seconds
+        self.namespace = namespace
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         # Endpoints sync exécutés en threadpool
         self._lock = threading.Lock()
@@ -29,6 +28,8 @@ class SlidingWindowLimiter:
         if now is None:
             now = time.monotonic()
         with self._lock:
+            if self.limit <= 0:
+                return self.window
             hits = self._hits[key]
             while hits and now - hits[0] > self.window:
                 hits.popleft()
@@ -52,25 +53,34 @@ class SlidingWindowLimiter:
 
 
 # Limiteurs par usage (scopes distincts : un abus du chat ne bloque pas le login).
-CHAT_MESSAGE_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
-CHAT_QUOTE_LIMITER = SlidingWindowLimiter(limit=5, window_seconds=60)
-AUTH_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
-TWO_FACTOR_EMAIL_LIMITER = SlidingWindowLimiter(limit=5, window_seconds=600)
+CHAT_MESSAGE_LIMITER = SlidingWindowLimiter(20, 60, "chat-message")
+CHAT_QUOTE_LIMITER = SlidingWindowLimiter(5, 60, "chat-quote")
+CHAT_SESSION_LIMITER = SlidingWindowLimiter(300, 24 * 3600, "chat-session")
+AUTH_LIMITER = SlidingWindowLimiter(10, 60, "auth")
+DOCUMENT_WRITE_LIMITER = SlidingWindowLimiter(5, 300, "document-write")
+TWO_FACTOR_EMAIL_LIMITER = SlidingWindowLimiter(5, 600, "two-factor")
 # Photos du chantier : par IP, et plafond par entreprise sur 24 h (la session est
 # choisie par le client, le plafond par conversation ne suffit pas contre un script).
-CHAT_PHOTO_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
-CHAT_PHOTO_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(limit=300, window_seconds=24 * 3600)
+CHAT_PHOTO_LIMITER = SlidingWindowLimiter(10, 60, "chat-photo")
+CHAT_PHOTO_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(300, 24 * 3600, "photo-company")
 # Appels IA déclenchés depuis le dashboard : par utilisateur connecté.
-PREVIEW_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
-IMPORT_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+PREVIEW_LIMITER = SlidingWindowLimiter(20, 60, "preview")
+IMPORT_LIMITER = SlidingWindowLimiter(10, 60, "import")
 # Pages publiques de réponse au devis (par IP).
-PUBLIC_QUOTE_LIMITER = SlidingWindowLimiter(limit=30, window_seconds=60)
+PUBLIC_QUOTE_LIMITER = SlidingWindowLimiter(30, 60, "public-quote")
+PUBLIC_QUOTE_CODE_LIMITER = SlidingWindowLimiter(3, 15 * 60, "public-quote-code")
 # Renvoi de l'e-mail de vérification : par utilisateur.
-VERIFY_EMAIL_LIMITER = SlidingWindowLimiter(limit=3, window_seconds=3600)
+VERIFY_EMAIL_LIMITER = SlidingWindowLimiter(3, 3600, "verify-email")
+RESET_EMAIL_LIMITER = SlidingWindowLimiter(3, 3600, "reset-email")
 # Tous les appels IA d'une entreprise, sur 24 h glissantes.
 LLM_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(
-    limit=settings.llm_daily_calls_per_company, window_seconds=24 * 3600
+    settings.llm_daily_calls_per_company, 24 * 3600, "llm-company"
 )
+LLM_GLOBAL_DAILY_LIMITER = SlidingWindowLimiter(settings.llm_daily_calls_global, 24 * 3600, "llm-global")
+
+
+def _shared() -> bool:
+    return settings.environment == "prod" or settings.rate_limit_storage == "mysql"
 
 
 def _client_ip(request: Request) -> str:
@@ -86,7 +96,15 @@ def _client_ip(request: Request) -> str:
 def check_rate_limit(limiter: SlidingWindowLimiter, key: str) -> None:
     if not settings.rate_limit_enabled:
         return
-    retry_after = limiter.hit(key)
+    if _shared():
+        decision = reserve((f"{limiter.namespace}:{key}", limiter.limit, limiter.window))
+        retry_after = decision[1] if decision else None
+    else:
+        retry_after = limiter.hit(key)
+    _raise_limit(retry_after)
+
+
+def _raise_limit(retry_after: float | None) -> None:
     if retry_after is not None:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -97,7 +115,17 @@ def check_rate_limit(limiter: SlidingWindowLimiter, key: str) -> None:
 
 # Plafond quotidien d'appels IA de l'entreprise, à vérifier juste avant chaque appel.
 def check_llm_budget(company_id: int) -> None:
-    check_rate_limit(LLM_COMPANY_DAILY_LIMITER, f"company:{company_id}")
+    if not settings.rate_limit_enabled:
+        return
+    if _shared():
+        decision = reserve(
+            (f"llm-company:{company_id}", settings.llm_daily_calls_per_company, 86400),
+            ("llm-global", settings.llm_daily_calls_global, 86400),
+        )
+        _raise_limit(decision[1] if decision else None)
+    else:
+        check_rate_limit(LLM_COMPANY_DAILY_LIMITER, f"company:{company_id}")
+        check_rate_limit(LLM_GLOBAL_DAILY_LIMITER, "global")
 
 
 # Fabrique une dépendance FastAPI qui applique le limiteur donné, par IP.
@@ -112,14 +140,19 @@ def reset_all_limiters() -> None:
     for limiter in (
         CHAT_MESSAGE_LIMITER,
         CHAT_QUOTE_LIMITER,
+        CHAT_SESSION_LIMITER,
         CHAT_PHOTO_LIMITER,
         CHAT_PHOTO_COMPANY_DAILY_LIMITER,
         AUTH_LIMITER,
+        DOCUMENT_WRITE_LIMITER,
         TWO_FACTOR_EMAIL_LIMITER,
         PREVIEW_LIMITER,
         IMPORT_LIMITER,
         PUBLIC_QUOTE_LIMITER,
+        PUBLIC_QUOTE_CODE_LIMITER,
         VERIFY_EMAIL_LIMITER,
+        RESET_EMAIL_LIMITER,
         LLM_COMPANY_DAILY_LIMITER,
+        LLM_GLOBAL_DAILY_LIMITER,
     ):
         limiter.reset()

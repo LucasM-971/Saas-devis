@@ -1,212 +1,165 @@
 name: CD
 
-# Déclenché seulement si la CI passe sur staging ou prod (docs/deploiement-oracle.md, section 8).
-# Secrets : DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_PATH.
-# Variables : VITE_API_URL (dépôt, obligatoire) ; options : HEALTHCHECK_URL, VITE_SENTRY_DSN.
-# Secret optionnel : SENTRY_AUTH_TOKEN (envoi des source maps du dashboard à Sentry).
-
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [staging, prod]
-  # Lancé par promote-prod.yml après une CI verte sur main (commit déjà validé).
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit à déployer
+        description: SHA complet du commit validé
         required: true
       branch:
-        description: Environnement (prod ou staging)
+        description: Environnement
         required: true
-        default: prod
+        type: choice
+        options: [prod, staging]
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
-  group: cd-${{ (github.event.workflow_run.head_branch || inputs.branch) }}
+  group: cd-${{ github.event.workflow_run.head_branch || inputs.branch }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+      branch: ${{ steps.verify.outputs.branch }}
+    steps:
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BRANCH" == prod || "$BRANCH" == staging ]]
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)
+          [[ "$head" == "$SHA" ]]
+          result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$SHA" -f event=push -f status=success -f per_page=100 \
+            --jq '.workflow_runs[].head_branch')
+          if ! grep -Fxq "$BRANCH" <<< "$result"; then
+            [[ "$BRANCH" == prod ]] && grep -Fxq main <<< "$result"
+          fi
+          printf 'sha=%s\nbranch=%s\n' "$SHA" "$BRANCH" >> "$GITHUB_OUTPUT"
+
   build:
-    name: Build & publication des artefacts
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    name: Compiler et publier les artefacts vérifiés
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
     outputs:
-      image: ${{ steps.meta.outputs.image }}
+      repository: ${{ steps.image.outputs.repository }}
+      digest: ${{ steps.backend.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ (github.event.workflow_run.head_sha || inputs.sha) }}
-
-      - id: meta
-        run: |
-          repo="ghcr.io/${GITHUB_REPOSITORY,,}/backend"
-          echo "image=$repo:${{ (github.event.workflow_run.head_sha || inputs.sha) }}" >> "$GITHUB_OUTPUT"
-          echo "branch_tag=$repo:${{ (github.event.workflow_run.head_branch || inputs.branch) }}" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+      - id: image
+        run: printf 'repository=ghcr.io/%s/backend\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build & push image backend
-        uses: docker/build-push-action@v6
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: backend
         with:
           context: backend
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}
-            ${{ steps.meta.outputs.branch_tag }}
+          tags: ${{ steps.image.outputs.repository }}:${{ needs.verify.outputs.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
-      - name: Build dashboard
+      - name: Compiler le dashboard
         working-directory: dashboard
         env:
-          # Obligatoire (le build échoue sinon), ex. https://api.votre-domaine.fr (cf. Caddyfile).
-          # Variable de dépôt (Settings → Secrets and variables → Actions → Variables) :
-          # ce job n'a pas d'environnement, une variable d'environnement GitHub n'y serait pas lue.
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          # Sentry (optionnel) : sans VITE_SENTRY_DSN le SDK reste inactif ; sans le
-          # secret SENTRY_AUTH_TOKEN les source maps ne sont pas envoyées.
+          VITE_API_URL: ${{ vars[needs.verify.outputs.branch == 'prod' && 'VITE_API_URL' || 'VITE_STAGING_API_URL'] }}
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
-          VITE_SENTRY_ENVIRONMENT: ${{ (github.event.workflow_run.head_branch || inputs.branch) }}
-          VITE_SENTRY_RELEASE: ${{ (github.event.workflow_run.head_sha || inputs.sha) }}
+          VITE_SENTRY_ENVIRONMENT: ${{ needs.verify.outputs.branch }}
+          VITE_SENTRY_RELEASE: ${{ needs.verify.outputs.sha }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm ci && npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dashboard-dist
           path: dashboard/dist
           retention-days: 14
 
   deploy:
-    name: Déploiement (${{ (github.event.workflow_run.head_branch || inputs.branch) }})
-    needs: build
+    name: Déployer ${{ needs.verify.outputs.branch }}
+    needs: [verify, build]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: ${{ (github.event.workflow_run.head_branch || inputs.branch) == 'prod' && 'production' || 'staging' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    environment: ${{ needs.verify.outputs.branch == 'prod' && 'production' || 'staging' }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          name: dashboard-dist
-          path: dist
-
-      # Fichiers servis ou montés sur le serveur (chemins de docker-compose.prod.yml).
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ (github.event.workflow_run.head_sha || inputs.sha) }}
-          path: repo
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
           sparse-checkout: |
             /Caddyfile
             /docker-compose.prod.yml
+            /.github/scripts/deploy-release.sh
             /widget/src/
             /backend/scripts/backup_mysql.sh
           sparse-checkout-cone-mode: false
-
-      - name: Vérifier la configuration
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dashboard-dist
+          path: dashboard/dist
+      - name: Préparer et activer la version
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          if [ -z "$DEPLOY_HOST" ]; then
-            echo "::error::Secrets DEPLOY_* absents pour cet environnement — déploiement impossible."
-            exit 1
-          fi
-
-      - name: Préparer SSH
-        env:
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          mkdir -p ~/.ssh
-          echo "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
-
-      - name: Envoyer le dashboard, le widget et la configuration
-        env:
-          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-          DIR: ${{ secrets.DEPLOY_PATH }}
-        # Même arborescence que le dépôt (chemins de docker-compose.prod.yml).
-        # --inplace : Caddyfile et backup_mysql.sh sont montés fichier par fichier ; un
-        # remplacement par renommage laisserait les conteneurs sur l'ancienne version.
-        run: |
-          SSH="ssh -i $HOME/.ssh/id_deploy"
-          $SSH "$TARGET" mkdir -p "$DIR/dashboard/dist" "$DIR/widget/src" "$DIR/backend/scripts"
-          rsync -az --delete -e "$SSH" dist/ "$TARGET:$DIR/dashboard/dist/"
-          rsync -az --delete -e "$SSH" repo/widget/src/ "$TARGET:$DIR/widget/src/"
-          rsync -az --inplace -e "$SSH" repo/Caddyfile repo/docker-compose.prod.yml "$TARGET:$DIR/"
-          rsync -az --inplace -e "$SSH" repo/backend/scripts/backup_mysql.sh "$TARGET:$DIR/backend/scripts/"
-
-      - name: Mettre à jour les conteneurs
-        env:
-          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-          DIR: ${{ secrets.DEPLOY_PATH }}
-          IMAGE: ${{ needs.build.outputs.image }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SHA: ${{ needs.verify.outputs.sha }}
+          IMAGE: ${{ needs.build.outputs.repository }}@${{ needs.build.outputs.digest }}
+          API_URL: ${{ vars[needs.verify.outputs.branch == 'prod' && 'VITE_API_URL' || 'VITE_STAGING_API_URL'] }}
           GH_USER: ${{ github.actor }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Heredoc non quoté exprès : $DIR, $IMAGE, $GH_TOKEN sont développés côté runner.
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # shellcheck disable=SC2087
-          ssh -i ~/.ssh/id_deploy "$TARGET" bash -s <<EOF
           set -euo pipefail
-          cd "$DIR"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
-          # Image en service avant ce déploiement : on y revient si le healthcheck échoue.
-          # (Les migrations déjà appliquées restent : elles doivent rester compatibles N-1.)
-          PREVIOUS=\$(sed -n 's/^BACKEND_IMAGE=//p' .env 2>/dev/null | tail -1 || true)
-          export BACKEND_IMAGE="$IMAGE"
-          # Mémorisée dans .env (lu par Compose) : un « docker compose up » lancé à la main
-          # garde l'image déployée au lieu de retomber sur quotra-backend:local.
-          touch .env && sed -i '/^BACKEND_IMAGE=/d' .env && echo "BACKEND_IMAGE=$IMAGE" >> .env
-          docker compose -f docker-compose.prod.yml pull backend
-          docker compose -f docker-compose.prod.yml up -d --no-build
-          docker logout ghcr.io
-          # Caddyfile envoyé à l'étape précédente : rechargement à chaud. Config invalide :
-          # Caddy garde l'ancienne et le déploiement échoue ici.
-          for i in \$(seq 1 10); do
-            docker compose -f docker-compose.prod.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && break
-            [ "\$i" = 10 ] && { echo "Rechargement de Caddy impossible" >&2; exit 1; }
-            sleep 2
-          done
-          for i in \$(seq 1 30); do
-            curl -fsS http://127.0.0.1:8000/health && exit 0
-            sleep 2
-          done
-          echo "Healthcheck KO après déploiement" >&2
-          docker compose -f docker-compose.prod.yml logs --tail=100 backend
-          if [ -n "\$PREVIOUS" ] && [ "\$PREVIOUS" != "$IMAGE" ]; then
-            echo "Retour à l'image précédente : \$PREVIOUS" >&2
-            sed -i '/^BACKEND_IMAGE=/d' .env && echo "BACKEND_IMAGE=\$PREVIOUS" >> .env
-            BACKEND_IMAGE="\$PREVIOUS" docker compose -f docker-compose.prod.yml up -d --no-build backend
-            for i in \$(seq 1 30); do
-              curl -fsS http://127.0.0.1:8000/health >/dev/null && { echo "Image précédente rétablie." >&2; break; }
-              sleep 2
-            done
-          fi
-          exit 1
-          EOF
-
-      - name: Healthcheck public
-        if: vars.HEALTHCHECK_URL != ''
-        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${{ vars.HEALTHCHECK_URL }}"
-
-      # Parcours public minimal à travers Caddy : base joignable, offres servies.
-      - name: Smoke test public
-        if: vars.VITE_API_URL != ''
-        env:
-          API: ${{ vars.VITE_API_URL }}
-        run: |
-          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$API/health/db"
-          curl -fsS "$API/api/v1/billing/plans" \
-            | python3 -c 'import json,sys; ids=[p["id"] for p in json.load(sys.stdin)]; print(ids); assert "gratuit" in ids and "pro" in ids, ids'
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9._/-]+$ && ! "$DEPLOY_PATH" =~ (^|/)\.\.(/|$) ]]
+          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_.-]+$ && "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          [[ "$DEPLOY_HOST" != -* && "$GH_USER" =~ ^[a-zA-Z0-9_-]+$ && "$API_URL" == https://* ]]
+          [[ -n "$DEPLOY_SSH_KEY" && -n "$DEPLOY_KNOWN_HOSTS" ]]
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh-keygen -F "$DEPLOY_HOST" -f ~/.ssh/known_hosts >/dev/null
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh_cmd=(ssh -i "$HOME/.ssh/id_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          rsync_shell="ssh -i $HOME/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          release="${DEPLOY_PATH%/}/releases/$SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          "${ssh_cmd[@]}" "$target" "mkdir -p $release"
+          rsync -arR -e "$rsync_shell" ./Caddyfile ./docker-compose.prod.yml \
+            ./dashboard/dist/ ./widget/src/ ./backend/scripts/backup_mysql.sh "$target:$release/"
+          printf '%s' "$GH_TOKEN" | "${ssh_cmd[@]}" "$target" "docker login ghcr.io -u $GH_USER --password-stdin"
+          printf -v remote_command 'bash -s -- %q %q %q %q' "${DEPLOY_PATH%/}" "$release" "$IMAGE" "$API_URL"
+          "${ssh_cmd[@]}" "$target" "$remote_command" < .github/scripts/deploy-release.sh

@@ -1,36 +1,28 @@
-"""Lien public envoyé au client : consulter, accepter ou refuser son devis.
-
-Aucune authentification : le jeton (32 octets aléatoires) fait office de clé.
-Le client y complète ses coordonnées avant d'accepter. La décision passe toujours par un POST, jamais
-par le GET, pour que les antivirus de messagerie qui pré-ouvrent les liens
-ne puissent pas accepter un devis à la place du client.
-"""
+"""Consultation et décision sur un devis après vérification d’un code séparé."""
 
 import html
 import logging
+import secrets
 import smtplib
-from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
 from app.api.deps import DbSession
 from app.config import settings
-from app.core.rate_limit import PUBLIC_QUOTE_LIMITER, _client_ip, check_rate_limit
-from app.api.v1.quote_templates import active_template_config
-from app.email.notifications import _P, _button, _executor, _render, send_in_background
+from app.core.rate_limit import (
+    PUBLIC_QUOTE_CODE_LIMITER, PUBLIC_QUOTE_LIMITER, _client_ip, check_rate_limit,
+)
+from app.email.notifications import _P, _button, _executor, _render, safe_send, send_in_background
 from app.email.sender import EmailNotConfigured, send_email
 from app.models import Company, Quote
-from app.services import audit_service
-from app.services.quote_pdf import PdfUnavailable, render_quote_pdf
+from app.services import audit_service, quote_links
+from app.services.quote_pdf import PdfUnavailable, render_quote_acceptance_pdf
 
 logger = logging.getLogger("devis_ai.public_quotes")
 
 router = APIRouter(prefix="/api/v1/public/quotes", tags=["public-quotes"])
-
-_STATE_LABELS = {"sent": "pending", "accepted": "accepted", "rejected": "rejected"}
-
 
 class PublicQuoteLine(BaseModel):
     label: str
@@ -43,86 +35,75 @@ class PublicQuoteLine(BaseModel):
 class PublicQuoteOut(BaseModel):
     reference: str
     companyName: str
-    clientName: str
     total: float
     subtotal: float
     vatRate: float
     currency: str
     validUntil: str | None = None
-    # pending | accepted | rejected | expired
+    # pending | accepted | rejected
     state: str
     decidedAt: str | None = None
     hasPdf: bool
-    # Coordonnées connues, pré-remplies dans le formulaire du client.
-    customer: "CustomerInfo"
     lines: list[PublicQuoteLine]
+
+
+class PublicQuoteAccess(BaseModel):
+    token: str = Field(min_length=1, max_length=100)
+    code: str | None = Field(default=None, max_length=64)
+
+
+class PublicQuoteView(BaseModel):
+    emailCodeAvailable: bool
+    details: PublicQuoteOut | None = None
 
 
 class CustomerInfo(BaseModel):
     firstName: str | None = Field(default=None, max_length=100)
     lastName: str | None = Field(default=None, max_length=100)
-    email: str | None = Field(default=None, max_length=255)
+    email: EmailStr | None = Field(default=None, max_length=255)
     phone: str | None = Field(default=None, max_length=30)
     address: str | None = Field(default=None, max_length=255)
     siteAddress: str | None = Field(default=None, max_length=255)
 
 
-class AcceptIn(BaseModel):
+class AcceptIn(PublicQuoteAccess):
     # Case « bon pour accord » : doit être cochée.
     agreed: bool
     customer: CustomerInfo | None = None
 
 
-class RejectIn(BaseModel):
+class RejectIn(PublicQuoteAccess):
     reason: str | None = Field(default=None, max_length=1000)
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
-def _load(db, request: Request, token: str) -> Quote:
+def _load(db: DbSession, request: Request, token: str, *, lock: bool = False) -> Quote:
     check_rate_limit(PUBLIC_QUOTE_LIMITER, _client_ip(request))
-    if not token or len(token) > 100:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lien invalide ou expiré.")
-    quote = db.scalar(select(Quote).where(Quote.public_token == token))
-    if quote is None or quote.status not in ("sent", "accepted", "rejected", "expired"):
+    statement = select(Quote).where(Quote.public_token_hash == quote_links.digest(token))
+    quote = db.scalar(statement.with_for_update() if lock else statement)
+    if quote is None or quote.sent_pdf is None or not quote_links.is_link_active(
+        quote, quote_links.utc_now()
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lien invalide ou expiré.")
     return quote
 
 
-def _is_past_validity(quote: Quote) -> bool:
-    return quote.valid_until is not None and quote.valid_until < date.today()
-
-
-def _state(quote: Quote) -> str:
-    if quote.status == "sent" and _is_past_validity(quote):
-        return "expired"
-    return _STATE_LABELS.get(quote.status, "expired")
+def _require_code(quote: Quote, payload: PublicQuoteAccess) -> None:
+    if not quote_links.decision_code_matches(quote, payload.code, quote_links.utc_now()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Code de devis incorrect ou expiré")
 
 
 def _serialize(quote: Quote, company: Company) -> PublicQuoteOut:
-    client = " ".join(p for p in [quote.customer_first_name, quote.customer_last_name] if p)
     return PublicQuoteOut(
         reference=quote.reference,
         companyName=company.name,
-        clientName=client,
         total=float(quote.total),
         subtotal=float(quote.subtotal),
         vatRate=float(quote.tax_rate) / 100,
         currency=quote.currency,
-        validUntil=quote.valid_until.isoformat() if quote.valid_until else None,
-        state=_state(quote),
+        validUntil=quote_links.valid_until(quote).isoformat(),
+        state="pending" if quote.status == "sent" else quote.status,
         decidedAt=quote.customer_decision_at.isoformat() if quote.customer_decision_at else None,
         hasPdf=quote.sent_pdf is not None,
-        customer=CustomerInfo(
-            firstName=quote.customer_first_name,
-            lastName=quote.customer_last_name,
-            email=quote.customer_email,
-            phone=quote.customer_phone,
-            address=quote.customer_address,
-            siteAddress=quote.site_address,
-        ),
         lines=[
             PublicQuoteLine(
                 label=line.label,
@@ -169,13 +150,14 @@ def _apply_customer(quote: Quote, info: CustomerInfo | None) -> None:
         for attr, value in (
             ("customer_first_name", info.firstName),
             ("customer_last_name", info.lastName),
-            ("customer_email", info.email),
             ("customer_phone", info.phone),
             ("customer_address", info.address),
             ("site_address", info.siteAddress),
         ):
             if _clean(value):
                 setattr(quote, attr, _clean(value))
+        if not quote.customer_email and info.email:
+            quote.customer_email = info.email
     missing = []
     if not (quote.customer_first_name or quote.customer_last_name):
         missing.append("nom")
@@ -186,8 +168,6 @@ def _apply_customer(quote: Quote, info: CustomerInfo | None) -> None:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Renseignez votre " + " et votre ".join(missing) + " pour accepter le devis.",
         )
-    if quote.customer_email and "@" not in quote.customer_email:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Adresse e-mail invalide.")
 
 
 def _send_confirmation(to: str, subject: str, body: str, pdf: bytes | None, name: str) -> None:
@@ -218,22 +198,16 @@ def _confirm_to_client(quote: Quote, company: Company) -> None:
     _executor.submit(
         _send_confirmation, quote.customer_email,
         f"Confirmation : devis {quote.reference} accepté — {company.name}",
-        body, quote.sent_pdf, f"devis-{quote.reference}.pdf",
+        body, quote.accepted_pdf, f"devis-{quote.reference}-accepte.pdf",
     )
 
 
 def _decide(db, request: Request, quote: Quote, target: str) -> None:
-    if quote.status != "sent":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ce devis a déjà reçu une réponse.")
-    if _is_past_validity(quote):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "La durée de validité de ce devis est dépassée. Contactez l'entreprise.",
-        )
     quote.status = target
-    quote.customer_decision_at = _now()
+    quote.customer_decision_at = quote_links.utc_now()
     quote.customer_decision_ip = _client_ip(request)[:45]
     quote.customer_decision_user_agent = (request.headers.get("user-agent") or "")[:255] or None
+    quote_links.revoke_link(quote)
     audit_service.record(
         db, company_id=quote.company_id, type_="quote",
         action="a accepté le devis" if target == "accepted" else "a refusé le devis",
@@ -241,20 +215,38 @@ def _decide(db, request: Request, quote: Quote, target: str) -> None:
     )
 
 
-PublicQuoteOut.model_rebuild()
+@router.post("/view", response_model=PublicQuoteView)
+def get_public_quote(payload: PublicQuoteAccess, request: Request, db: DbSession) -> PublicQuoteView:
+    quote = _load(db, request, payload.token)
+    details = None
+    if payload.code is not None:
+        _require_code(quote, payload)
+        details = _serialize(quote, db.get(Company, quote.company_id))
+    return PublicQuoteView(emailCodeAvailable=bool(quote.customer_email), details=details)
 
 
-@router.get("/{token}", response_model=PublicQuoteOut)
-def get_public_quote(token: str, request: Request, db: DbSession) -> PublicQuoteOut:
-    quote = _load(db, request, token)
-    return _serialize(quote, db.get(Company, quote.company_id))
+@router.post("/code", status_code=status.HTTP_204_NO_CONTENT)
+def request_quote_code(payload: PublicQuoteAccess, request: Request, db: DbSession) -> None:
+    quote = _load(db, request, payload.token, lock=True)
+    if not quote.customer_email:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Demandez le code à l'entreprise.")
+    check_rate_limit(PUBLIC_QUOTE_CODE_LIMITER, f"quote:{quote.id}")
+    code = secrets.token_urlsafe(9)
+    body = _render("Code d’accès au devis", [
+        _P.format(f"Votre code de consultation et de décision est <strong>{code}</strong>."),
+        _P.format("Ce code expire dans 15 minutes."),
+    ])
+    if not safe_send(to=quote.customer_email, subject="Votre code d’accès au devis — Quottra", html=body):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Envoi du code impossible")
+    quote.public_decision_hash = quote_links.digest(code)
+    quote.public_decision_expires_at = quote_links.utc_now() + quote_links.CODE_TTL
+    db.commit()
 
 
-@router.get("/{token}/pdf")
-def get_public_quote_pdf(token: str, request: Request, db: DbSession) -> Response:
-    quote = _load(db, request, token)
-    if quote.sent_pdf is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "PDF indisponible.")
+@router.post("/pdf")
+def get_public_quote_pdf(payload: PublicQuoteAccess, request: Request, db: DbSession) -> Response:
+    quote = _load(db, request, payload.token)
+    _require_code(quote, payload)
     return Response(
         content=quote.sent_pdf,
         media_type="application/pdf",
@@ -262,11 +254,12 @@ def get_public_quote_pdf(token: str, request: Request, db: DbSession) -> Respons
     )
 
 
-@router.post("/{token}/accept", response_model=PublicQuoteOut)
+@router.post("/accept", response_model=PublicQuoteOut)
 def accept_public_quote(
-    token: str, payload: AcceptIn, request: Request, db: DbSession
+    payload: AcceptIn, request: Request, db: DbSession
 ) -> PublicQuoteOut:
-    quote = _load(db, request, token)
+    quote = _load(db, request, payload.token, lock=True)
+    _require_code(quote, payload)
     if not payload.agreed:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -275,13 +268,10 @@ def accept_public_quote(
     _decide(db, request, quote, "accepted")
     _apply_customer(quote, payload.customer)
     company = db.get(Company, quote.company_id)
-    # PDF définitif avec les coordonnées saisies par le client.
     try:
-        quote.sent_pdf = render_quote_pdf(
-            quote, company, template=active_template_config(db, company)
-        )
-    except PdfUnavailable:
-        logger.warning("PDF non régénéré à l'acceptation (%s)", quote.reference)
+        quote.accepted_pdf = render_quote_acceptance_pdf(quote)
+    except PdfUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Génération du PDF indisponible") from exc
     db.commit()
     db.refresh(quote)
     _notify_artisan(quote, company, accepted=True)
@@ -289,11 +279,12 @@ def accept_public_quote(
     return _serialize(quote, company)
 
 
-@router.post("/{token}/reject", response_model=PublicQuoteOut)
+@router.post("/reject", response_model=PublicQuoteOut)
 def reject_public_quote(
-    token: str, payload: RejectIn, request: Request, db: DbSession
+    payload: RejectIn, request: Request, db: DbSession
 ) -> PublicQuoteOut:
-    quote = _load(db, request, token)
+    quote = _load(db, request, payload.token, lock=True)
+    _require_code(quote, payload)
     _decide(db, request, quote, "rejected")
     reason = (payload.reason or "").strip()
     quote.customer_rejection_reason = reason or None

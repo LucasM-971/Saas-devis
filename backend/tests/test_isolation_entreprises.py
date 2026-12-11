@@ -132,16 +132,14 @@ def test_sentry_nettoie_les_donnees_personnelles():
     from app.core.http_security import scrub_event
 
     event = {
-        "request": {"data": {"email": "a@b.fr"}, "headers": {"Authorization": "Bearer x"}},
+        "request": {"url": "https://api.example/d/private-token", "query_string": "token=private-token", "data": {"email": "a@b.fr"}, "headers": {"Authorization": "Bearer x"}},
+        "breadcrumbs": {"values": [{"message": "private-token"}]},
         "user": {"email": "a@b.fr"},
         "exception": {"values": [{"stacktrace": {"frames": [{"vars": {"phone": "06", "n": 1}}]}}]},
     }
     out = scrub_event(event, None)
-    assert "data" not in out["request"] and "user" not in out
-    assert out["request"]["headers"]["Authorization"] == "[filtré]"
-    assert out["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"] == {
-        "phone": "[filtré]", "n": 1,
-    }
+    assert "request" not in out and "user" not in out and "breadcrumbs" not in out
+    assert "vars" not in out["exception"]["values"][0]["stacktrace"]["frames"][0]
 
 
 def test_chat_un_seul_moyen_de_contact_suffit():

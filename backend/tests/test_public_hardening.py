@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from tests.conftest import chat_proof
+
 from app.core.security import create_access_token
 from app.llm import extractor
 from app.llm.schemas import (
@@ -77,14 +79,14 @@ def test_session_uid_dune_autre_entreprise_ne_provoque_pas_de_500(
     session_uid = str(uuid.uuid4())
     r = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_a, "message": "Bonjour", "session_uid": session_uid},
+        json={"company_public_id": public_a, "message": "Bonjour", "session_uid": session_uid, "session_token": chat_proof(public_a, session_uid)},
     )
     assert r.status_code == 200
 
     # Même session_uid chez une autre entreprise : nouvelle conversation, pas de 500.
     r = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_b, "message": "Bonjour", "session_uid": session_uid},
+        json={"company_public_id": public_b, "message": "Bonjour", "session_uid": session_uid, "session_token": chat_proof(public_b, session_uid)},
     )
     assert r.status_code == 200
 

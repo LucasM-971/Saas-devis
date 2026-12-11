@@ -287,5 +287,6 @@ def previous_deposits(db: Session, invoice: Invoice, quote: Quote | None) -> lis
                 Invoice.id < invoice.id,
             )
             .order_by(Invoice.id)
+            .with_for_update()
         ).all()
     )

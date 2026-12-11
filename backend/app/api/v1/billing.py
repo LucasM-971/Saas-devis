@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import stripe
 from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.models import Company
@@ -33,6 +34,7 @@ class PlanOut(BaseModel):
     features: dict[str, bool]
     quoteQuota: QuoteQuotaOut
     onlinePayment: bool  # paiement Stripe actif (sinon changement simulé)
+    simulationAvailable: bool
     hasSubscription: bool
     access: bool  # False : essai terminé sans abonnement → lecture seule
     trialEndsAt: datetime | None  # fin de l'essai en cours (UTC), null hors essai
@@ -131,6 +133,7 @@ def _plan_out(db: DbSession, company: Company) -> PlanOut:
         features=plan_features(company.plan),
         quoteQuota=QuoteQuotaOut(used=quota.used, limit=quota.limit),
         onlinePayment=stripe_billing.enabled(),
+        simulationAvailable=stripe_billing.simulation_enabled(),
         hasSubscription=bool(company.stripe_subscription_id),
         access=access.has_access(db, company),
         # Stocké en UTC naïf : on renvoie un horodatage explicite (suffixe Z).
@@ -143,7 +146,7 @@ def _owner_company(db: DbSession, membership: ActiveMembership) -> Company:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Seul le propriétaire peut changer d'abonnement"
         )
-    company = db.get(Company, membership.company_id)
+    company = db.get(Company, membership.company_id, with_for_update=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
     return company
@@ -164,6 +167,8 @@ def change_plan(payload: PlanChangeIn, db: DbSession, membership: ActiveMembersh
     company = _owner_company(db, membership)
     if stripe_billing.enabled():
         raise HTTPException(status.HTTP_409_CONFLICT, "Passer par le paiement en ligne")
+    if not stripe_billing.simulation_enabled():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Le changement d'offre est indisponible")
     if payload.plan not in PLANS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Plan inconnu")
     company.plan = payload.plan
@@ -263,5 +268,5 @@ async def webhook(
         event = stripe_billing.parse_event(payload, stripe_signature)
     except (ValueError, stripe.SignatureVerificationError):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Signature invalide") from None
-    stripe_billing.handle_event(db, event)
+    await run_in_threadpool(stripe_billing.handle_event, db, event)
     return {"received": True}

@@ -59,10 +59,15 @@ class Quote(IdMixin, TimestampMixin, Base):
     # Retouché par l'artisan : protégé du chat
     artisan_edited: Mapped[bool] = mapped_column(default=False)
     email_status: Mapped[str] = mapped_column(Enum(*EMAIL_STATUSES), default="none")
-    # PDF réellement envoyé
-    sent_pdf: Mapped[bytes | None] = mapped_column(MEDIUMBLOB)
-    # Jeton du lien public client (aléatoire, 43 car.) : partageable par e-mail, SMS…
-    public_token: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Version présentée au client, même après sa décision.
+    sent_pdf: Mapped[bytes | None] = mapped_column(MEDIUMBLOB, deferred=True)
+    accepted_pdf: Mapped[bytes | None] = mapped_column(MEDIUMBLOB, deferred=True)
+    # Compatibilité de schéma avec l'image précédente, désormais laissée vide.
+    public_token: Mapped[str | None] = mapped_column(String(64), unique=True, deferred=True)
+    public_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    public_token_expires_at: Mapped[datetime | None]
+    public_decision_hash: Mapped[str | None] = mapped_column(String(64))
+    public_decision_expires_at: Mapped[datetime | None]
     # Réponse du client (acceptation / refus) via le lien public.
     customer_decision_at: Mapped[datetime | None]
     customer_decision_ip: Mapped[str | None] = mapped_column(String(45))

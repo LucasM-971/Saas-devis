@@ -14,6 +14,7 @@ class QuoteFromChatRequest(BaseModel):
     history: list[HistoryMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
     # CHAR(36)
     session_uid: str | None = Field(default=None, max_length=36)
+    session_token: str | None = Field(default=None, max_length=100)
     # « Être contacté » : le lieu n'est pas exigé (chantier hors zone, à l'étranger…).
     callback: bool = False
 
@@ -40,6 +41,8 @@ class QuoteResult(BaseModel):
 
 # Résultat du parcours : soit un devis, soit un lead (demande non chiffrable).
 class ChatQuoteResponse(BaseModel):
+    session_uid: str | None = None
+    session_token: str | None = None
     outcome: Literal["quote", "lead", "missing_info"]
     quote: QuoteResult | None = None
     missing_fields: list[str] = []
@@ -49,6 +52,7 @@ class ChatQuoteResponse(BaseModel):
 
 # Réponse à l'envoi d'une photo du chantier.
 class ChatPhotoResponse(BaseModel):
+    session_token: str | None = None
     photo_id: str
     session_uid: str
     photos_left: int

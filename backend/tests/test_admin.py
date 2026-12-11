@@ -1,18 +1,28 @@
-"""Console d'administration : accès réservé aux SUPERADMIN_EMAILS, alertes."""
+"""Console d'administration : provisionnement et authentification renforcée."""
 
+import re
 from datetime import timedelta
-
-import pytest
 
 from app.api.v1.admin import parse_location
 from app.config import settings
+from app.email import notifications
 from app.models import Company
 from tests.conftest import register
 
 
-@pytest.fixture
-def superadmin(monkeypatch):
-    monkeypatch.setattr(settings, "superadmin_emails", "boss@quotra.com, autre@x.fr")
+def _admin_login(client, monkeypatch, headers):
+    profile = client.get("/api/v1/auth/me", headers=headers).json()
+    monkeypatch.setattr(settings, "superadmin_user_ids", str(profile["id"]))
+    mail = {}
+    monkeypatch.setattr(notifications, "safe_send", lambda **kwargs: mail.update(kwargs) or True)
+    challenge = client.post("/api/v1/auth/2fa/setup", headers=headers).json()
+    code = re.search(r"\b([0-9]{6})\b", mail["subject"])[1]
+    assert client.post("/api/v1/auth/2fa/enable", headers=headers, json={**challenge, "code": code}).status_code == 204
+    login = client.post("/api/v1/auth/login", json={"email": profile["email"], "password": "motdepasse12!"}).json()
+    code = re.search(r"\b([0-9]{6})\b", mail["subject"])[1]
+    result = client.post("/api/v1/auth/login/2fa", json={"challenge_token": login["challenge_token"], "code": code})
+    assert result.status_code == 200
+    return {"Authorization": f"Bearer {result.json()['access_token']}"}
 
 
 def test_parse_location():
@@ -22,20 +32,20 @@ def test_parse_location():
     assert parse_location(None) == (None, None)
 
 
-def test_overview_cache_aux_autres_comptes(client, superadmin):
+def test_overview_cache_aux_autres_comptes(client):
     headers = register(client, email="alice@acme.fr")
     assert client.get("/api/v1/admin/overview", headers=headers).status_code == 404
     assert client.get("/api/v1/admin/overview").status_code == 401
 
 
 def test_overview_desactive_sans_config(client, monkeypatch):
-    monkeypatch.setattr(settings, "superadmin_emails", "")
+    monkeypatch.setattr(settings, "superadmin_user_ids", "")
     headers = register(client, email="boss@quotra.com", company_name="Moi")
     assert client.get("/api/v1/admin/overview", headers=headers).status_code == 404
 
 
-def test_overview_donnees_et_alertes(client, superadmin, db_sessionmaker):
-    admin = register(client, email="BOSS@quotra.com", company_name="Moi")
+def test_overview_donnees_et_alertes(client, monkeypatch, db_sessionmaker):
+    admin = _admin_login(client, monkeypatch, register(client, email="BOSS@quotra.com", company_name="Moi"))
     register(client, email="alice@acme.fr", company_name="Acme")
     register(client, email="bob@bati.fr", company_name="Bati")
 
@@ -62,8 +72,18 @@ def test_overview_donnees_et_alertes(client, superadmin, db_sessionmaker):
     assert acme_row["city"] == "Paris"
 
 
-def test_me_indique_superadmin(client, superadmin):
+def test_me_indique_superadmin(client, monkeypatch):
     moi = register(client, email="boss@quotra.com", company_name="Moi")
     autre = register(client, email="alice@acme.fr")
-    assert client.get("/api/v1/auth/me", headers=moi).json()["is_superadmin"] is True
+    stronger = _admin_login(client, monkeypatch, moi)
+    assert client.get("/api/v1/auth/me", headers=stronger).json()["is_superadmin"] is True
+    assert client.get("/api/v1/auth/me", headers=moi).status_code == 401
+    assert client.get("/api/v1/admin/overview", headers=moi).status_code == 401
     assert client.get("/api/v1/auth/me", headers=autre).json()["is_superadmin"] is False
+
+
+def test_compte_non_verifie_provisionne_sans_acces(client, monkeypatch):
+    headers = register(client, email="boss@quotra.com", verified=False, legal=False)
+    profile = client.get("/api/v1/auth/me", headers=headers).json()
+    monkeypatch.setattr(settings, "superadmin_user_ids", str(profile["id"]))
+    assert client.get("/api/v1/admin/overview", headers=headers).status_code == 404

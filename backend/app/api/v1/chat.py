@@ -1,14 +1,14 @@
 import dataclasses
 import io
 import logging
-import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from pydantic import EmailStr, TypeAdapter, ValidationError
+from pydantic import BaseModel, EmailStr, Field, TypeAdapter, ValidationError
 from sqlalchemy import func, select
+from sqlalchemy.dialects.mysql import insert
 
 from app.api.deps import DbSession
 from app.config import settings as app_settings
@@ -17,6 +17,7 @@ from app.core.rate_limit import (
     CHAT_PHOTO_COMPANY_DAILY_LIMITER,
     CHAT_PHOTO_LIMITER,
     CHAT_QUOTE_LIMITER,
+    CHAT_SESSION_LIMITER,
     check_llm_budget,
     check_rate_limit,
     rate_limited,
@@ -25,6 +26,7 @@ from app.llm import client as llm
 from app.llm import extractor
 from app.llm.canned import canned_reply
 from app.llm.glossary import glossary_for
+from app.llm.privacy import customer_contacts, minimize_history, minimize_text
 from app.llm.prompts import CONTACT_BUTTON, INFO_BUTTON, PHOTO_TURN, QUOTE_BUTTON
 from app.llm.schemas import (
     MAX_HISTORY_MESSAGES,
@@ -57,7 +59,7 @@ from app.schemas.conversation import (
     QuoteResult,
 )
 from app.schemas.widget import WidgetConfigOut
-from app.services import audit_service
+from app.services import audit_service, chat_sessions
 from app.services.access import has_access
 from app.services import conversation_flow as flow
 from app.services.pricing_engine import compute_discount
@@ -78,6 +80,16 @@ from app.services.widget_kb import kb_from_config
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
+MAX_TRANSCRIPT_TURNS = 120
+
+
+class ChatSessionIn(BaseModel):
+    company_public_id: str = Field(max_length=36)
+
+
+class ChatSessionOut(BaseModel):
+    session_uid: str
+    session_token: str
 
 # POST /chat/message → enregistre chaque tour
 # POST /chat/quote   → extraction LLM → chiffrage → devis brouillon, sinon lead
@@ -191,6 +203,13 @@ def _get_company(db: DbSession, public_id: str) -> Company:
 
 
 # Public : réponse du bot. La base de connaissances est lue en base, rate-limité par IP.
+@router.post("/session", response_model=ChatSessionOut, dependencies=[Depends(rate_limited(CHAT_MESSAGE_LIMITER))])
+def start_chat_session(payload: ChatSessionIn, db: DbSession) -> ChatSessionOut:
+    company = _get_company(db, payload.company_public_id)
+    uid, token = chat_sessions.new_session(company.public_id)
+    return ChatSessionOut(session_uid=uid, session_token=token)
+
+
 @router.post(
     "/message",
     response_model=ChatResponse,
@@ -205,7 +224,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
     qas, blocs, prix_m2, tarifs_m2 = kb_from_config(settings.config if settings else None)
 
     # Tour enregistré avant l'appel LLM, sans doublon en cas de réessai
-    conversation = _get_or_create_conversation(db, company.id, payload.session_uid)
+    conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token)
     transcript = conversation.transcript or []
 
     # Arbre de qualification configuré : il pilote la conversation tant qu'il n'est pas fini.
@@ -217,7 +236,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         if replay is not None:
             answer, buttons = replay
             return ChatResponse(
-                answer=answer, buttons=buttons, session_uid=conversation.session_uid
+                answer=answer, buttons=buttons, session_uid=conversation.session_uid, session_token=session_token,
             )
     is_replay = bool(
         transcript
@@ -225,8 +244,10 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         and transcript[-1]["content"] == payload.message
     )
     if not is_replay:
+        _ensure_turn_slots(conversation, 2)
         _append_turns(conversation, [("user", payload.message)])
-        db.commit()
+    else:
+        _ensure_turn_slots(conversation, 1)
 
     if tree is not None:
         flow_reply = _flow_turn(tree, conversation, payload.message)
@@ -235,7 +256,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
             _append_turns(conversation, [("assistant", answer)])
             db.commit()
             return ChatResponse(
-                answer=answer, buttons=buttons, session_uid=conversation.session_uid
+                answer=answer, buttons=buttons, session_uid=conversation.session_uid, session_token=session_token,
             )
 
     sent = _request_sent(db, conversation)
@@ -253,25 +274,26 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         _append_turns(conversation, [("assistant", canned)])
         db.commit()
         return ChatResponse(
-            answer=canned, buttons=[], session_uid=conversation.session_uid
+            answer=canned, buttons=[], session_uid=conversation.session_uid, session_token=session_token,
         )
 
     check_llm_budget(company.id)
     try:
         reply = llm.generate_reply(
             request_sent=sent,
-            message=payload.message,
+            message=minimize_text(payload.message),
             company_name=company.name,
             qas=qas,
             blocs=blocs,
             # Historique enregistré en base, jamais celui du navigateur : il pourrait
             # contenir de faux messages « assistant » ou des dizaines de tours inventés.
-            history=_server_history(conversation, payload.message),
+            history=minimize_history(_server_history(conversation, payload.message)),
             prix_m2=prix_m2,
             tarifs_m2=tarifs_m2,
             glossary=glossary_for(parse_metiers(company.metier)),
         )
     except llm.LLMUnavailable as exc:
+        db.commit()
         # 503 → le front affiche une erreur avec réessai (page hébergée).
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
@@ -281,7 +303,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         answer=reply.answer,
         buttons=_ensure_quote_button(reply.answer, reply.buttons, request_sent=sent),
         contact_form=reply.contact_form,
-        session_uid=conversation.session_uid
+        session_uid=conversation.session_uid, session_token=session_token,
     )
 
 
@@ -317,7 +339,9 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
 )
 def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteResponse:
     company = _get_company(db, payload.company_public_id)
-    conversation = _get_or_create_conversation(db, company.id, payload.session_uid)
+    conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token)
+    response_session = dict(session_uid=conversation.session_uid, session_token=session_token)
+    _ensure_turn_slots(conversation, 1)
 
     # Un devis engagé ou retouché par l'artisan n'est jamais écrasé
     existing = db.scalar(
@@ -329,6 +353,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         db.commit()
         return ChatQuoteResponse(
             outcome="quote",
+            **response_session,
             quote=_quote_result_from_quote(existing),
             message=(
                 f"Votre devis {existing.reference} est en cours de traitement. "
@@ -363,12 +388,13 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     service_refs = [ServiceRef(slug=s.slug, name=s.name) for s in services]
 
     history, message = _extraction_input(conversation, payload)
+    email, phone = customer_contacts(history, message)
     check_llm_budget(company.id)
     try:
         extraction = extractor.extract(
-            message=message,
+            message=minimize_text(message),
             company_name=company.name,
-            history=history,
+            history=minimize_history(history),
             catalog=catalog,
             services=service_refs,
             glossary=glossary_for(parse_metiers(company.metier)),
@@ -376,6 +402,14 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     except llm.LLMUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
+    if email:
+        extraction.customer.email = email
+    elif extraction.customer.email == "[e-mail masqué]":
+        extraction.customer.email = None
+    if phone:
+        extraction.customer.phone = phone
+    elif extraction.customer.phone == "[téléphone masqué]":
+        extraction.customer.phone = None
     _clamp_customer(extraction)
     _postal_from_city(extraction)
 
@@ -393,6 +427,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         db.commit()
         return ChatQuoteResponse(
             outcome="missing_info",
+            **response_session,
             missing_fields=missing,
             message=(
                 "Pour transmettre votre demande, il me manque : "
@@ -438,6 +473,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         db.commit()
         return ChatQuoteResponse(
             outcome="lead",
+            **response_session,
             lead_reason=result.lead_reason,
             message=_LEAD_MESSAGES.get(result.lead_reason or "", _LEAD_FALLBACK),
         )
@@ -459,6 +495,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     db.commit()
     db.refresh(quote)
     return ChatQuoteResponse(
+        **response_session,
         outcome="quote",
         quote=_serialize_quote(quote, result),
         message=_quote_message(quote, company.name),
@@ -506,7 +543,8 @@ def _normalize_photo(data: bytes) -> bytes | None:
 def chat_photo(
     db: DbSession,
     company_public_id: str = Form(max_length=36),
-    session_uid: str = Form(min_length=1, max_length=36),
+    session_uid: str | None = Form(default=None, max_length=36),
+    session_token: str | None = Form(default=None, max_length=100),
     file: UploadFile = File(...),
     # Le client ne le demande que pour la dernière photo d'un envoi groupé :
     # une seule réponse de l'IA par lot.
@@ -527,7 +565,8 @@ def chat_photo(
             status.HTTP_400_BAD_REQUEST, "Format non pris en charge (JPEG, PNG ou WebP)."
         )
 
-    conversation = _get_or_create_conversation(db, company.id, session_uid)
+    conversation, proof = _get_or_create_conversation(db, company, session_uid, session_token)
+    _ensure_turn_slots(conversation, 2 if reply else 1)
     count = db.scalar(
         select(func.count())
         .select_from(ConversationPhoto)
@@ -553,12 +592,13 @@ def chat_photo(
         {"role": "user", "content": PHOTO_TURN, "photo_id": photo.id, "ts": now.isoformat()}
     ]
     conversation.last_activity_at = now
-    db.commit()
-
     answer, buttons = _photo_reply(db, company, conversation) if reply else (None, [])
+    if not reply:
+        db.commit()
     return ChatPhotoResponse(
         photo_id=str(photo.id),
         session_uid=conversation.session_uid,
+        session_token=proof,
         photos_left=MAX_PHOTOS_PER_CONVERSATION - (count or 0) - 1,
         answer=answer,
         buttons=_ensure_quote_button(
@@ -596,7 +636,7 @@ def _photo_reply(
                 company_name=company.name,
                 qas=qas,
                 blocs=blocs,
-                history=_server_history(conversation, PHOTO_TURN),
+                history=minimize_history(_server_history(conversation, PHOTO_TURN)),
                 prix_m2=prix_m2,
                 tarifs_m2=tarifs_m2,
                 glossary=glossary_for(parse_metiers(company.metier)),
@@ -726,25 +766,25 @@ def _flow_turn(
 
 # Récupère ou crée la conversation (session_uid unique par entreprise).
 def _get_or_create_conversation(
-    db: DbSession, company_id: int, session_uid: str | None
-) -> Conversation:
-    conversation: Conversation | None = None
-    if session_uid:
-        conversation = db.scalar(
-            select(Conversation).where(
-                Conversation.company_id == company_id,
-                Conversation.session_uid == session_uid,
-            )
-        )
-    if conversation is None:
-        conversation = Conversation(
-            company_id=company_id,
-            session_uid=session_uid or str(uuid.uuid4()),
-            status="open",
-        )
-        db.add(conversation)
-        db.flush()  # attribue conversation.id avant tout usage (devis / lead)
-    return conversation
+    db: DbSession, company: Company, session_uid: str | None, token: str | None,
+) -> tuple[Conversation, str]:
+    if not session_uid and not token:
+        session_uid, token = chat_sessions.new_session(company.public_id)
+    if not session_uid or not token or not chat_sessions.valid_session(company.public_id, session_uid, token):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Session de chat invalide ou expirée")
+    statement = select(Conversation).where(
+        Conversation.company_id == company.id, Conversation.session_uid == session_uid,
+    )
+    if db.scalar(statement.with_only_columns(Conversation.id)) is None:
+        check_rate_limit(CHAT_SESSION_LIMITER, f"company:{company.id}")
+        create = insert(Conversation).values(company_id=company.id, session_uid=session_uid, status="open")
+        db.execute(create.on_duplicate_key_update(session_uid=create.inserted.session_uid))
+    return db.scalar(statement.with_for_update()), token
+
+
+def _ensure_turn_slots(conversation: Conversation, count: int) -> None:
+    if len(conversation.transcript or []) + count > MAX_TRANSCRIPT_TURNS:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Limite de messages de cette conversation atteinte")
 
 
 # Ajoute des tours horodatés (réaffectation requise pour la colonne JSON).

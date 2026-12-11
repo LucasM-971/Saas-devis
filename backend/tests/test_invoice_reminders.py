@@ -16,10 +16,9 @@ TODAY = date(2026, 12, 11)
 @pytest.fixture
 def sent(monkeypatch):
     calls: list[dict] = []
-    monkeypatch.setattr(reminders, "render_invoice_pdf", lambda *a, **kw: b"%PDF")
     monkeypatch.setattr(
         reminders, "send_invoice_email",
-        lambda inv, c, pdf, **kw: calls.append({"ref": inv.reference, **kw}),
+        lambda inv, **kw: calls.append({"ref": inv.reference, **kw}),
     )
     return calls
 
@@ -38,7 +37,11 @@ def _setup(db, *, enabled=True, due_days_ago=4, email="client@example.fr", statu
     invoice = Invoice(company_id=company.id, quote_id=quote.id, reference="FAC-2026-0001",
                       kind="final", status=status, amount=Decimal(1200),
                       issued_on=TODAY - timedelta(days=30),
-                      due_on=TODAY - timedelta(days=due_days_ago))
+                      due_on=TODAY - timedelta(days=due_days_ago),
+                      document_pdf=b"%PDF", document_snapshot={
+                          "company_name": "Acme", "client_email": email, "reply_to": company.contact_email,
+                          "payment_lines": [], "payment_link": None,
+                      })
     db.add(invoice)
     db.commit()
     return invoice.id
@@ -103,7 +106,6 @@ def test_echec_d_envoi_ne_compte_pas(db_sessionmaker, monkeypatch):
     def boom(*a, **kw):
         raise OSError("smtp down")
 
-    monkeypatch.setattr(reminders, "render_invoice_pdf", lambda *a, **kw: b"%PDF")
     monkeypatch.setattr(reminders, "send_invoice_email", boom)
     with db_sessionmaker() as db:
         invoice_id = _setup(db)
@@ -118,7 +120,10 @@ def test_email_de_relance_rendu(monkeypatch):
     captured = {}
     monkeypatch.setattr(mailer, "send_email", lambda **kw: captured.update(kw))
     inv = Invoice(reference="FAC-2026-0001", kind="final", amount=Decimal(1200),
-                  due_on=date(2026, 12, 1), customer_name="Jean")
-    mailer.send_invoice_email(inv, Company(name="Acme"), b"%PDF", to="c@example.fr", reminder=True)
+                  due_on=date(2026, 12, 1), customer_name="Jean", status="issued",
+                  document_pdf=b"%PDF", document_snapshot={
+                      "company_name": "Acme", "payment_lines": [], "payment_link": None,
+                  })
+    mailer.send_invoice_email(inv, to="c@example.fr", reminder=True)
     assert captured["subject"].startswith("Rappel : votre facture FAC-2026-0001")
     assert "01/12/2026" in captured["html"] and "reste à régler" in captured["html"]
