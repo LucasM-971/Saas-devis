@@ -1012,7 +1012,9 @@ function Pricing() {
                 onClick={() => setInterval(option)}
                 className={cn(
                   'rounded-md px-4 py-2 text-sm font-medium',
-                  interval === option ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100',
+                  interval === option
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100',
                 )}
               >
                 {option === 'monthly' ? 'Mensuel' : 'Annuel'}
@@ -1043,41 +1045,44 @@ function Pricing() {
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-sm text-slate-600">{plan.tagline}</p>
+                <p className="mt-1 min-h-10 text-sm text-slate-600">{plan.tagline}</p>
 
-                <p className="mt-6 flex flex-wrap items-baseline gap-x-2">
-                  {!free && interval === 'yearly' && (
-                    <s className="text-sm text-slate-500 tabular-nums">
-                      <span className="sr-only">Tarif mensuel : </span>
-                      {planPriceFormat.format(plan.priceMonthly)}
-                    </s>
-                  )}
-                  <span className="text-4xl font-medium text-slate-900 tabular-nums">
-                    {planPriceFormat.format(price)}
-                  </span>
-                  <span className="text-sm text-slate-600">
+                <div className="mt-6">
+                  <p className="flex items-baseline gap-x-2">
+                    {!free && interval === 'yearly' && (
+                      <s className="text-sm text-slate-500 tabular-nums">
+                        <span className="sr-only">Tarif mensuel : </span>
+                        {planPriceFormat.format(plan.priceMonthly)}
+                      </s>
+                    )}
+                    <span className="text-4xl font-medium text-slate-900 tabular-nums">
+                      {planPriceFormat.format(price)}
+                    </span>
+                  </p>
+                  <p className="mt-1 min-h-10 text-sm text-slate-600">
                     {free
                       ? 'sans carte bancaire'
                       : interval === 'yearly'
                         ? 'HT / mois en équivalent, facturé à l’année'
                         : 'HT / mois, facturé chaque mois'}
-                  </span>
-                </p>
+                  </p>
+                </div>
 
                 <Link
                   to={isAuthenticated ? '/app/subscription' : '/register'}
                   className={cn('mt-6 w-full', btnSize, plan.featured ? btnPrimary : btnSecondary)}
                 >
-                  {isAuthenticated ? 'Voir les offres' : free ? 'Commencer gratuitement' : 'Démarrer l’essai'}
+                  {isAuthenticated
+                    ? 'Voir les offres'
+                    : free
+                      ? 'Commencer gratuitement'
+                      : 'Démarrer l’essai'}
                 </Link>
 
                 {plan.features.length > 0 && (
                   <ul className="mt-6 space-y-2.5 border-t border-slate-200 pt-5 text-sm text-slate-700">
                     {plan.features.map((f) => (
-                      <li
-                        key={f}
-                        className="flex items-start gap-2.5"
-                      >
+                      <li key={f} className="flex items-start gap-2.5">
                         <Check
                           className="text-brand-700 mt-0.5 size-4 shrink-0"
                           strokeWidth={2}
