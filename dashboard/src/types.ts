@@ -19,6 +19,7 @@ export type User = {
   email: string;
   // false : adresse à confirmer (envoi de devis et invitations bloqués)
   emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
   isSuperadmin?: boolean;
 };
 

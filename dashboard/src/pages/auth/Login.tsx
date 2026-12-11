@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { LoginCodeForm } from '@/components/LoginCodeForm';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
@@ -14,22 +16,31 @@ import { toast } from '@/lib/toast';
 
 export default function Login() {
   const { login } = useAuth();
+  const [challenge, setChallenge] = useState<string | null>(null);
   const navigate = useNavigate();
   const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
     handleSubmit,
+    resetField,
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
     try {
-      await login(email, password);
-      navigate('/app');
+      const next = await login(email, password);
+      if (next) {
+        resetField('password');
+        setChallenge(next);
+      } else {
+        navigate('/app');
+      }
     } catch (e) {
       setApiError(userMessage(e));
     }
   });
+
+  if (challenge) return <LoginCodeForm challenge={challenge} onBack={() => setChallenge(null)} />;
 
   return (
     <AuthCard

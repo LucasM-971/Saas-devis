@@ -267,6 +267,8 @@ Le backend lit `backend/.env` (jamais commité). Toutes les variables sont optio
 | `SENTRY_AUTH_TOKEN` (dashboard, au build) | —                                 | envoie les source maps à Sentry (CI : secret GitHub) |
 | `TEST_DATABASE_URL`      | base `devis_ai_test`                                 | base utilisée par pytest |
 
+L’authentification à deux facteurs s’active dans **Réglages → Profil**, après vérification de l’adresse e-mail. Pour envoyer les codes en production, configurez le transport SMTP. Les codes à six chiffres sont valables dix minutes et utilisables une seule fois.
+
 **Sans aucun LLM configuré** : le chat du widget bascule sur un matching local (FAQ/blocs) et
 la génération de devis depuis le chat renvoie un **503** (géré proprement par le front).
 

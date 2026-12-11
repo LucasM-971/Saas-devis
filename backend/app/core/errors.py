@@ -47,6 +47,11 @@ CATALOG: list[tuple[str, int]] = [
     ("Confirmation invalide", 10012),
     ("Mot de passe trop court", 10013),
     ("Vérifiez votre adresse e-mail", 10014),
+    ("Code expiré", 10015),
+    ("Code incorrect", 10016),
+    ("Mot de passe incorrect", 10017),
+    ("Envoi du code impossible", 10018),
+    ("L’activation est indisponible", 10019),
     ("Trop de requêtes", 10429),
     # 11xxx droits
     ("Aucune entreprise active", 11001),

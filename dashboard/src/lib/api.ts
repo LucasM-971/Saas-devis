@@ -59,6 +59,11 @@ const MESSAGES: Record<number, string> = {
   10013: 'Le mot de passe doit contenir au moins 8 caractères, dont un caractère spécial.',
   10014:
     "Confirmez d'abord votre adresse e-mail (lien envoyé à l'inscription) pour envoyer des e-mails.",
+  10015: 'Ce code a expiré ou ne peut plus être utilisé. Demandez un nouveau code.',
+  10016: 'Code de vérification incorrect.',
+  10017: 'Mot de passe incorrect.',
+  10018: 'Impossible d’envoyer le code pour le moment. Réessayez dans quelques minutes.',
+  10019: 'L’activation est indisponible pour ce compte.',
   10429: 'Trop de tentatives. Réessayez dans quelques minutes.',
   11001: 'Aucune entreprise active. Sélectionnez ou créez une entreprise.',
   11002: 'Action réservée aux administrateurs.',

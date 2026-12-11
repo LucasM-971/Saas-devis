@@ -55,6 +55,7 @@ class SlidingWindowLimiter:
 CHAT_MESSAGE_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
 CHAT_QUOTE_LIMITER = SlidingWindowLimiter(limit=5, window_seconds=60)
 AUTH_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+TWO_FACTOR_EMAIL_LIMITER = SlidingWindowLimiter(limit=5, window_seconds=600)
 # Photos du chantier : par IP, et plafond par entreprise sur 24 h (la session est
 # choisie par le client, le plafond par conversation ne suffit pas contre un script).
 CHAT_PHOTO_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
@@ -114,6 +115,7 @@ def reset_all_limiters() -> None:
         CHAT_PHOTO_LIMITER,
         CHAT_PHOTO_COMPANY_DAILY_LIMITER,
         AUTH_LIMITER,
+        TWO_FACTOR_EMAIL_LIMITER,
         PREVIEW_LIMITER,
         IMPORT_LIMITER,
         PUBLIC_QUOTE_LIMITER,

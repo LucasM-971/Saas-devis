@@ -3,7 +3,7 @@ import { api, SESSION_EXPIRED_EVENT } from '@/lib/api';
 import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
 import type { Company, Membership, PaymentMethod, Plan, Role, User } from '@/types';
 import type { TradeId } from '@/lib/trades';
-import { AuthContext, type AuthContextValue, type NewCompanyInput } from './auth-context';
+import { AuthContext, type AuthContextValue, type LoginResponse, type NewCompanyInput } from './auth-context';
 
 const STORAGE_KEY = 'quotra-auth';
 // Compte démo public en lecture seule.
@@ -48,6 +48,7 @@ type MeResponse = {
   first_name: string | null;
   last_name: string | null;
   email_verified: boolean;
+  two_factor_enabled: boolean;
   is_superadmin?: boolean;
   memberships: { company: ApiCompany; role: Role }[];
 };
@@ -118,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         name: [me.first_name, me.last_name].filter(Boolean).join(' ') || me.email,
         email: me.email,
         emailVerified: me.email_verified,
+        twoFactorEnabled: me.two_factor_enabled,
         isSuperadmin: me.is_superadmin ?? false,
       };
       const memberships: Membership[] = me.memberships.map((m) => ({
@@ -133,16 +135,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  const handleLoginResponse = useCallback(async (response: LoginResponse) => {
+    if (response.two_factor_required && response.challenge_token) return response.challenge_token;
+    if (!response.access_token) throw new Error('Impossible d’ouvrir la session.');
+    await loadSession(response.access_token);
+    return null;
+  }, [loadSession]);
+
   const login = useCallback(
     async (email: string, password: string) => {
-      const { access_token } = await api.post<{ access_token: string }>('/api/v1/auth/login', {
-        email,
-        password,
-      });
-      await loadSession(access_token);
+      const response = await api.post<LoginResponse>('/api/v1/auth/login', { email, password });
+      return handleLoginResponse(response);
     },
-    [loadSession],
+    [handleLoginResponse],
   );
+
+  const verifyLoginCode = useCallback(async (challengeToken: string, code: string) => {
+    const response = await api.post<LoginResponse>('/api/v1/auth/login/2fa', {
+      challenge_token: challengeToken,
+      code,
+    });
+    if (!response.access_token) throw new Error('Impossible d’ouvrir la session.');
+    await loadSession(response.access_token);
+  }, [loadSession]);
 
   const register = useCallback(
     async ({ email, password }: { email: string; password: string }) => {
@@ -160,14 +175,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Parcours public « Voir la démo » : compte viewer en lecture seule.
   const loginAsDemo = useCallback(
-    () => login(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password),
+    async () => {
+      if (await login(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password)) {
+        throw new Error('Impossible d’ouvrir la session de démonstration.');
+      }
+    },
     [login],
   );
 
   // Connexion dev sur le compte owner seedé (retiré du build de prod).
   const loginAsDev = useCallback(async () => {
     if (import.meta.env.DEV) {
-      return login('lucas@atelier-dupont.fr', 'motdepasse');
+      if (await login('lucas@atelier-dupont.fr', 'motdepasse')) {
+        throw new Error('Connectez-vous avec le formulaire pour saisir le code reçu par e-mail.');
+      }
+      return;
     }
     throw new Error('Accès dev indisponible en production');
   }, [login]);
@@ -229,6 +251,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(state?.token && state?.user),
       isDemo: state?.user?.email === DEMO_CREDENTIALS.email,
       login,
+      handleLoginResponse,
+      verifyLoginCode,
       register,
       loginAsDev,
       loginAsDemo,
@@ -237,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       addCompany,
       refreshSession,
     };
-  }, [state, login, register, loginAsDev, loginAsDemo, logout, switchCompany, addCompany, refreshSession]);
+  }, [state, login, handleLoginResponse, verifyLoginCode, register, loginAsDev, loginAsDemo, logout, switchCompany, addCompany, refreshSession]);
 
   return <AuthContext value={value}>{children}</AuthContext>;
 }

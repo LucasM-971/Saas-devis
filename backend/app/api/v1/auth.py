@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import logging
 import secrets
 import smtplib
@@ -17,6 +18,7 @@ from app.core.legal import TERMS_VERSION
 from app.core.password_policy import NewPassword
 from app.core.rate_limit import (
     AUTH_LIMITER,
+    TWO_FACTOR_EMAIL_LIMITER,
     VERIFY_EMAIL_LIMITER,
     _client_ip,
     check_rate_limit,
@@ -205,24 +207,25 @@ def _prefs(user: User) -> dict[str, bool]:
     return {**DEFAULT_NOTIFICATION_PREFS, **(user.notification_prefs or {})}
 
 
-def _code_hash(token: str, code: str) -> str:
-    return _hash_token(f"{settings.secret_key}:{token}:{code}")
+def _code_hash(user: User, token: str, code: str) -> str:
+    message = f"{user.token_version}:{token}:{code}".encode()
+    return hmac.new(settings.secret_key.encode(), message, hashlib.sha256).hexdigest()
 
 
 # Crée un défi A2F et envoie le code par e-mail ; renvoie le jeton du défi.
 def _start_challenge(db: DbSession, user: User, purpose: str) -> str:
+    check_rate_limit(TWO_FACTOR_EMAIL_LIMITER, f"user:{user.id}:{purpose}")
     token = secrets.token_urlsafe(32)
     code = f"{secrets.randbelow(1_000_000):06d}"
     db.add(
         LoginChallenge(
             user_id=user.id,
             token_hash=_hash_token(token),
-            code_hash=_code_hash(token, code),
+            code_hash=_code_hash(user, token, code),
             purpose=purpose,
             expires_at=_now() + TWO_FACTOR_TTL,
         )
     )
-    db.commit()
     subject, html = notifications.two_factor_code_email(
         first_name=user.first_name, code=code, purpose=purpose
     )
@@ -231,32 +234,45 @@ def _start_challenge(db: DbSession, user: User, purpose: str) -> str:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Envoi du code impossible pour le moment, réessayez dans quelques minutes.",
         )
+    db.commit()
     return token
 
 
 # Vérifie un code A2F ; un défi épuisé ou expiré est inutilisable.
-def _consume_challenge(db: DbSession, token: str, code: str, purpose: str) -> LoginChallenge:
+def _consume_challenge(
+    db: DbSession, token: str, code: str, purpose: str, *, user_id: int | None = None
+) -> User:
     entry = db.scalar(
-        select(LoginChallenge).where(LoginChallenge.token_hash == _hash_token(token))
+        select(LoginChallenge)
+        .where(LoginChallenge.token_hash == _hash_token(token))
+        .with_for_update()
     )
     now = _now()
     if (
         entry is None
         or entry.purpose != purpose
+        or (user_id is not None and entry.user_id != user_id)
         or entry.used_at is not None
-        or entry.expires_at < now
+        or entry.expires_at <= now
         or entry.attempts >= TWO_FACTOR_MAX_ATTEMPTS
     ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Code expiré : recommencez pour en recevoir un nouveau."
         )
-    if not secrets.compare_digest(entry.code_hash, _code_hash(token, code.strip())):
+    user = db.scalar(
+        select(User).where(User.id == entry.user_id).with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if user is None or not user.is_active or (
+        purpose == "login" and not user.two_factor_enabled
+    ) or (purpose == "enable" and user.two_factor_enabled):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code expiré ou devenu invalide.")
+    if not secrets.compare_digest(entry.code_hash, _code_hash(user, token, code)):
         entry.attempts += 1
         db.commit()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code incorrect")
     entry.used_at = now
-    db.commit()
-    return entry
+    return user
 
 
 # Alerte « nouvelle connexion » (hors requête), si l'utilisateur ne l'a pas coupée.
@@ -276,13 +292,21 @@ def _session_token(user: User) -> TokenOut:
     return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
 
 
+def login_challenge(db: DbSession, user: User) -> TokenOut:
+    return TokenOut(
+        access_token=None,
+        two_factor_required=True,
+        challenge_token=_start_challenge(db, user, "login"),
+    )
+
+
 @router.post("/login", response_model=TokenOut, dependencies=[_auth_rate_limit])
 def login(payload: LoginIn, request: Request, db: DbSession) -> TokenOut:
     user = db.scalar(select(User).where(User.email == payload.email))
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if user is not None and user.locked_until and user.locked_until > now:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Compte temporairement bloqué")
-    if user is None or not verify_password(payload.password, user.password_hash):
+    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         # Pas de blocage pour le compte démo : son mot de passe est public, le bloquer
         # ne protégerait rien et couperait la démo pour tout le monde.
         if user is not None and not is_demo_account(user):
@@ -298,28 +322,21 @@ def login(payload: LoginIn, request: Request, db: DbSession) -> TokenOut:
         user.locked_until = None
         db.commit()
     if user.two_factor_enabled and not is_demo_account(user):
-        # Mot de passe correct : on demande encore le code reçu par e-mail.
-        return TokenOut(
-            access_token=None,
-            two_factor_required=True,
-            challenge_token=_start_challenge(db, user, "login"),
-        )
+        return login_challenge(db, user)
     _notify_login(user, request)
     return _session_token(user)
 
 
 class TwoFactorCodeIn(BaseModel):
     challenge_token: str = Field(max_length=64)
-    code: str = Field(min_length=6, max_length=10)
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 # Deuxième étape de la connexion : code A2F reçu par e-mail.
 @router.post("/login/2fa", response_model=TokenOut, dependencies=[_auth_rate_limit])
 def login_two_factor(payload: TwoFactorCodeIn, request: Request, db: DbSession) -> TokenOut:
-    entry = _consume_challenge(db, payload.challenge_token, payload.code, "login")
-    user = db.get(User, entry.user_id)
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants invalides")
+    user = _consume_challenge(db, payload.challenge_token, payload.code, "login")
+    db.commit()
     _notify_login(user, request)
     return _session_token(user)
 
@@ -331,9 +348,11 @@ class ChallengeOut(BaseModel):
 # Activation de l'A2F, étape 1 : envoie un code à l'adresse du compte (vérifiée).
 @router.post("/2fa/setup", response_model=ChallengeOut, dependencies=[_auth_rate_limit])
 def two_factor_setup(current_user: CurrentUser, db: DbSession) -> ChallengeOut:
+    if is_demo_account(current_user) or current_user.two_factor_enabled:
+        raise HTTPException(status.HTTP_409_CONFLICT, "L’activation est indisponible pour ce compte.")
     if current_user.email_verified_at is None:
         raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "Confirmez d'abord votre adresse e-mail."
+            status.HTTP_403_FORBIDDEN, "Vérifiez votre adresse e-mail avant d’activer l’A2F."
         )
     return ChallengeOut(challenge_token=_start_challenge(db, current_user, "enable"))
 
@@ -341,10 +360,10 @@ def two_factor_setup(current_user: CurrentUser, db: DbSession) -> ChallengeOut:
 # Activation de l'A2F, étape 2 : le code prouve que la boîte mail reçoit bien les codes.
 @router.post("/2fa/enable", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_auth_rate_limit])
 def two_factor_enable(payload: TwoFactorCodeIn, current_user: CurrentUser, db: DbSession) -> None:
-    entry = _consume_challenge(db, payload.challenge_token, payload.code, "enable")
-    if entry.user_id != current_user.id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code incorrect")
-    current_user.two_factor_enabled = True
+    user = _consume_challenge(
+        db, payload.challenge_token, payload.code, "enable", user_id=current_user.id
+    )
+    user.two_factor_enabled = True
     db.commit()
     subject, html = notifications.two_factor_status_email(
         first_name=current_user.first_name, enabled=True

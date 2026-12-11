@@ -17,6 +17,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { FilterPills } from '@/components/FilterPills';
 import type { Tab } from '@/components/Tabs';
 import { TradePicker } from '@/components/TradePicker';
+import { TwoFactorSettings } from '@/components/TwoFactorSettings';
 import { ZoneEditor } from '@/components/ZoneEditor';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -74,7 +75,12 @@ export default function Settings() {
         options={TABS.map(({ id, label }) => ({ id, label }))}
       />
 
-      {tab === 'profil' && <ProfileSection />}
+      {tab === 'profil' && (
+        <div className="flex flex-col gap-6">
+          <ProfileSection />
+          <TwoFactorSettings />
+        </div>
+      )}
       {tab === 'entreprise' && <CompanySection key={companyKey} />}
       {tab === 'catalogue' && (
         <div className="flex flex-col gap-6">
