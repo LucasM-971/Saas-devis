@@ -1,3 +1,5 @@
+import { LoginCodeForm } from '@/components/LoginCodeForm';
+import type { LoginResponse } from '@/context/auth-context';
 import { passwordSchema } from '@/lib/validation/auth';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -30,20 +32,18 @@ export default function AcceptInvite() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const navigate = useNavigate();
-  const { refreshSession } = useAuth();
+  const { handleLoginResponse } = useAuth();
 
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [challenge, setChallenge] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [accepting, setAccepting] = useState(false);
   const setError = (msg: string) => { toast.error(msg); };
 
   useEffect(() => {
-    if (!token) {
-      setState({ status: 'invalid' });
-      return;
-    }
+    if (!token) return;
     let cancelled = false;
     api
       .get<Lookup>(`/api/v1/invitations/lookup/${token}`)
@@ -65,7 +65,7 @@ export default function AcceptInvite() {
     }
     setAccepting(true);
     try {
-      const { access_token } = await api.post<{ access_token: string }>(
+      const response = await api.post<LoginResponse>(
         '/api/v1/invitations/accept',
         {
           token,
@@ -74,10 +74,10 @@ export default function AcceptInvite() {
           last_name: lastName.trim() || null,
         },
       );
-      // Ouvre la session avec le token renvoyé puis recharge le profil.
-      localStorage.setItem('quotra-auth', JSON.stringify({ token: access_token }));
-      await refreshSession();
-      navigate('/app');
+      setPassword('');
+      const next = await handleLoginResponse(response);
+      if (next) setChallenge(next);
+      else navigate('/app');
     } catch (e) {
       setError(userMessage(e));
     } finally {
@@ -85,17 +85,11 @@ export default function AcceptInvite() {
     }
   };
 
-  if (state.status === 'loading') {
-    return (
-      <AuthCard title="Invitation">
-        <div className="flex justify-center py-6 text-slate-400">
-          <Loader2 className="size-6 animate-spin" />
-        </div>
-      </AuthCard>
-    );
+  if (challenge) {
+    return <LoginCodeForm challenge={challenge} onBack={() => navigate('/login')} />;
   }
 
-  if (state.status === 'invalid') {
+  if (!token || state.status === 'invalid') {
     return (
       <AuthCard
         title="Invitation invalide"
@@ -107,6 +101,16 @@ export default function AcceptInvite() {
         }
       >
         <span />
+      </AuthCard>
+    );
+  }
+
+  if (state.status === 'loading') {
+    return (
+      <AuthCard title="Invitation">
+        <div className="flex justify-center py-6 text-slate-400">
+          <Loader2 className="size-6 animate-spin" />
+        </div>
       </AuthCard>
     );
   }

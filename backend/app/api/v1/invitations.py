@@ -10,7 +10,8 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 
 from app.core.password_policy import password_problem
-from app.api.deps import ActiveMembership, DbSession
+from app.api.deps import ActiveMembership, DbSession, is_demo_account
+from app.api.v1.auth import login_challenge
 from app.config import settings
 from app.services.features import seat_limit
 from app.core.rate_limit import AUTH_LIMITER, rate_limited
@@ -244,7 +245,7 @@ def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
         db.add(user)
         db.flush()
     else:
-        if not verify_password(payload.password, user.password_hash):
+        if not user.is_active or not verify_password(payload.password, user.password_hash):
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED,
                 "Mot de passe incorrect pour ce compte existant.",
@@ -267,5 +268,7 @@ def accept(payload: AcceptIn, db: DbSession) -> TokenOut:
         action="a rejoint l'équipe", target=invitation.email,
         actor_user_id=user.id,
     )
+    if user.two_factor_enabled and not is_demo_account(user):
+        return login_challenge(db, user)
     db.commit()
     return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))

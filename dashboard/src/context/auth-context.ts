@@ -9,6 +9,12 @@ export type NewCompanyInput = {
   contactPhone?: string;
 };
 
+export type LoginResponse = {
+  access_token: string | null;
+  two_factor_required?: boolean;
+  challenge_token?: string | null;
+};
+
 export type AuthContextValue = {
   user: User | null;
   memberships: Membership[];
@@ -17,7 +23,9 @@ export type AuthContextValue = {
   isAuthenticated: boolean;
   // Session ouverte sur le compte démo public (fermée en revenant à l'accueil).
   isDemo: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<string | null>;
+  handleLoginResponse: (response: LoginResponse) => Promise<string | null>;
+  verifyLoginCode: (challengeToken: string, code: string) => Promise<void>;
   register: (data: { email: string; password: string }) => Promise<void>;
   // Compte propriétaire seedé, réservé au dev (bouton « Accès dev »).
   loginAsDev: () => Promise<void>;

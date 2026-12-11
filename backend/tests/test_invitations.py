@@ -140,3 +140,40 @@ def test_invitation_reservee_aux_admins(client, emails, db_sessionmaker):
         headers={**bob_headers, "X-Company-Id": str(alice_company)},
     )
     assert r.status_code == 403
+
+
+def test_acceptation_compte_existant_demande_le_code_a2f(client, emails, monkeypatch):
+    codes = []
+
+    def capture_code(**mail):
+        candidate = mail["subject"].split()[0]
+        if len(candidate) == 6 and candidate.isdecimal():
+            codes.append(candidate)
+        return True
+
+    monkeypatch.setattr("app.email.notifications.safe_send", capture_code)
+    owner = register(client)
+    invited = register(client, email="bob@acme.fr", company_name="Bob & Co")
+    setup = client.post("/api/v1/auth/2fa/setup", headers=invited).json()
+    assert client.post(
+        "/api/v1/auth/2fa/enable", json={**setup, "code": codes[-1]}, headers=invited
+    ).status_code == 204
+
+    assert client.post(
+        "/api/v1/invitations", json={"email": "bob@acme.fr"}, headers=owner
+    ).status_code == 201
+    accepted = client.post(
+        "/api/v1/invitations/accept",
+        json={"token": _token_from(emails[0]), "password": "motdepasse12!"},
+    )
+    assert accepted.status_code == 200
+    challenge = accepted.json()
+    assert challenge["access_token"] is None
+    assert challenge["two_factor_required"] is True
+
+    verified = client.post(
+        "/api/v1/auth/login/2fa",
+        json={"challenge_token": challenge["challenge_token"], "code": codes[-1]},
+    )
+    assert verified.status_code == 200
+    assert verified.json()["access_token"]

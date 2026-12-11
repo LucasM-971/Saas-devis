@@ -110,3 +110,27 @@ def test_journal_notifie_les_admins_abonnes_apres_commit(client, sent, monkeypat
     # L'auteur de l'action n'est pas notifié de sa propre action.
     assert client.post("/api/v1/quotes", json=body, headers=headers).status_code in (200, 201)
     assert [m for m in sent if "Acme" in m["subject"]] == []
+
+
+def test_a2f_code_en_attente_invalide_apres_reset_du_mot_de_passe(client, sent):
+    headers = register(client, legal=False)
+    setup = client.post("/api/v1/auth/2fa/setup", headers=headers).json()
+    assert client.post(
+        "/api/v1/auth/2fa/enable",
+        json={**setup, "code": _code(sent[-1])},
+        headers=headers,
+    ).status_code == 204
+
+    login = _login(client).json()
+    old_code = _code(sent[-1])
+    assert client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"}).status_code == 204
+    reset_token = sent[-1]["html"].split("/reset-password?token=")[1].split('"')[0]
+    assert client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": reset_token, "password": "nouveau-motdepasse!"},
+    ).status_code == 204
+
+    assert client.post(
+        "/api/v1/auth/login/2fa",
+        json={"challenge_token": login["challenge_token"], "code": old_code},
+    ).status_code == 400
