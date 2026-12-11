@@ -6,9 +6,9 @@ import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.api.deps import CurrentUser, DbSession, is_demo_account
 from app.api.v1.admin import is_superadmin
@@ -18,6 +18,7 @@ from app.core.legal import TERMS_VERSION
 from app.core.password_policy import NewPassword
 from app.core.rate_limit import (
     AUTH_LIMITER,
+    RESET_EMAIL_LIMITER,
     TWO_FACTOR_EMAIL_LIMITER,
     VERIFY_EMAIL_LIMITER,
     _client_ip,
@@ -25,16 +26,16 @@ from app.core.rate_limit import (
     rate_limited,
 )
 from app.core.security import (
-    create_access_token,
     create_email_verification_token,
     email_token_matches,
     email_token_user_id,
     hash_password,
+    password_upgrade_needed,
     verify_password,
 )
 from app.email import notifications
 from app.email.sender import EmailNotConfigured, render_template, send_email
-from app.models import AuditLog, Company, LoginChallenge, Membership, PasswordResetToken, User
+from app.models import AuditLog, AuthSession, Company, LoginChallenge, Membership, PasswordResetToken, User
 from sqlalchemy import func
 from app.schemas.auth import (
     LoginIn,
@@ -45,6 +46,7 @@ from app.schemas.auth import (
     UserOut,
 )
 from app.services.slugs import unique_company_slug
+from app.services.sessions import browser_session_requested, clear_cookie, open_session, revoke_all
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -79,7 +81,7 @@ def _hash_token(token: str) -> str:
 # l'utilisateur peut redemander le lien depuis le dashboard.
 def _verify_url(user: User) -> str:
     token = create_email_verification_token(user.id, user.email)
-    return f"{settings.frontend_url}/verify-email?token={token}"
+    return f"{settings.frontend_url.rstrip('/')}/verify-email#token={token}"
 
 
 def _send_verification_email(user: User) -> None:
@@ -94,10 +96,12 @@ def _send_verification_email(user: User) -> None:
         logger.exception("Envoi de l'e-mail de vérification impossible (user %s)", user.id)
 
 
-def _user_out(db: DbSession, user: User) -> UserOut:
+def _user_out(db: DbSession, user: User, request: Request) -> UserOut:
     rows = db.execute(
         select(Membership, Company).join(Company, Membership.company_id == Company.id).where(
-            Membership.user_id == user.id
+            Membership.user_id == user.id,
+            Membership.status == "active",
+            Company.is_active.is_(True) | (Membership.role == "owner"),
         )
     ).all()
     memberships = [MembershipOut(company=serialize_company(c), role=m.role) for m, c in rows]
@@ -108,7 +112,7 @@ def _user_out(db: DbSession, user: User) -> UserOut:
         last_name=user.last_name,
         email_verified=user.email_verified_at is not None,
         two_factor_enabled=bool(user.two_factor_enabled),
-        is_superadmin=is_superadmin(user),
+        is_superadmin=is_superadmin(user, request),
         notification_prefs={**DEFAULT_NOTIFICATION_PREFS, **(user.notification_prefs or {})},
         memberships=memberships,
     )
@@ -125,7 +129,8 @@ LOCK_DURATION = timedelta(minutes=15)
     status_code=status.HTTP_201_CREATED,
     dependencies=[_auth_rate_limit],
 )
-def register(payload: RegisterIn, db: DbSession) -> TokenOut:
+def register(payload: RegisterIn, db: DbSession, request: Request, response: Response) -> TokenOut:
+    browser_session_requested(request)
     if db.scalar(select(User.id).where(User.email == payload.email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cet email est déjà utilisé")
     if not payload.accept_terms:
@@ -164,7 +169,7 @@ def register(payload: RegisterIn, db: DbSession) -> TokenOut:
     except (EmailNotConfigured, smtplib.SMTPException, OSError):
         logger.exception("Envoi de l'e-mail de bienvenue impossible (user %s)", user.id)
 
-    return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
+    return open_session(db, user, request, response)
 
 
 class VerifyEmailIn(BaseModel):
@@ -240,7 +245,7 @@ def _start_challenge(db: DbSession, user: User, purpose: str) -> str:
 
 # Vérifie un code A2F ; un défi épuisé ou expiré est inutilisable.
 def _consume_challenge(
-    db: DbSession, token: str, code: str, purpose: str, *, user_id: int | None = None
+    db: DbSession, token: str, code: str, *purposes: str, user_id: int | None = None,
 ) -> User:
     entry = db.scalar(
         select(LoginChallenge)
@@ -250,7 +255,7 @@ def _consume_challenge(
     now = _now()
     if (
         entry is None
-        or entry.purpose != purpose
+        or entry.purpose not in purposes
         or (user_id is not None and entry.user_id != user_id)
         or entry.used_at is not None
         or entry.expires_at <= now
@@ -264,8 +269,10 @@ def _consume_challenge(
         .execution_options(populate_existing=True)
     )
     if user is None or not user.is_active or (
-        purpose == "login" and not user.two_factor_enabled
-    ) or (purpose == "enable" and user.two_factor_enabled):
+        entry.purpose == "login" and not user.two_factor_enabled
+    ) or (entry.purpose == "enable" and user.two_factor_enabled) or (
+        entry.purpose == "login_locked" and user.email_verified_at is None
+    ):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code expiré ou devenu invalide.")
     if not secrets.compare_digest(entry.code_hash, _code_hash(user, token, code)):
         entry.attempts += 1
@@ -288,28 +295,25 @@ def _notify_login(user: User, request: Request) -> None:
     notifications.send_in_background(to=user.email, subject=subject, html=html)
 
 
-def _session_token(user: User) -> TokenOut:
-    return TokenOut(access_token=create_access_token(str(user.id), version=user.token_version or 0))
-
-
-def login_challenge(db: DbSession, user: User) -> TokenOut:
+def login_challenge(db: DbSession, user: User, purpose: str = "login") -> TokenOut:
     return TokenOut(
         access_token=None,
         two_factor_required=True,
-        challenge_token=_start_challenge(db, user, "login"),
+        challenge_token=_start_challenge(db, user, purpose),
     )
 
 
 @router.post("/login", response_model=TokenOut, dependencies=[_auth_rate_limit])
-def login(payload: LoginIn, request: Request, db: DbSession) -> TokenOut:
-    user = db.scalar(select(User).where(User.email == payload.email))
+def login(payload: LoginIn, request: Request, response: Response, db: DbSession) -> TokenOut:
+    browser_session_requested(request)
+    user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    if user is not None and user.locked_until and user.locked_until > now:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Compte temporairement bloqué")
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         # Pas de blocage pour le compte démo : son mot de passe est public, le bloquer
         # ne protégerait rien et couperait la démo pour tout le monde.
         if user is not None and not is_demo_account(user):
+            if user.locked_until and user.locked_until > now:
+                raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Compte temporairement bloqué")
             # Délibération CNIL 2022-100 : blocage temporaire après échecs répétés.
             user.failed_logins = (user.failed_logins or 0) + 1
             if user.failed_logins >= MAX_FAILED_LOGINS:
@@ -317,14 +321,18 @@ def login(payload: LoginIn, request: Request, db: DbSession) -> TokenOut:
                 user.failed_logins = 0
             db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants invalides")
-    if user.failed_logins or user.locked_until:
-        user.failed_logins = 0
-        user.locked_until = None
-        db.commit()
+    if password_upgrade_needed(payload.password, user.password_hash):
+        user.password_hash = hash_password(payload.password)
+    if user.locked_until and user.locked_until > now and not is_demo_account(user):
+        if user.email_verified_at is None:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Compte temporairement bloqué")
+        return login_challenge(db, user, "login_locked")
+    user.failed_logins = 0
+    user.locked_until = None
     if user.two_factor_enabled and not is_demo_account(user):
         return login_challenge(db, user)
     _notify_login(user, request)
-    return _session_token(user)
+    return open_session(db, user, request, response)
 
 
 class TwoFactorCodeIn(BaseModel):
@@ -334,11 +342,14 @@ class TwoFactorCodeIn(BaseModel):
 
 # Deuxième étape de la connexion : code A2F reçu par e-mail.
 @router.post("/login/2fa", response_model=TokenOut, dependencies=[_auth_rate_limit])
-def login_two_factor(payload: TwoFactorCodeIn, request: Request, db: DbSession) -> TokenOut:
-    user = _consume_challenge(db, payload.challenge_token, payload.code, "login")
-    db.commit()
+def login_two_factor(payload: TwoFactorCodeIn, request: Request, response: Response, db: DbSession) -> TokenOut:
+    browser_session_requested(request)
+    user = _consume_challenge(db, payload.challenge_token, payload.code, "login", "login_locked")
+    user.failed_logins = 0
+    user.locked_until = None
+    result = open_session(db, user, request, response, mfa=True)
     _notify_login(user, request)
-    return _session_token(user)
+    return result
 
 
 class ChallengeOut(BaseModel):
@@ -359,12 +370,19 @@ def two_factor_setup(current_user: CurrentUser, db: DbSession) -> ChallengeOut:
 
 # Activation de l'A2F, étape 2 : le code prouve que la boîte mail reçoit bien les codes.
 @router.post("/2fa/enable", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_auth_rate_limit])
-def two_factor_enable(payload: TwoFactorCodeIn, current_user: CurrentUser, db: DbSession) -> None:
+def two_factor_enable(
+    payload: TwoFactorCodeIn, current_user: CurrentUser, db: DbSession, request: Request, response: Response,
+) -> None:
+    browser = browser_session_requested(request)
     user = _consume_challenge(
         db, payload.challenge_token, payload.code, "enable", user_id=current_user.id
     )
     user.two_factor_enabled = True
-    db.commit()
+    revoke_all(db, user)
+    if browser:
+        open_session(db, user, request, response, mfa=True)
+    else:
+        db.commit()
     subject, html = notifications.two_factor_status_email(
         first_name=current_user.first_name, enabled=True
     )
@@ -376,13 +394,21 @@ class PasswordConfirmIn(BaseModel):
 
 
 @router.post("/2fa/disable", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_auth_rate_limit])
-def two_factor_disable(payload: PasswordConfirmIn, current_user: CurrentUser, db: DbSession) -> None:
-    if not verify_password(payload.password, current_user.password_hash):
+def two_factor_disable(
+    payload: PasswordConfirmIn, current_user: CurrentUser, db: DbSession, request: Request, response: Response,
+) -> None:
+    browser = browser_session_requested(request)
+    user = db.get(User, current_user.id, with_for_update=True, populate_existing=True)
+    if not verify_password(payload.password, user.password_hash):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Mot de passe incorrect")
-    if not current_user.two_factor_enabled:
+    if not user.two_factor_enabled:
         return
-    current_user.two_factor_enabled = False
-    db.commit()
+    user.two_factor_enabled = False
+    revoke_all(db, user)
+    if browser:
+        open_session(db, user, request, response)
+    else:
+        db.commit()
     subject, html = notifications.two_factor_status_email(
         first_name=current_user.first_name, enabled=False
     )
@@ -399,6 +425,10 @@ class ResetPasswordIn(BaseModel):
     password: NewPassword
 
 
+class ResetTokenIn(BaseModel):
+    token: str = Field(max_length=64)
+
+
 # Demande de réinitialisation : répond toujours 204 (pas d'énumération d'emails).
 @router.post(
     "/forgot-password",
@@ -406,7 +436,11 @@ class ResetPasswordIn(BaseModel):
     dependencies=[_auth_rate_limit],
 )
 def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
-    user = db.scalar(select(User).where(User.email == payload.email))
+    try:
+        check_rate_limit(RESET_EMAIL_LIMITER, payload.email.casefold())
+    except HTTPException:
+        return
+    user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
     if user is None or not user.is_active:
         return
 
@@ -422,7 +456,7 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
     )
     db.commit()
 
-    reset_url = f"{settings.frontend_url}/reset-password?token={token}"
+    reset_url = f"{settings.frontend_url.rstrip('/')}/reset-password#token={token}"
     try:
         send_email(
             to=user.email,
@@ -434,9 +468,12 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
         logger.exception("Envoi de l'e-mail de réinitialisation impossible")
 
 
-def _valid_reset_entry(db: DbSession, token: str, now: datetime) -> PasswordResetToken:
+def _valid_reset_entry(
+    db: DbSession, token: str, now: datetime, *, lock: bool = False,
+) -> PasswordResetToken:
+    statement = select(PasswordResetToken).where(PasswordResetToken.token_hash == _hash_token(token))
     entry = db.scalar(
-        select(PasswordResetToken).where(PasswordResetToken.token_hash == _hash_token(token))
+        statement.with_for_update().execution_options(populate_existing=True) if lock else statement
     )
     if (
         entry is None
@@ -450,13 +487,13 @@ def _valid_reset_entry(db: DbSession, token: str, now: datetime) -> PasswordRese
 
 
 # Vérifie un lien de reset à l'ouverture de la page (lien valable 15 minutes).
-@router.get(
+@router.post(
     "/reset-password/check",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[_auth_rate_limit],
 )
-def check_reset_token(db: DbSession, token: str = Query(max_length=64)) -> None:
-    _valid_reset_entry(db, token, datetime.now(timezone.utc).replace(tzinfo=None))
+def check_reset_token(payload: ResetTokenIn, db: DbSession) -> None:
+    _valid_reset_entry(db, payload.token, _now())
 
 
 @router.post(
@@ -465,20 +502,24 @@ def check_reset_token(db: DbSession, token: str = Query(max_length=64)) -> None:
     dependencies=[_auth_rate_limit],
 )
 def reset_password(payload: ResetPasswordIn, db: DbSession) -> None:
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    entry = _valid_reset_entry(db, payload.token, now)
-
-    user = db.get(User, entry.user_id)
-    if user is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte introuvable")
-    user.password_hash = hash_password(payload.password)
+    # Tous les jetons d'un compte prennent le même verrou avant leur consommation.
+    candidate = _valid_reset_entry(db, payload.token, _now())
+    password_hash = hash_password(payload.password)
+    user = db.get(User, candidate.user_id, with_for_update=True)
+    if user is None or not user.is_active:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lien invalide ou expiré")
+    now = _now()
+    _valid_reset_entry(db, payload.token, now, lock=True)
+    user.password_hash = password_hash
+    user.failed_logins = 0
+    user.locked_until = None
     # Révoque les sessions ouvertes (art. 32) : un mot de passe changé coupe tout.
-    user.token_version = (user.token_version or 0) + 1
+    revoke_all(db, user)
     # Invalide les autres liens de reset encore actifs
     others = db.scalars(
         select(PasswordResetToken).where(
             PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)
-        )
+        ).with_for_update().execution_options(populate_existing=True)
     ).all()
     for token in others:
         token.used_at = now
@@ -488,13 +529,15 @@ def reset_password(payload: ResetPasswordIn, db: DbSession) -> None:
 
 
 @router.get("/me", response_model=UserOut)
-def me(current_user: CurrentUser, db: DbSession) -> UserOut:
-    return _user_out(db, current_user)
+def me(current_user: CurrentUser, db: DbSession, request: Request) -> UserOut:
+    return _user_out(db, current_user, request)
 
 
 # Mise à jour du profil (page Réglages › Profil).
 @router.patch("/me", response_model=UserOut)
-def update_me(payload: ProfileUpdateIn, current_user: CurrentUser, db: DbSession) -> UserOut:
+def update_me(
+    payload: ProfileUpdateIn, current_user: CurrentUser, db: DbSession, request: Request
+) -> UserOut:
     if payload.first_name is not None:
         current_user.first_name = payload.first_name or None
     if payload.last_name is not None:
@@ -507,7 +550,7 @@ def update_me(payload: ProfileUpdateIn, current_user: CurrentUser, db: DbSession
         }
     db.commit()
     db.refresh(current_user)
-    return _user_out(db, current_user)
+    return _user_out(db, current_user, request)
 
 
 class AccountDeleteIn(BaseModel):
@@ -550,6 +593,19 @@ def delete_me(payload: AccountDeleteIn, user: CurrentUser, db: DbSession) -> Non
 
 # « Se déconnecter de tous les appareils » : révoque tous les jetons émis.
 @router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
-def logout_all(user: CurrentUser, db: DbSession) -> None:
-    user.token_version = (user.token_version or 0) + 1
+def logout_all(user: CurrentUser, db: DbSession, response: Response) -> None:
+    locked = db.get(User, user.id, with_for_update=True, populate_existing=True)
+    revoke_all(db, locked)
     db.commit()
+    clear_cookie(response)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: CurrentUser, db: DbSession, request: Request, response: Response) -> None:
+    if request.state.session_id:
+        db.execute(delete(AuthSession).where(AuthSession.id == request.state.session_id))
+    else:
+        locked = db.get(User, user.id, with_for_update=True, populate_existing=True)
+        revoke_all(db, locked)
+    db.commit()
+    clear_cookie(response)

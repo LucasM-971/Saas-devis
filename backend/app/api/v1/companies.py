@@ -1,12 +1,18 @@
+import json
 import uuid
+from tempfile import SpooledTemporaryFile
 from typing import Any
+from urllib.parse import urlsplit
+from zipfile import ZipFile
 
+import stripe
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
-from app.models import AuditLog, Company, Conversation, Lead, Membership, Quote, User
+from app.models import AuditLog, Company, Conversation, ConversationPhoto, Invoice, Lead, Membership, Quote, User
 from app.schemas.company import CompanyCreateIn, CompanyDetailOut, CompanyUpdateIn
 from app.services.company_setup import (
     is_known_metier,
@@ -23,7 +29,8 @@ from app.services.payment_info import (
     normalize_iban,
     parse_methods,
 )
-from app.services.permissions import require_admin
+from app.services import audit_service, stripe_billing
+from app.services.permissions import require_admin, require_owner_password
 from app.services.slugs import unique_company_slug
 
 router = APIRouter(prefix="/api/v1/companies", tags=["companies"])
@@ -75,10 +82,10 @@ def get_current_company(db: DbSession, membership: ActiveMembership) -> CompanyD
 
 @router.patch("/current", response_model=CompanyDetailOut)
 def update_current_company(
-    payload: CompanyUpdateIn, db: DbSession, membership: ActiveMembership
+    payload: CompanyUpdateIn, db: DbSession, membership: ActiveMembership, user: CurrentUser
 ) -> CompanyDetailOut:
     require_admin(membership)
-    company = db.get(Company, membership.company_id)
+    company = db.get(Company, membership.company_id, with_for_update=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
 
@@ -123,15 +130,23 @@ def update_current_company(
         "insuranceCoverage": "insurance_coverage",
         "mediatorName": "mediator_name",
         "mediatorUrl": "mediator_url",
-        "bankHolder": "bank_holder",
-        "checkPayableTo": "check_payable_to",
-        "paymentInstructions": "payment_instructions",
     }
     for field, column in _LEGAL_TEXT_FIELDS.items():
         value = getattr(payload, field)
         if value is not None:
             setattr(company, column, value or None)
-    _apply_payment_settings(company, payload)
+    payment_fields = (
+        "paymentMethods", "bankHolder", "iban", "bic", "checkPayableTo",
+        "paymentLinkUrl", "paymentInstructions",
+    )
+    if any(getattr(payload, field) is not None for field in payment_fields):
+        require_owner_password(membership, user, payload.paymentPassword)
+        _apply_payment_settings(company, payload)
+        audit_service.record(
+            db, company_id=company.id, type_="pricing", actor_user_id=user.id,
+            action="a modifié les instructions de paiement des nouvelles factures",
+            target="Moyens de paiement",
+        )
     if payload.vatExempt is not None:
         company.vat_exempt = payload.vatExempt
     if payload.invoiceReminders is not None:
@@ -144,6 +159,13 @@ def update_current_company(
 
 def _apply_payment_settings(company: Company, payload: CompanyUpdateIn) -> None:
     unprocessable = status.HTTP_422_UNPROCESSABLE_CONTENT
+    for field, column in (
+        ("bankHolder", "bank_holder"), ("checkPayableTo", "check_payable_to"),
+        ("paymentInstructions", "payment_instructions"),
+    ):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(company, column, value.strip() or None)
     if payload.paymentMethods is not None:
         methods = list(dict.fromkeys(payload.paymentMethods))
         if any(m not in PAYMENT_METHODS for m in methods):
@@ -159,8 +181,18 @@ def _apply_payment_settings(company: Company, payload: CompanyUpdateIn) -> None:
         company.bic = payload.bic.strip().upper() or None
     if payload.paymentLinkUrl is not None:
         url = payload.paymentLinkUrl.strip()
-        if url and not url.startswith("https://"):
-            raise HTTPException(unprocessable, "Le lien de paiement doit commencer par https://")
+        if url:
+            try:
+                parts = urlsplit(url)
+                valid_url = (
+                    parts.scheme == "https" and bool(parts.hostname)
+                    and parts.username is None and parts.password is None
+                    and not any(char.isspace() or char == "\\" for char in url)
+                )
+            except ValueError:
+                valid_url = False
+            if not valid_url:
+                raise HTTPException(unprocessable, "Le lien de paiement doit être une URL HTTPS valide")
         company.payment_link_url = url or None
     methods = parse_methods(company.payment_methods)
     if "virement" in methods and not company.iban:
@@ -213,19 +245,14 @@ def create_company(
     return serialize_company(company)
 
 
-def _row(obj: Any, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for col in obj.__table__.columns:
-        if col.key in exclude:
-            continue
-        value = getattr(obj, col.key)
-        out[col.key] = value if value is None or isinstance(value, (int, bool, str, dict, list)) else str(value)
-    return out
+def _export_fields(obj: Any, fields: str) -> dict[str, Any]:
+    return {field: getattr(obj, field) for field in fields.split()}
 
 
-# Portabilité (RGPD art. 20) : toutes les données de l'entreprise en JSON.
-@router.get("/current/export")
-def export_current_company(db: DbSession, membership: ActiveMembership) -> dict[str, Any]:
+@router.get("/current/export", response_model=None)
+def export_current_company(
+    db: DbSession, membership: ActiveMembership, archive: bool = False,
+) -> dict[str, Any] | StreamingResponse:
     require_admin(membership)
     cid = membership.company_id
     company = db.get(Company, cid)
@@ -235,23 +262,73 @@ def export_current_company(db: DbSession, membership: ActiveMembership) -> dict[
         select(Membership, User).join(User, User.id == Membership.user_id).where(Membership.company_id == cid)
     ).all()
     quotes = db.scalars(select(Quote).where(Quote.company_id == cid)).all()
-    return {
-        "company": _row(company),
+    invoices = db.scalars(select(Invoice).where(Invoice.company_id == cid)).all()
+    photos = db.scalars(select(ConversationPhoto).where(ConversationPhoto.company_id == cid)).all()
+    result = {
+        "company": serialize_company(company).model_dump(),
         "members": [
             {"email": u.email, "first_name": u.first_name, "last_name": u.last_name, "role": m.role}
             for m, u in members
         ],
-        "leads": [_row(x) for x in db.scalars(select(Lead).where(Lead.company_id == cid))],
+        "leads": [
+            _export_fields(x, "id conversation_id first_name last_name email phone request_text reason status created_at")
+            for x in db.scalars(select(Lead).where(Lead.company_id == cid))
+        ],
         "conversations": [
-            _row(x, exclude=("flow_state",))
+            _export_fields(x, "id status transcript extracted_data completed_at last_activity_at created_at")
             for x in db.scalars(select(Conversation).where(Conversation.company_id == cid))
         ],
         "quotes": [
-            {**_row(q, exclude=("sent_pdf",)), "lines": [_row(line) for line in q.lines]}
+            {
+                **_export_fields(q, "id conversation_id reference status customer_first_name "
+                    "customer_last_name customer_email customer_phone customer_address site_address "
+                    "subtotal total currency tax_rate discount_type discount_value notes valid_until "
+                    "execution_delay payment_terms created_at sent_at customer_decision_at customer_rejection_reason"),
+                "lines": [_export_fields(line, "id label unit quantity unit_price line_total tax_rate position") for line in q.lines],
+            }
             for q in quotes
         ],
-        "audit_logs": [_row(x) for x in db.scalars(select(AuditLog).where(AuditLog.company_id == cid))],
+        "invoices": [
+            _export_fields(x, "id quote_id reference customer_name kind status amount issued_on due_on "
+                           "paid_on notes sent_at sent_to reminder_count last_reminder_at")
+            for x in invoices
+        ],
+        "photos": [_export_fields(x, "id conversation_id content_type size created_at") for x in photos],
+        "audit_logs": [
+            _export_fields(x, "id actor_user_id action entity_type entity_id meta created_at")
+            for x in db.scalars(select(AuditLog).where(AuditLog.company_id == cid))
+        ],
     }
+    if not archive:
+        return result
+
+    output = SpooledTemporaryFile(max_size=4 * 1024 * 1024, mode="w+b")
+    try:
+        with ZipFile(output, "w") as bundle:
+            bundle.writestr("donnees.json", json.dumps(result, ensure_ascii=False, default=str))
+            for quote in quotes:
+                for suffix, pdf in (("emis", quote.sent_pdf), ("accepte", quote.accepted_pdf)):
+                    if pdf is not None:
+                        bundle.writestr(f"devis/{quote.id}-{suffix}.pdf", pdf)
+            for invoice in invoices:
+                if invoice.document_pdf is not None:
+                    bundle.writestr(f"factures/{invoice.id}.pdf", invoice.document_pdf)
+            for photo in photos:
+                bundle.writestr(f"photos/{photo.id}.jpg", photo.data)
+        output.seek(0)
+    except Exception:
+        output.close()
+        raise
+
+    def chunks():
+        with output:
+            while block := output.read(128 * 1024):
+                yield block
+
+    return StreamingResponse(
+        chunks(), media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="quotra-export.zip"'},
+    )
 
 
 class CompanyDeleteIn(BaseModel):
@@ -265,10 +342,15 @@ def delete_current_company(
 ) -> None:
     if membership.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Action réservée aux administrateurs")
-    company = db.get(Company, membership.company_id)
+    company = db.get(Company, membership.company_id, with_for_update=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
     if payload.confirm.strip() != company.name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Confirmation invalide")
+    try:
+        if not stripe_billing.subscriptions_closed(company):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Résiliez l’abonnement Stripe avant la suppression")
+    except stripe.StripeError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Vérification de l’abonnement indisponible") from exc
     db.delete(company)
     db.commit()

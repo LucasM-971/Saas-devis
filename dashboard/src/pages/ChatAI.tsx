@@ -471,6 +471,9 @@ function KnowledgeToolbar({
           className="hidden"
           onChange={handleImport}
         />
+        <p className="text-xs text-slate-500">
+          Les réponses, messages et tarifs enregistrés ici sont visibles dans l’assistant public.
+        </p>
         <span
           role="status"
           className={`inline-flex items-center gap-1.5 text-sm ${saveStatus === 'error' ? 'text-red-600' : 'text-slate-500'}`}

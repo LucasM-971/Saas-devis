@@ -12,10 +12,11 @@ from datetime import UTC, datetime
 
 import stripe
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Company
+from app.models import Company, StripeEvent
 from app.models.company import PLANS
 from app.services import audit_service
 from app.services.features import DEFAULT_PLAN
@@ -29,6 +30,22 @@ _ACTIVE_STATUSES = {"active", "trialing", "past_due"}
 
 def enabled() -> bool:
     return bool(settings.stripe_secret_key)
+
+
+def simulation_enabled() -> bool:
+    return not enabled() and (settings.environment != "prod" or settings.stripe_simulation_enabled)
+
+
+def subscriptions_closed(company: Company) -> bool:
+    if not company.stripe_customer_id and not company.stripe_subscription_id:
+        return True
+    if not enabled():
+        return False
+    if company.stripe_customer_id:
+        subscriptions = stripe.Subscription.list(customer=company.stripe_customer_id, status="all", api_key=_key())
+        return all(sub.status in {"canceled", "incomplete_expired"} for sub in subscriptions.auto_paging_iter())
+    subscription = stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key())
+    return subscription.status in {"canceled", "incomplete_expired"}
 
 
 def _key() -> str:
@@ -208,7 +225,8 @@ def _company_for(db: Session, metadata: dict | None, customer_id: str | None) ->
     if company_id and str(company_id).isdigit():
         company = db.get(Company, int(company_id))
         if company is not None:
-            return company
+            if not company.stripe_customer_id or not customer_id or company.stripe_customer_id == customer_id:
+                return company
     if customer_id:
         return db.scalar(select(Company).where(Company.stripe_customer_id == customer_id))
     return None
@@ -226,8 +244,9 @@ def _plan_of(subscription) -> str | None:
     return plan
 
 
-def _sync_subscription(db: Session, subscription, deleted: bool) -> None:
-    company = _company_for(db, subscription.get("metadata"), subscription.get("customer"))
+def _sync_subscription(db: Session, subscription, deleted: bool, *, commit: bool = True) -> None:
+    candidate = _company_for(db, subscription.get("metadata"), subscription.get("customer"))
+    company = db.get(Company, candidate.id, with_for_update=True, populate_existing=True) if candidate else None
     if company is None:
         log.warning("Webhook Stripe : entreprise introuvable pour %s", subscription.get("id"))
         return
@@ -256,7 +275,8 @@ def _sync_subscription(db: Session, subscription, deleted: bool) -> None:
             db, company_id=company.id, type_="pricing",
             action="a changé l'abonnement (Stripe)", target=new_plan, actor="Stripe",
         )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def _as_dict(obj) -> dict:
@@ -268,10 +288,37 @@ def handle_event(db: Session, event) -> None:
     event = _as_dict(event)
     obj = event["data"]["object"]
     etype = event["type"]
+    if etype not in (
+        "checkout.session.completed", "customer.subscription.created",
+        "customer.subscription.updated", "customer.subscription.deleted",
+    ):
+        return
+    if etype == "checkout.session.completed" and obj.get("mode") != "subscription":
+        return
+    event_id = event["id"]
+    try:
+        with db.begin_nested():
+            db.add(StripeEvent(id=event_id, received_at=datetime.now(UTC).replace(tzinfo=None)))
+            db.flush()
+    except IntegrityError:
+        if db.get(StripeEvent, event_id) is not None:
+            return
+        raise
+
     if etype == "checkout.session.completed" and obj.get("mode") == "subscription":
-        sub = stripe.Subscription.retrieve(obj["subscription"], api_key=_key())
-        _sync_subscription(db, _as_dict(sub), deleted=False)
-    elif etype in ("customer.subscription.created", "customer.subscription.updated"):
-        _sync_subscription(db, obj, deleted=False)
-    elif etype == "customer.subscription.deleted":
-        _sync_subscription(db, obj, deleted=True)
+        candidate = _company_for(db, {"company_id": obj.get("client_reference_id")}, obj.get("customer"))
+        subscription_id = obj["subscription"]
+    else:
+        candidate = _company_for(db, obj.get("metadata"), obj.get("customer"))
+        subscription_id = obj["id"]
+    # Sérialise la relecture Stripe et la projection locale pour une entreprise.
+    if candidate is not None:
+        db.get(Company, candidate.id, with_for_update=True)
+    try:
+        sub = _as_dict(stripe.Subscription.retrieve(subscription_id, api_key=_key()))
+    except stripe.InvalidRequestError as exc:
+        if etype != "customer.subscription.deleted" or exc.code != "resource_missing":
+            raise
+        sub = obj
+    _sync_subscription(db, sub, deleted=sub.get("status") == "canceled", commit=False)
+    db.commit()

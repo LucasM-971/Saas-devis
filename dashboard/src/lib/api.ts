@@ -5,17 +5,13 @@
 // vise http://localhost:8000 : un build de production ne pointe jamais sur localhost.
 const CONFIGURED_API_URL = import.meta.env.VITE_API_URL as string | undefined;
 export const BASE_URL = CONFIGURED_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
-const STORAGE_KEY = 'quotra-auth';
+export const ACTIVE_COMPANY_KEY = 'quotra-active-company';
 
 function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const { token, activeCompanyId } = JSON.parse(raw);
-      if (token) headers.Authorization = `Bearer ${token}`;
-      if (activeCompanyId) headers['X-Company-Id'] = String(activeCompanyId);
-    }
+    const activeCompanyId = localStorage.getItem(ACTIVE_COMPANY_KEY);
+    if (activeCompanyId) headers['X-Company-Id'] = activeCompanyId;
   } catch {
     /* storage illisible : requête anonyme */
   }
@@ -64,6 +60,7 @@ const MESSAGES: Record<number, string> = {
   10017: 'Mot de passe incorrect.',
   10018: 'Impossible d’envoyer le code pour le moment. Réessayez dans quelques minutes.',
   10019: 'L’activation est indisponible pour ce compte.',
+  10020: 'Confirmez votre mot de passe pour modifier les moyens de paiement.',
   10429: 'Trop de tentatives. Réessayez dans quelques minutes.',
   11001: 'Aucune entreprise active. Sélectionnez ou créez une entreprise.',
   11002: 'Action réservée aux administrateurs.',
@@ -74,6 +71,7 @@ const MESSAGES: Record<number, string> = {
   11007: 'Seul un propriétaire peut retirer un propriétaire.',
   11008:
     'Compte de démonstration : lecture seule. Créez votre compte (essai de 14 jours) pour essayer cette action.',
+  11009: 'Seul le propriétaire de l’entreprise peut effectuer cette opération.',
   12001: 'Quota du mois atteint. Passez à une offre supérieure dans Paramètres pour continuer.',
   12002: 'Fonctionnalité non incluse : passez à l\'offre Pro dans Paramètres.',
   12003: 'Gérer plusieurs entreprises nécessite l\'offre Entreprise.',
@@ -85,6 +83,8 @@ const MESSAGES: Record<number, string> = {
     "Limite d'utilisateurs atteinte (code 12008) : votre offre ne permet pas d'ajouter quelqu'un de plus. Les invitations en attente comptent aussi : annulez celles qui ne servent plus, ou passez à une offre supérieure dans Abonnement.",
   12009:
     'Limite de zones atteinte (code 12009) : votre offre ne permet pas de zone supplémentaire. Supprimez une zone ou passez à une offre supérieure dans Abonnement.',
+  12010: 'Résiliez l’abonnement dans le portail Stripe avant de supprimer l’entreprise.',
+  12011: 'Le changement d’offre est indisponible pour le moment.',
   20003: 'Code postal invalide.',
   21003: "L'entreprise doit garder au moins un propriétaire.",
   21005: "Cette personne fait déjà partie de l'équipe.",
@@ -98,6 +98,16 @@ const MESSAGES: Record<number, string> = {
   30007: 'Seul un brouillon peut être supprimé.',
   30008:
     "Mentions obligatoires manquantes : complétez dans Paramètres l'adresse, le SIRET, l'assurance décennale (assureur, contrat, couverture) et le médiateur de la consommation, et l'adresse du client sur le devis.",
+  30009: 'Le code est incorrect ou expiré. Demandez un nouveau code.',
+  30010: 'Renseignez votre nom et votre adresse pour accepter ce devis.',
+  30011: 'Cette version du devis n’est pas archivée.',
+  30012: 'Le lien peut être créé pour un devis validé ou envoyé encore en cours de validité.',
+  32001: 'Le propriétaire doit archiver le PDF original de cette facture.',
+  32002: 'Le PDF original est déjà archivé.',
+  32003: 'Sélectionnez le PDF original de cette facture.',
+  32004: 'Cet envoi est déjà pris en charge. Actualisez la facture avant de réessayer.',
+  40009: 'Cette session a expiré. Démarrez une nouvelle conversation.',
+  40010: 'Cette conversation a atteint sa limite. Démarrez une nouvelle conversation.',
   31002: 'Ce prospect a déjà été converti.',
   50002: "L'envoi d'e-mails n'est pas configuré.",
   90413: 'Contenu trop volumineux : réduisez la taille du fichier ou des images, puis réessayez.',
@@ -150,10 +160,20 @@ async function send(input: string, init: RequestInit): Promise<Response> {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+const cookiePaths = /^\/api\/v1\/(?:auth\/|invitations\/accept$)/;
+const publicPaths = /^\/api\/v1\/(?:chat\/|public\/|invitations\/lookup$)/;
+
+async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+  const anonymous = publicPaths.test(path);
   const res = await send(`${BASE_URL}${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    credentials: anonymous ? 'omit' : 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(anonymous ? {} : authHeaders()),
+      ...(cookiePaths.test(path) && method !== 'GET' ? { 'X-Session-Mode': 'cookie' } : {}),
+      ...extraHeaders,
+    },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw await toApiError(res);
@@ -161,12 +181,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 // Content-Type laissé au navigateur (boundary)
-async function upload<T>(path: string, file: File, fieldName = 'file'): Promise<T> {
+async function upload<T>(
+  path: string, file: File, fieldName = 'file', fields: Record<string, string> = {},
+): Promise<T> {
   const form = new FormData();
   form.append(fieldName, file);
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
   const res = await send(`${BASE_URL}${path}`, {
     method: 'POST',
     headers: authHeaders(),
+    credentials: 'include',
     body: form,
   });
   if (!res.ok) throw await toApiError(res);
@@ -174,8 +198,10 @@ async function upload<T>(path: string, file: File, fieldName = 'file'): Promise<
 }
 
 // Téléchargement authentifié d'un fichier renvoyé par l'API (export CSV…).
-async function download(path: string, filename: string): Promise<void> {
-  const res = await send(`${BASE_URL}${path}`, { method: 'GET', headers: authHeaders() });
+async function download(path: string, filename: string, body?: unknown): Promise<void> {
+  const res = await send(`${BASE_URL}${path}`, body === undefined
+    ? { method: 'GET', headers: authHeaders(), credentials: 'include' }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) throw await toApiError(res);
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
@@ -187,14 +213,14 @@ async function download(path: string, filename: string): Promise<void> {
 
 // Fichier authentifié affichable (photo…) : URL locale à libérer avec revokeObjectURL.
 async function blobUrl(path: string): Promise<string> {
-  const res = await send(`${BASE_URL}${path}`, { method: 'GET', headers: authHeaders() });
+  const res = await send(`${BASE_URL}${path}`, { method: 'GET', headers: authHeaders(), credentials: 'include' });
   if (!res.ok) throw await toApiError(res);
   return URL.createObjectURL(await res.blob());
 }
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) => request<T>('POST', path, body, headers),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T = null>(path: string, body?: unknown) => request<T>('DELETE', path, body),

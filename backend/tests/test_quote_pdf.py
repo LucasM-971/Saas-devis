@@ -1,11 +1,13 @@
 """Rendu du devis ; le PDF binaire n'est testé que si WeasyPrint est installé."""
 
+from datetime import datetime
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
 
 from app.models import Company, Quote, QuoteLine
-from app.services.quote_pdf import render_quote_html, render_quote_pdf
+from app.services.quote_pdf import render_quote_acceptance_pdf, render_quote_html, render_quote_pdf
 
 
 def _quote(**kwargs) -> Quote:
@@ -101,3 +103,20 @@ def test_rendu_pdf_binaire():
     pytest.importorskip("weasyprint", reason="WeasyPrint absent (deps système pango/cairo)")
     pdf = render_quote_pdf(_quote(), _company(siret="123"))
     assert pdf.startswith(b"%PDF")
+
+
+def test_acceptation_conserve_les_pages_presentees():
+    pytest.importorskip("weasyprint", reason="WeasyPrint absent (deps système pango/cairo)")
+    from pypdf import PdfReader
+
+    quote = _quote()
+    quote.sent_pdf = render_quote_pdf(quote, _company(name="Société d’origine"))
+    issued = PdfReader(BytesIO(quote.sent_pdf))
+    quote.customer_decision_at = datetime(2026, 12, 11, 12, 15)
+    quote.customer_address = "2 rue après confirmation"
+    accepted = PdfReader(BytesIO(render_quote_acceptance_pdf(quote)))
+
+    assert len(accepted.pages) == len(issued.pages) + 1
+    for original, copy in zip(issued.pages, accepted.pages):
+        assert original.extract_text() == copy.extract_text()
+    assert "2 rue après confirmation" in accepted.pages[-1].extract_text()

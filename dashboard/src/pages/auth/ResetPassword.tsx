@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -13,7 +13,8 @@ import { toast } from '@/lib/toast';
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const { hash } = useLocation();
+  const token = new URLSearchParams(hash.slice(1)).get('token') ?? params.get('token') ?? '';
   return <ResetPasswordForm key={token} token={token} />;
 }
 
@@ -25,7 +26,7 @@ function ResetPasswordForm({ token }: { token: string }) {
   useEffect(() => {
     if (!token) return;
     api
-      .get(`/api/v1/auth/reset-password/check?token=${encodeURIComponent(token)}`)
+      .post('/api/v1/auth/reset-password/check', { token })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 400) setExpired(true);
       });

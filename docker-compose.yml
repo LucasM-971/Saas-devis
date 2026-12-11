@@ -13,7 +13,7 @@ services:
       MYSQL_PASSWORD: devis
     # 3307 pour ne pas entrer en conflit avec un MySQL local
     ports:
-      - '3307:3306'
+      - '127.0.0.1:3307:3306'
     volumes:
       - dbdata:/var/lib/mysql
     healthcheck:
@@ -31,7 +31,7 @@ services:
         required: false
     ports:
       # BACKEND_PORT=8017 docker compose up  si le 8000 est déjà pris sur l'hôte.
-      - '${BACKEND_PORT:-8000}:8000'
+      - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
       db:
         condition: service_healthy
@@ -68,7 +68,7 @@ services:
       # Volume nommé qui masque le node_modules de l'hôte.
       - dashboard_node_modules:/app/node_modules
     ports:
-      - '5173:5173'
+      - '127.0.0.1:5173:5173'
     depends_on:
       backend:
         condition: service_healthy

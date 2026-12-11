@@ -47,7 +47,7 @@ function defaultValidity() {
   return d.toISOString().slice(0, 10);
 }
 
-export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) {
+export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSaved }: Props) {
   const { activeMembership } = useAuth();
   // Objet entreprise complet (identité + mentions légales) transmis au PDF.
   const company: PdfCompany = activeMembership?.company ?? FALLBACK_COMPANY;
@@ -58,6 +58,16 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
   const { data: template } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const [tab, setTab] = useState<'edit' | 'preview' | 'chat'>('edit');
+  const [issuedLink, setSharedLink] = useState<{
+    quoteId: string;
+    url: string;
+    decisionCode: string | null;
+  } | null>(null);
+  const sharedLink = open && issuedLink?.quoteId === quote?.id ? issuedLink : null;
+  const onClose = () => {
+    setSharedLink(null);
+    closeDialog();
+  };
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [vatRate, setVatRate] = useState(0.2);
@@ -71,6 +81,10 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
   const [paymentTerms, setPaymentTerms] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const archivePath = quote && ['envoye', 'accepte', 'refuse', 'expire'].includes(quote.status)
+    ? `/api/v1/quotes/${quote.id}/document`
+    : null;
   const [saving, setSaving] = useState(false);
   // Passe à true au premier clic sur Enregistrer/Envoyer : les champs requis vides s'encadrent en rouge.
   const [showErrors, setShowErrors] = useState(false);
@@ -144,16 +158,31 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
 
   // Construit l'aperçu PDF (uniquement sur l'onglet Aperçu) à partir du brouillon courant.
   useEffect(() => {
+    setPreviewError(null);
+    setPdfUrl(null);
     if (!open || tab !== 'preview') {
-      setPdfUrl(null);
       return;
+    }
+    if (archivePath) {
+      let active = true;
+      let archivedUrl: string | undefined;
+      api.blobUrl(`${archivePath}/issued`).then((url) => {
+        if (active) {
+          archivedUrl = url;
+          setPdfUrl(url);
+        } else URL.revokeObjectURL(url);
+      }).catch((e) => { if (active) setPreviewError(userMessage(e)); });
+      return () => {
+        active = false;
+        if (archivedUrl) URL.revokeObjectURL(archivedUrl);
+      };
     }
     const url = buildQuotePdf(draftQuote, company, template ?? undefined)
       .output('bloburl')
       .toString();
     setPdfUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [open, tab, draftQuote, company, template]);
+  }, [open, tab, archivePath, draftQuote, company, template]);
 
   const updateLine = (i: number, patch: Partial<LineDraft>) =>
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
@@ -271,6 +300,9 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
   const [sharing, setSharing] = useState(false);
   const copyClientLink = async () => {
     if (!quote) return;
+    if ((quote.publicLinkActive || sharedLink) && !window.confirm(
+      'Créer un nouveau lien ? Le lien déjà transmis cessera de fonctionner.',
+    )) return;
     setSharing(true);
     try {
       const editable = !['envoye', 'accepte', 'refuse', 'expire'].includes(quote.status);
@@ -280,20 +312,42 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
         if (body === null) return;
         await api.patch(`/api/v1/quotes/${quote.id}`, body);
       }
-      const { url } = await api.post<{ url: string }>(`/api/v1/quotes/${quote.id}/share-link`);
-      try {
-        await navigator.clipboard.writeText(url);
-        toast.success('Lien client copié', {
-          description: 'Envoyez-le par SMS ou WhatsApp : le client complète ses infos et valide.',
-        });
-      } catch {
-        window.prompt('Copiez le lien à envoyer au client :', url);
-      }
+      const link = await api.post<{ url: string; decisionCode: string | null }>(
+        `/api/v1/quotes/${quote.id}/share-link`,
+      );
+      setSharedLink({ ...link, quoteId: quote.id });
       onSaved();
     } catch (e) {
       setError(userMessage(e));
     } finally {
       setSharing(false);
+    }
+  };
+
+  const revokeClientLink = async () => {
+    if (!quote || !window.confirm('Révoquer le lien client de ce devis ?')) return;
+    setSharing(true);
+    try {
+      await api.delete(`/api/v1/quotes/${quote.id}/share-link`);
+      setSharedLink(null);
+      onSaved();
+      toast.success('Lien client révoqué');
+    } catch (e) {
+      setError(userMessage(e));
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const downloadArchive = async (version: 'issued' | 'accepted') => {
+    if (!archivePath) return;
+    try {
+      await api.download(
+        `${archivePath}/${version}`,
+        `${draftQuote.reference}${version === 'accepted' ? '-accepte' : ''}.pdf`,
+      );
+    } catch (e) {
+      setError(userMessage(e));
     }
   };
 
@@ -321,15 +375,18 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
         <Button
           size="sm"
           variant="secondary"
-          onClick={() =>
-            buildQuotePdf(draftQuote, company, template ?? undefined).save(
-              `${draftQuote.reference}.pdf`,
-            )
-          }
+          onClick={() => archivePath
+            ? void downloadArchive('issued')
+            : buildQuotePdf(draftQuote, company, template ?? undefined).save(`${draftQuote.reference}.pdf`)}
         >
           <Download className="size-4" />
-          PDF
+          {archivePath ? 'PDF présenté' : 'PDF'}
         </Button>
+        {quote?.status === 'accepte' && quote.customerDecisionAt && (
+          <Button size="sm" variant="secondary" onClick={() => downloadArchive('accepted')}>
+            <Download className="size-4" /> PDF accepté
+          </Button>
+        )}
         {quote &&
           nextActions(quote.status).map((action) =>
             // « Valider et envoyer » doit réellement envoyer l'e-mail au client,
@@ -350,10 +407,15 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
               </Button>
             ),
           )}
-        {quote && ['pret', 'envoye', 'accepte', 'refuse'].includes(quote.status) && (
+        {quote && ['pret', 'envoye'].includes(quote.status) && (
           <Button size="sm" variant="secondary" onClick={copyClientLink} loading={sharing}>
             <Link2 className="size-4" />
-            Copier le lien client
+            {quote.publicLinkActive || sharedLink ? 'Remplacer le lien client' : 'Créer un lien client'}
+          </Button>
+        )}
+        {quote && (quote.publicLinkActive || sharedLink) && (
+          <Button size="sm" variant="ghost" onClick={revokeClientLink} disabled={sharing}>
+            Révoquer le lien client
           </Button>
         )}
         {quote?.status === 'brouillon' && (
@@ -390,6 +452,21 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
       }
       footer={footer}
     >
+      {sharedLink && (
+        <div className="mb-4 grid gap-2 rounded-lg border border-slate-200 p-3">
+          <Field label="Lien à envoyer au client" htmlFor="shared-quote-url">
+            <Input id="shared-quote-url" readOnly value={sharedLink.url}
+              onFocus={(event) => event.target.select()} />
+          </Field>
+          {sharedLink.decisionCode && (
+            <Field label="Code à transmettre séparément" htmlFor="shared-quote-code"
+              hint="Par exemple, envoyez le lien par SMS et donnez le code par téléphone.">
+              <Input id="shared-quote-code" readOnly value={sharedLink.decisionCode}
+                onFocus={(event) => event.target.select()} />
+            </Field>
+          )}
+        </div>
+      )}
       {/* Onglets */}
       <div className="mb-3 flex gap-1 rounded-lg bg-slate-100 p-1">
         {(['edit', 'preview', 'chat'] as const).map((id) => (
@@ -730,6 +807,8 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
               : 'La transcription apparaîtra ici quand le devis provient d’une conversation.'}
           </div>
         )
+      ) : previewError ? (
+        <p role="alert" className="p-4 text-sm text-slate-600">{previewError}</p>
       ) : (
         <iframe
           title="Aperçu du devis (PDF)"

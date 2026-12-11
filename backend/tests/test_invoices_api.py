@@ -252,7 +252,7 @@ def _fake_envoi_facture(monkeypatch) -> list[dict]:
     sent: list[dict] = []
     monkeypatch.setattr(invoices_api, "render_invoice_pdf", lambda *a, **kw: b"%PDF")
     monkeypatch.setattr(
-        invoices_api, "send_invoice_email", lambda inv, c, pdf, **kw: sent.append(kw)
+        invoices_api, "send_invoice_email", lambda inv, **kw: sent.append(kw)
     )
     return sent
 
@@ -273,6 +273,58 @@ def test_envoi_facture_par_email(client, db_sessionmaker, monkeypatch):
     r = client.post(f"/api/v1/invoices/{invoice['id']}/send", json={"to": "compta@example.fr"}, headers=headers)
     assert r.status_code == 200
     assert r.json()["sentTo"] == "compta@example.fr"
+
+
+def test_facture_figee_apres_changement_des_paiements(client, db_sessionmaker, monkeypatch):
+    import app.services.invoice_mailer as invoice_mailer
+
+    headers = register(client)
+    password = {"paymentPassword": "motdepasse12!"}
+    settings_url = "/api/v1/companies/current"
+    original = "https://paiement.example.fr/original"
+    replacement = "https://paiement.example.fr/nouveau"
+    assert client.patch(settings_url, headers=headers, json={
+        **password, "paymentMethods": ["lien"], "paymentLinkUrl": original,
+    }).status_code == 200
+    invoice = _facture_emise(client, headers, db_sessionmaker)
+    assert invoice["documentArchived"]
+    path = f"/api/v1/invoices/{invoice['id']}"
+    pdf = client.get(f"{path}/pdf", headers=headers).content
+    assert pdf.startswith(b"%PDF")
+    assert client.patch(settings_url, headers=headers, json={
+        **password, "paymentLinkUrl": replacement,
+    }).status_code == 200
+
+    mail = {}
+    monkeypatch.setattr(invoice_mailer, "send_email", lambda **kwargs: mail.update(kwargs))
+    assert client.post(f"{path}/send", headers=headers, json={}).status_code == 200
+    assert original in mail["html"] and replacement not in mail["html"]
+    assert mail["attachments"][0][1] == pdf
+    assert client.get(f"{path}/pdf", headers=headers).content == pdf
+
+
+def test_une_facture_historique_exige_son_original(client, db_sessionmaker, monkeypatch):
+    from app.models import Invoice
+
+    _fake_envoi_facture(monkeypatch)
+    headers = register(client)
+    invoice = _facture_emise(client, headers, db_sessionmaker)
+    with db_sessionmaker() as db:
+        historical_invoice = db.get(Invoice, int(invoice["id"]))
+        historical_invoice.document_pdf = None
+        historical_invoice.document_snapshot = None
+        db.commit()
+    path = f"/api/v1/invoices/{invoice['id']}"
+    assert client.get(f"{path}/pdf", headers=headers).status_code == 409
+    assert client.post(f"{path}/send", headers=headers, json={}).status_code == 409
+
+    archive_path = f"/api/v1/invoices/archive/{invoice['id']}"
+    original = b"%PDF-1.7 document original\n%%EOF\n"
+    files = {"file": ("original.pdf", original, "application/pdf")}
+    assert client.post(archive_path, headers=headers, data={"password": "invalide"}, files=files).status_code == 422
+    assert client.post(archive_path, headers=headers, data={"password": "motdepasse12!"}, files=files).status_code == 200
+    assert client.get(f"{path}/pdf", headers=headers).content == original
+    assert client.post(archive_path, headers=headers, data={"password": "motdepasse12!"}, files=files).status_code == 409
 
 
 def test_envoi_facture_refus(client, db_sessionmaker, monkeypatch):

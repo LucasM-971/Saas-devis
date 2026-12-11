@@ -35,7 +35,7 @@ def test_inscription_envoie_un_mail_de_bienvenue(client, sent):
     register(client, legal=False, verified=False)
     assert len(sent) == 1
     assert "Bienvenue" in sent[0]["subject"]
-    assert "/verify-email?token=" in sent[0]["html"]
+    assert "/verify-email#token=" in sent[0]["html"]
 
 
 def test_connexion_envoie_une_alerte_desactivable(client, sent):
@@ -60,7 +60,7 @@ def test_a2f_activation_puis_connexion_par_code(client, sent):
     assert r.status_code == 400
     r = client.post("/api/v1/auth/2fa/enable", json={"challenge_token": challenge, "code": code}, headers=headers)
     assert r.status_code == 204
-    assert client.get("/api/v1/auth/me", headers=headers).json()["two_factor_enabled"] is True
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
     assert "activée" in sent[-1]["subject"]
 
     # Le mot de passe seul ne suffit plus.
@@ -71,6 +71,8 @@ def test_a2f_activation_puis_connexion_par_code(client, sent):
     code = _code(sent[-1])
     r = client.post("/api/v1/auth/login/2fa", json={"challenge_token": body["challenge_token"], "code": code})
     assert r.status_code == 200 and r.json()["access_token"]
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.get("/api/v1/auth/me", headers=headers).json()["two_factor_enabled"] is True
     # Code à usage unique.
     r = client.post("/api/v1/auth/login/2fa", json={"challenge_token": body["challenge_token"], "code": code})
     assert r.status_code == 400
@@ -124,7 +126,7 @@ def test_a2f_code_en_attente_invalide_apres_reset_du_mot_de_passe(client, sent):
     login = _login(client).json()
     old_code = _code(sent[-1])
     assert client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"}).status_code == 204
-    reset_token = sent[-1]["html"].split("/reset-password?token=")[1].split('"')[0]
+    reset_token = sent[-1]["html"].split("/reset-password#token=")[1].split('"')[0]
     assert client.post(
         "/api/v1/auth/reset-password",
         json={"token": reset_token, "password": "nouveau-motdepasse!"},

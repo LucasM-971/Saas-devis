@@ -1,9 +1,8 @@
-import secrets
 import smtplib
-from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Literal
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 
 from app.config import settings
@@ -23,9 +22,9 @@ from app.schemas.quote import (
     ShareLinkOut,
     StatusUpdate,
 )
-from app.services import audit_service, quote_import
+from app.services import audit_service, quote_import, quote_links
 from app.services.permissions import require_verified_email, require_writer
-from app.services.send_caps import assert_quote_send_cap
+from app.services.send_caps import reserve_email
 from app.services.pricing_engine import LineInput, compute_quote
 from app.services.quota import quote_quota
 from app.services.quote_mailer import send_quote_email
@@ -76,6 +75,7 @@ def _serialize(quote: Quote) -> QuoteOut:
             quote.customer_decision_at.isoformat() if quote.customer_decision_at else None
         ),
         customerRejectionReason=quote.customer_rejection_reason,
+        publicLinkActive=quote_links.is_link_active(quote, quote_links.utc_now()),
         lines=[
             QuoteLineOut(
                 id=str(line.id),
@@ -197,7 +197,6 @@ def import_quote(
     require_writer(membership)
     # L'analyse passe par l'IA : débit par utilisateur et budget de l'entreprise.
     check_rate_limit(IMPORT_LIMITER, f"user:{membership.user_id}")
-    check_llm_budget(membership.company_id)
     content = file.file.read(MAX_IMPORT_BYTES + 1)
     if not content:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Fichier vide.")
@@ -207,9 +206,16 @@ def import_quote(
             "Fichier trop volumineux (5 Mo maximum).",
         )
     try:
-        draft = quote_import.build_draft(file.filename or "", content)
+        extracted = quote_import.extract_isolated(file.filename or "", content)
+    except quote_import.ImportBusy as exc:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Trop de requêtes. Réessayez dans quelques instants.",
+            headers={"Retry-After": "5"},
+        ) from exc
     except quote_import.UnsupportedFile as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    check_llm_budget(membership.company_id)
+    draft = quote_import.parse_draft(extracted)
 
     return QuoteDraftOut(
         clientName=draft.client_name,
@@ -271,6 +277,8 @@ def update_status(
     except InvalidTransition as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     quote.status = target
+    if target in ("accepted", "rejected", "expired"):
+        quote_links.revoke_link(quote)
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action=_STATUS_AUDIT_LABELS.get(target, "a changé le statut du devis"),
@@ -281,29 +289,36 @@ def update_status(
     return _serialize(quote)
 
 
-# Jeton du lien client : créé une fois, réutilisé (un lien déjà partagé reste valable).
-def _ensure_public_token(quote: Quote) -> str:
-    if not quote.public_token:
-        quote.public_token = secrets.token_urlsafe(32)
-    return quote.public_token
-
-
 def _public_url(token: str) -> str:
-    return f"{settings.frontend_url.rstrip('/')}/d/{token}"
+    return f"{settings.frontend_url.rstrip('/')}/d#{token}"
+
+
+def _render_issued_pdf(db: DbSession, quote: Quote, company: Company) -> bytes:
+    try:
+        return render_quote_pdf(quote, company, template=active_template_config(db, company))
+    except PdfUnavailable as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Génération du PDF indisponible sur ce serveur (WeasyPrint).",
+        ) from exc
 
 
 # Lien à transmettre soi-même (SMS, WhatsApp…) : le client y complète ses
 # coordonnées puis accepte ou refuse. Un devis validé passe à « envoyé ».
 @router.post("/{quote_id}/share-link", response_model=ShareLinkOut)
-def share_link(quote_id: int, db: DbSession, membership: ActiveMembership) -> ShareLinkOut:
+def share_link(
+    quote_id: int, db: DbSession, membership: ActiveMembership, response: Response,
+) -> ShareLinkOut:
     require_writer(membership)
+    require_verified_email(db.get(User, membership.user_id))
     quote = _get_owned_quote(db, membership, quote_id)
-    if quote.status not in ("validated", "sent", "accepted", "rejected"):
+    now = quote_links.utc_now()
+    if quote.status not in ("validated", "sent") or quote_links.valid_until(quote) < now.date():
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Validez le devis avant de partager le lien au client.",
         )
-    if quote.status == "validated":
+    if quote.sent_pdf is None:
         company = db.get(Company, membership.company_id)
         missing = missing_quote_mentions(company)
         if missing:
@@ -312,16 +327,45 @@ def share_link(quote_id: int, db: DbSession, membership: ActiveMembership) -> Sh
                 "Mentions obligatoires manquantes dans Paramètres avant de partager un devis : "
                 + ", ".join(missing) + ".",
             )
-        quote.status = "sent"
-        quote.sent_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        audit_service.record(
-            db, company_id=membership.company_id, type_="quote",
-            action="a partagé le lien client du devis", target=quote.reference,
-            actor_user_id=membership.user_id,
-        )
-    token = _ensure_public_token(quote)
+        quote.valid_until = quote_links.valid_until(quote)
+        quote.sent_pdf = _render_issued_pdf(db, quote, company)
+    quote.status = "sent"
+    quote.sent_at = quote.sent_at or now
+    token, code = quote_links.issue_link(quote, now)
+    audit_service.record(
+        db, company_id=membership.company_id, type_="quote",
+        action="a créé un lien client pour le devis", target=quote.reference,
+        actor_user_id=membership.user_id,
+    )
     db.commit()
-    return ShareLinkOut(url=_public_url(token))
+    response.headers["Cache-Control"] = "no-store"
+    return ShareLinkOut(url=_public_url(token), decisionCode=code)
+
+
+@router.delete("/{quote_id}/share-link", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_share_link(quote_id: int, db: DbSession, membership: ActiveMembership) -> None:
+    require_writer(membership)
+    quote = _get_owned_quote(db, membership, quote_id)
+    if quote.public_token_hash is None:
+        return
+    quote_links.revoke_link(quote)
+    audit_service.record(
+        db, company_id=membership.company_id, type_="quote",
+        action="a révoqué le lien client du devis", target=quote.reference,
+        actor_user_id=membership.user_id,
+    )
+    db.commit()
+
+
+@router.get("/{quote_id}/document/{version}")
+def quote_document(
+    quote_id: int, version: Literal["issued", "accepted"], db: DbSession, membership: ActiveMembership
+) -> Response:
+    quote = db.scalar(select(Quote).where(Quote.id == quote_id, Quote.company_id == membership.company_id))
+    pdf = (quote.sent_pdf if version == "issued" else quote.accepted_pdf) if quote else None
+    if pdf is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cette version du devis n'est pas archivée")
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
 # Envoie le devis en PDF au client (synchrone) et stocke le PDF envoyé.
@@ -336,7 +380,8 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Renseignez l'e-mail du client avant d'envoyer le devis.",
         )
-    if not can_transition(quote.status, "sent"):
+    now = quote_links.utc_now()
+    if not can_transition(quote.status, "sent") or quote_links.valid_until(quote) < now.date():
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Le devis doit être validé avant d'être envoyé au client.",
@@ -352,16 +397,11 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
             "Mentions obligatoires manquantes dans Paramètres avant d'envoyer un devis : "
             + ", ".join(missing) + ".",
         )
-    assert_quote_send_cap(db, company.id)
-    try:
-        pdf = render_quote_pdf(quote, company, template=active_template_config(db, company))
-    except PdfUnavailable as exc:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Génération du PDF indisponible sur ce serveur (WeasyPrint).",
-        ) from exc
-
-    respond_url = _public_url(_ensure_public_token(quote))
+    quote.valid_until = quote_links.valid_until(quote)
+    pdf = _render_issued_pdf(db, quote, company)
+    token, _ = quote_links.issue_link(quote, now)
+    respond_url = _public_url(token)
+    reserve_email(company.id)
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
         reply_to = company.contact_email or (sender.email if sender else None)
@@ -373,6 +413,7 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
         ) from exc
     except (smtplib.SMTPException, OSError) as exc:
         # Échec d'envoi : statut inchangé
+        db.rollback()
         quote.email_status = "failed"
         db.commit()
         raise HTTPException(
@@ -383,7 +424,7 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
     quote.email_status = "sent"
     quote.sent_pdf = pdf
     quote.status = "sent"
-    quote.sent_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    quote.sent_at = now
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action="a envoyé le devis par e-mail", target=quote.reference,

@@ -52,6 +52,7 @@ CATALOG: list[tuple[str, int]] = [
     ("Mot de passe incorrect", 10017),
     ("Envoi du code impossible", 10018),
     ("L’activation est indisponible", 10019),
+    ("Confirmez votre mot de passe", 10020),
     ("Trop de requêtes", 10429),
     # 11xxx droits
     ("Aucune entreprise active", 11001),
@@ -62,6 +63,7 @@ CATALOG: list[tuple[str, int]] = [
     ("Seul un propriétaire peut modifier un propriétaire", 11006),
     ("Seul un propriétaire peut retirer un propriétaire", 11007),
     ("Compte de démonstration en lecture seule", 11008),
+    ("Opération réservée au propriétaire", 11009),
     # 12xxx abonnement
     ("Quota atteint", 12001),
     ("Fonctionnalité non incluse : passez à l'offre Pro pour personnaliser", 12002),
@@ -94,6 +96,18 @@ CATALOG: list[tuple[str, int]] = [
     ("Le devis doit être validé", 30006),
     ("Seul un brouillon peut être supprimé", 30007),
     ("Mentions obligatoires manquantes", 30008),
+    ("Code de devis incorrect ou expiré", 30009),
+    ("Renseignez votre", 30010),
+    ("Cette version du devis n'est pas archivée", 30011),
+    ("Validez le devis avant de partager", 30012),
+    ("L’original de cette facture doit être archivé", 32001),
+    ("Cette facture est déjà archivée", 32002),
+    ("Fournissez le PDF original de la facture", 32003),
+    ("Cet envoi est déjà pris en charge", 32004),
+    ("Session de chat invalide ou expirée", 40009),
+    ("Limite de messages de cette conversation atteinte", 40010),
+    ("Résiliez l’abonnement Stripe avant la suppression", 12010),
+    ("Le changement d'offre est indisponible", 12011),
     # 31xxx prospects / conversations
     ("Prospect introuvable", 31001),
     ("Prospect déjà converti", 31002),
@@ -124,13 +138,17 @@ def _response(status_code: int, code: int, headers: dict[str, str] | None = None
     return JSONResponse(status_code=status_code, content={"code": code}, headers=headers)
 
 
+def request_route(request: Request) -> str:
+    return getattr(request.scope.get("route"), "path", "<sans-route>")
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = code_for(exc.status_code, exc.detail)
         logger.warning(
-            "error code=%s status=%s %s %s detail=%r",
-            code, exc.status_code, request.method, request.url.path, exc.detail,
+            "error code=%s status=%s %s %s",
+            code, exc.status_code, request.method, request_route(request),
         )
         response = _response(exc.status_code, code, getattr(exc, "headers", None))
         # Mentions manquantes : la liste (libellés fixes, sans donnée saisie) est renvoyée
@@ -146,17 +164,16 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-        # Uniquement l'emplacement et le type : jamais les valeurs saisies.
-        fields = [(".".join(map(str, e.get("loc", ()))), e.get("type")) for e in exc.errors()]
         logger.info(
-            "error code=%s status=422 %s %s fields=%s",
-            VALIDATION_CODE, request.method, request.url.path, fields,
+            "error code=%s status=422 %s %s",
+            VALIDATION_CODE, request.method, request_route(request),
         )
         return _response(422, VALIDATION_CODE)
 
     @app.exception_handler(Exception)
     async def _internal_error(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception(
-            "error code=%s status=500 %s %s", INTERNAL_CODE, request.method, request.url.path
+        logger.error(
+            "error code=%s status=500 %s %s type=%s",
+            INTERNAL_CODE, request.method, request_route(request), type(exc).__name__,
         )
         return _response(500, INTERNAL_CODE)

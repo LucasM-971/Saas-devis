@@ -195,7 +195,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 alembic upgrade head
 python -m scripts.seed
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --no-access-log
 ```
 
 API sur http://localhost:8000 — santé : `/health` et `/health/db`, Swagger : `/docs`.

@@ -16,6 +16,7 @@ email-validator>=2.0
 
 # Sécurité (auth)
 bcrypt>=4.0
+argon2-cffi>=25.1
 PyJWT>=2.10
 
 # LLM (assistant chat)

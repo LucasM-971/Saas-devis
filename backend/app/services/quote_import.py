@@ -9,6 +9,10 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass, field
+from threading import BoundedSemaphore
+
+_CONTACT_LINE = re.compile(r"^(?:client\b|contact\b|adresse\b|e-?mail\b|tél(?:éphone)?\b)", re.IGNORECASE)
+_IMPORT_SLOTS = BoundedSemaphore(2)
 
 # Espaces spéciaux (insécable, fine insécable) rencontrés dans les nombres FR.
 _NBSP = " "
@@ -97,6 +101,23 @@ def _decode_text(content: bytes) -> str:
     return content.decode("utf-8", errors="ignore")
 
 
+MAX_EXTRACTED_CHARS = 100_000
+MAX_PDF_PAGES = 60
+MAX_DOCX_PARTS = 256
+MAX_DOCX_INFLATED_BYTES = 24 * 1024 * 1024
+
+
+def _bounded_text(parts) -> str:
+    result = []
+    length = 0
+    for part in parts:
+        length += len(part) + 1
+        if length > MAX_EXTRACTED_CHARS:
+            raise UnsupportedFile("Document trop complexe pour l'import.")
+        result.append(part)
+    return "\n".join(result)
+
+
 def _extract_pdf(content: bytes) -> str:
     try:
         from pypdf import PdfReader
@@ -104,29 +125,45 @@ def _extract_pdf(content: bytes) -> str:
         raise UnsupportedFile("Lecture PDF indisponible sur ce serveur.") from exc
     try:
         reader = PdfReader(io.BytesIO(content))
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+            raise UnsupportedFile("PDF protégé ou trop volumineux (60 pages maximum).")
+        return _bounded_text(page.extract_text() or "" for page in reader.pages)
+    except UnsupportedFile:
+        raise
     except Exception as exc:
         raise UnsupportedFile("PDF illisible ou protégé.") from exc
 
 
 def _extract_docx(content: bytes) -> str:
+    from zipfile import ZipFile
     try:
         from docx import Document
     except ImportError as exc:  # pragma: no cover - dépendance absente
         raise UnsupportedFile("Lecture DOCX indisponible sur ce serveur.") from exc
     try:
+        with ZipFile(io.BytesIO(content)) as archive:
+            parts = archive.infolist()
+            if (
+                len(parts) > MAX_DOCX_PARTS
+                or sum(part.file_size for part in parts) > MAX_DOCX_INFLATED_BYTES
+                or any(part.flag_bits & 1 for part in parts)
+            ):
+                raise UnsupportedFile("Archive DOCX trop volumineuse ou protégée.")
         doc = Document(io.BytesIO(content))
+    except UnsupportedFile:
+        raise
     except Exception as exc:
         raise UnsupportedFile("DOCX illisible.") from exc
 
-    parts: list[str] = [p.text for p in doc.paragraphs if p.text.strip()]
-    # Cellules jointes par « | » pour garder les colonnes
-    for table in doc.tables:
-        for row in table.rows:
-            cells = [c.text.strip() for c in row.cells]
-            if any(cells):
-                parts.append(" | ".join(cells))
-    return "\n".join(parts)
+    def text_parts():
+        yield from (p.text for p in doc.paragraphs if p.text.strip())
+        for table in doc.tables:
+            for row in table.rows:
+                cells = [cell.text.strip() for cell in row.cells]
+                if any(cells):
+                    yield " | ".join(cells)
+
+    return _bounded_text(text_parts())
 
 
 # ─── Analyse des nombres (formats FR et EN) ────────────────────────────────────
@@ -316,12 +353,13 @@ def _llm_parse(text: str) -> Draft | None:
     """Extraction via le LLM ; renvoie None si indisponible ou en échec."""
     try:
         from app.llm.client import LLMUnavailable, _structured_call
+        from app.llm.privacy import minimize_text
     except ImportError:  # pragma: no cover
         return None
     try:
         data = _structured_call(
             system=_LLM_SYSTEM,
-            messages=[{"role": "user", "content": text[:12000]}],
+            messages=[{"role": "user", "content": minimize_text(text[:12000])}],
             schema=_LLM_SCHEMA,
         )
     except LLMUnavailable:
@@ -367,13 +405,48 @@ def _llm_parse(text: str) -> Draft | None:
 
 def parse_draft(text: str, *, use_llm: bool = True) -> Draft:
     """Analyse le texte en brouillon de devis (IA si possible, sinon heuristique)."""
+    local = _heuristic_parse(text)
     if use_llm:
-        llm = _llm_parse(text)
+        name = local.client_name
+        filtered = "\n".join(line for line in text.splitlines() if not _CONTACT_LINE.match(line.strip()))
+        if name:
+            filtered = re.sub(re.escape(name), "[client masqué]", filtered, flags=re.IGNORECASE)
+        llm = _llm_parse(filtered)
         if llm is not None:
+            llm.client_email = local.client_email
+            llm.client_name = local.client_name or llm.client_name.replace("[client masqué]", "").strip()
             return llm
-    return _heuristic_parse(text)
+    return local
 
 
 def build_draft(filename: str, content: bytes, *, use_llm: bool = True) -> Draft:
     """Extrait le texte du fichier puis en déduit un brouillon de devis."""
     return parse_draft(extract_text(filename, content), use_llm=use_llm)
+
+
+class ImportBusy(RuntimeError):
+    """Les analyseurs locaux sont occupés."""
+
+
+def extract_isolated(filename: str, content: bytes) -> str:
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    if not _IMPORT_SLOTS.acquire(blocking=False):
+        raise ImportBusy
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "app.services.quote_import_worker", filename],
+            input=content, capture_output=True, timeout=8, check=False,
+            cwd=Path(__file__).resolve().parents[2],
+            env={"PATH": os.defpath, "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1"},
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise UnsupportedFile("Analyse du fichier indisponible ou trop longue.") from exc
+    finally:
+        _IMPORT_SLOTS.release()
+    if result.returncode or len(result.stdout) > 4 * MAX_EXTRACTED_CHARS:
+        raise UnsupportedFile("PDF, DOCX ou texte illisible, protégé ou trop complexe.")
+    return result.stdout.decode("utf-8")

@@ -71,6 +71,7 @@ class CompanyUpdateIn(BaseModel):
     checkPayableTo: str | None = Field(default=None, max_length=120)
     paymentLinkUrl: str | None = Field(default=None, max_length=255)
     paymentInstructions: str | None = Field(default=None, max_length=255)
+    paymentPassword: str | None = Field(default=None, max_length=128)
 
 
 class CompanyCreateIn(BaseModel):

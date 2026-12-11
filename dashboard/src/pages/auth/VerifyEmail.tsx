@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Loader2, MailWarning } from 'lucide-react';
 import { AuthCard } from '@/components/AuthCard';
 import { useAuth } from '@/hooks/useAuth';
@@ -7,10 +7,11 @@ import { api, userMessage } from '@/lib/api';
 
 type Status = 'checking' | 'verified' | 'failed' | 'no-token';
 
-// Lien reçu par e-mail : /verify-email?token=… confirme l'adresse du compte.
+// Les anciens liens reçus utilisent encore un paramètre de requête.
 export default function VerifyEmail() {
   const [params] = useSearchParams();
-  const token = params.get('token');
+  const { hash } = useLocation();
+  const token = new URLSearchParams(hash.slice(1)).get('token') ?? params.get('token');
   const { user, refreshSession } = useAuth();
   const [status, setStatus] = useState<Status>(token ? 'checking' : 'no-token');
   const [error, setError] = useState('');

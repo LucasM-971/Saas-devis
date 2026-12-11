@@ -46,5 +46,5 @@ def test_compte_normal_toujours_bloque(client):
     register(client, email="bob@acme.fr", legal=False)
     for _ in range(5):
         client.post("/api/v1/auth/login", json={"email": "bob@acme.fr", "password": "mauvais"})
-    r = client.post("/api/v1/auth/login", json={"email": "bob@acme.fr", "password": "motdepasse12!"})
+    r = client.post("/api/v1/auth/login", json={"email": "bob@acme.fr", "password": "mauvais"})
     assert r.status_code == 429

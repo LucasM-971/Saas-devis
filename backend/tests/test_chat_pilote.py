@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
+from tests.conftest import chat_proof
+
 from app.database import Base, get_db
 from app.llm import client as llm_client
 from app.llm import extractor
@@ -107,14 +109,14 @@ def test_meme_session_uid_chez_deux_entreprises(env, monkeypatch):
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_a, 24))
     resp_a = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_a, "message": "24 m²", "session_uid": session_uid},
+        json={"company_public_id": public_a, "message": "24 m²", "session_uid": session_uid, "session_token": chat_proof(public_a, session_uid)},
     )
     assert resp_a.status_code == 200 and resp_a.json()["outcome"] == "quote"
 
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_b, 10))
     resp_b = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_b, "message": "10 m²", "session_uid": session_uid},
+        json={"company_public_id": public_b, "message": "10 m²", "session_uid": session_uid, "session_token": chat_proof(public_b, session_uid)},
     )
     # Avant le fix : IntegrityError (session_uid unique globalement) → 500.
     assert resp_b.status_code == 200 and resp_b.json()["outcome"] == "quote"
@@ -162,7 +164,7 @@ def test_chat_message_persiste_chaque_tour(env, monkeypatch):
     # Deuxième tour avec le même uid : la conversation est reprise, pas dupliquée.
     resp2 = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "20 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "20 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     )
     assert resp2.status_code == 200 and resp2.json()["session_uid"] == session_uid
 
@@ -209,7 +211,7 @@ def test_double_appel_renvoie_le_meme_brouillon(env, monkeypatch):
     session_uid = str(uuid.uuid4())
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 24))
 
-    payload = {"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid}
+    payload = {"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)}
     first = client.post("/api/v1/chat/quote", json=payload).json()
     second = client.post("/api/v1/chat/quote", json=payload).json()
 
@@ -228,14 +230,14 @@ def test_demande_enrichie_met_a_jour_le_meme_brouillon(env, monkeypatch):
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 24))
     first = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     ).json()
     assert first["quote"]["total"] == 1296.0  # 45 × 24 × 1,20
 
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 30))
     second = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "Finalement 30 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "Finalement 30 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     ).json()
     assert second["quote"]["reference"] == first["quote"]["reference"]
     assert second["quote"]["total"] == 1620.0  # 45 × 30 × 1,20 — MIS À JOUR
@@ -260,7 +262,7 @@ def test_brouillon_retouche_par_artisan_jamais_ecrase(env, monkeypatch):
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 24))
     first = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     ).json()
 
     session = TestingSession()
@@ -272,7 +274,7 @@ def test_brouillon_retouche_par_artisan_jamais_ecrase(env, monkeypatch):
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 30))
     second = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "Finalement 30 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "Finalement 30 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     ).json()
     # Le brouillon retouché est renvoyé TEL QUEL, pas recalculé.
     assert second["quote"]["reference"] == first["quote"]["reference"]
@@ -291,7 +293,7 @@ def test_devis_engage_jamais_ecrase(env, monkeypatch):
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 24))
     client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "24 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     )
 
     session = TestingSession()
@@ -303,7 +305,7 @@ def test_devis_engage_jamais_ecrase(env, monkeypatch):
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 30))
     second = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "30 m²", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "30 m²", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     ).json()
     assert second["outcome"] == "quote" and second["quote"]["total"] == 1296.0
 
@@ -369,7 +371,7 @@ def test_reessai_du_meme_message_ne_duplique_pas_le_tour(env, monkeypatch):
     )
     retry = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse", "session_uid": session_uid, "session_token": chat_proof(public_id, session_uid)},
     )
     assert retry.status_code == 200
 

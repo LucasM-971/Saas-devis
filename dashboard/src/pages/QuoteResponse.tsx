@@ -1,12 +1,12 @@
 // Page publique envoyée au client : consulter, accepter ou refuser son devis.
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { CheckCircle2, FileText, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
-import { api, BASE_URL, userMessage } from '@/lib/api';
+import { api, ApiError, userMessage } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/format';
 
 type CustomerInfo = {
@@ -30,23 +30,34 @@ const EMPTY: Record<keyof CustomerInfo, string> = {
 type PublicQuote = {
   reference: string;
   companyName: string;
-  clientName: string;
   total: number;
   subtotal: number;
   vatRate: number;
   currency: string;
   validUntil: string | null;
-  state: 'pending' | 'accepted' | 'rejected' | 'expired';
+  state: 'pending' | 'accepted' | 'rejected';
   decidedAt: string | null;
   hasPdf: boolean;
-  customer: CustomerInfo;
   lines: { label: string; quantity: number; unit: string; unitPrice: number; total: number }[];
 };
 
 export default function QuoteResponse() {
-  const { token = '' } = useParams();
+  const { token: legacyToken = '' } = useParams();
+  const { hash } = useLocation();
+  const token = hash.slice(1) || legacyToken;
+  return <QuoteResponseForm key={token} token={token} />;
+}
+
+const base = '/api/v1/public/quotes';
+
+type QuoteView = { emailCodeAvailable: boolean; details: PublicQuote | null };
+
+function QuoteResponseForm({ token }: { token: string }) {
   const [quote, setQuote] = useState<PublicQuote | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [notFound, setNotFound] = useState(!token);
+  const [access, setAccess] = useState<QuoteView | null>(null);
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -55,42 +66,41 @@ export default function QuoteResponse() {
   const [info, setInfo] = useState(EMPTY);
   const set = (k: keyof CustomerInfo) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setInfo((prev) => ({ ...prev, [k]: e.target.value }));
-  const infoComplete =
-    (info.firstName.trim() || info.lastName.trim()) && info.address.trim().length > 0;
-  const base = `/api/v1/public/quotes/${encodeURIComponent(token)}`;
-
   useEffect(() => {
+    if (!token) return;
+    let active = true;
     api
-      .get<PublicQuote>(base)
-      .then((q) => {
-        setQuote(q);
-        setInfo({
-          firstName: q.customer.firstName ?? '',
-          lastName: q.customer.lastName ?? '',
-          email: q.customer.email ?? '',
-          phone: q.customer.phone ?? '',
-          address: q.customer.address ?? '',
-          siteAddress: q.customer.siteAddress ?? '',
-        });
-      })
-      .catch(() => setNotFound(true));
-  }, [base]);
+      .post<QuoteView>(`${base}/view`, { token })
+      .then((result) => { if (active) setAccess(result); })
+      .catch((e) => {
+        if (!active) return;
+        if (e instanceof ApiError && e.status === 404) setNotFound(true);
+        else setError(userMessage(e));
+      });
+    return () => { active = false; };
+  }, [token]);
 
-  const decide = async (action: 'accept' | 'reject') => {
+  const act = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      const body =
-        action === 'accept'
-          ? { agreed: true, customer: info }
-          : { reason: reason.trim() || null };
-      setQuote(await api.post<PublicQuote>(`${base}/${action}`, body));
+      await action();
     } catch (e) {
-      setError(userMessage(e));
+      if (e instanceof ApiError && e.status === 404) setNotFound(true);
+      else setError(userMessage(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const credentials = { token, code: code.trim() };
+  const decide = (action: 'accept' | 'reject') => act(async () => {
+    const body = action === 'accept'
+      ? { agreed, customer: Object.fromEntries(Object.entries(info).map(([key, value]) => [key, value.trim() || null])) }
+      : { reason: reason.trim() || null };
+    setQuote(await api.post<PublicQuote>(`${base}/${action}`, { ...body, ...credentials }));
+    setCode('');
+  });
 
   if (notFound) {
     return (
@@ -103,13 +113,45 @@ export default function QuoteResponse() {
       </Shell>
     );
   }
-  if (!quote) return <Shell><p className="text-sm text-slate-500">Chargement…</p></Shell>;
+  if (!access) return <Shell><p className="text-sm text-slate-500">{error ?? 'Chargement…'}</p></Shell>;
+  if (!quote) return (
+    <Shell>
+      <h1 className="text-xl font-semibold text-slate-900">Consulter votre devis</h1>
+      <p className="mt-2 text-sm text-slate-600">
+        {access.emailCodeAvailable
+          ? 'Demandez un code à l’adresse e-mail associée au devis.'
+          : 'Saisissez le code transmis séparément par l’entreprise.'}
+      </p>
+      {access.emailCodeAvailable && (
+        <Button className="mt-4" variant="secondary" disabled={busy} onClick={() => act(async () => {
+          await api.post(`${base}/code`, { token });
+          setCodeSent(true);
+        })}>
+          {codeSent ? 'Envoyer un nouveau code' : 'Recevoir un code par e-mail'}
+        </Button>
+      )}
+      {codeSent && <p role="status" className="mt-2 text-sm text-slate-600">Code envoyé. Il expire dans 15 minutes.</p>}
+      <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => {
+        event.preventDefault();
+        void act(async () => {
+          const result = await api.post<QuoteView>(`${base}/view`, credentials);
+          setQuote(result.details);
+        });
+      }}>
+        <Field label="Code d’accès" htmlFor="quote-code">
+          <Input id="quote-code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false}
+            value={code} onChange={(event) => setCode(event.target.value)} maxLength={64} />
+        </Field>
+        <Button type="submit" disabled={!code.trim()} loading={busy}>Ouvrir le devis</Button>
+      </form>
+      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+    </Shell>
+  );
 
   return (
     <Shell>
       <p className="text-sm font-medium text-brand-600">{quote.companyName}</p>
       <h1 className="mt-1 text-xl font-semibold text-slate-900">Devis {quote.reference}</h1>
-      {quote.clientName && <p className="mt-1 text-sm text-slate-500">Pour {quote.clientName}</p>}
 
       <table className="mt-6 w-full text-sm">
         <thead>
@@ -136,15 +178,22 @@ export default function QuoteResponse() {
       {quote.validUntil && (
         <p className="mt-1 text-xs text-slate-500">Valable jusqu'au {formatDate(quote.validUntil)}</p>
       )}
-      {quote.hasPdf && (
-        <a
-          href={`${BASE_URL}${base}/pdf`}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-brand-600 hover:text-brand-700"
-        >
-          <FileText className="size-4" /> Voir le devis complet (PDF)
-        </a>
+      {quote.hasPdf && quote.state === 'pending' && (
+        <Button className="mt-4" variant="secondary" disabled={busy}
+          onClick={() => act(() => api.download(`${base}/pdf`, `devis-${quote.reference}.pdf`, credentials))}>
+          <FileText className="size-4" /> Télécharger le devis complet
+        </Button>
+      )}
+      {access.emailCodeAvailable && quote.state === 'pending' && (
+        <Button className="mt-4 ml-2" variant="ghost" disabled={busy} onClick={() => {
+          setQuote(null);
+          setCode('');
+          setCodeSent(false);
+          setRejecting(false);
+          setError(null);
+        }}>
+          Saisir un nouveau code
+        </Button>
       )}
 
       <div className="mt-8 border-t border-slate-200 pt-6">
@@ -159,17 +208,11 @@ export default function QuoteResponse() {
             Vous avez refusé ce devis. Merci pour votre réponse.
           </Result>
         )}
-        {quote.state === 'expired' && (
-          <Result icon={<XCircle className="size-5 text-slate-500" />}>
-            La durée de validité de ce devis est dépassée. Contactez {quote.companyName} pour un
-            devis à jour.
-          </Result>
-        )}
         {quote.state === 'pending' && !rejecting && (
           <>
             <h2 className="text-sm font-semibold text-slate-900">Vos coordonnées</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Vérifiez-les ou complétez-les : elles figureront sur le devis accepté.
+              Complétez ou corrigez les informations nécessaires à l’attestation.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Prénom" htmlFor="c-firstName">
@@ -178,14 +221,14 @@ export default function QuoteResponse() {
               <Field label="Nom" htmlFor="c-lastName">
                 <Input id="c-lastName" value={info.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={100} />
               </Field>
-              <Field label="E-mail" htmlFor="c-email">
+              {!access.emailCodeAvailable && <Field label="E-mail de confirmation" htmlFor="c-email">
                 <Input id="c-email" type="email" value={info.email} onChange={set('email')} autoComplete="email" maxLength={255} />
-              </Field>
+              </Field>}
               <Field label="Téléphone" htmlFor="c-phone">
                 <Input id="c-phone" type="tel" value={info.phone} onChange={set('phone')} autoComplete="tel" maxLength={30} />
               </Field>
               <div className="sm:col-span-2">
-                <Field label="Adresse" required htmlFor="c-address">
+                <Field label="Adresse" htmlFor="c-address">
                   <Input id="c-address" value={info.address} onChange={set('address')} autoComplete="street-address" maxLength={255} placeholder="N°, rue, code postal, ville" />
                 </Field>
               </div>
@@ -203,7 +246,7 @@ export default function QuoteResponse() {
               label={`Bon pour accord : j'accepte le devis ${quote.reference} d'un montant de ${formatCurrency(quote.total)} TTC et ses conditions.`}
             />
             <div className="mt-4 flex flex-wrap gap-3">
-              <Button disabled={!agreed || !infoComplete} loading={busy} onClick={() => decide('accept')}>
+              <Button disabled={!agreed} loading={busy} onClick={() => decide('accept')}>
                 Valider et accepter
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>

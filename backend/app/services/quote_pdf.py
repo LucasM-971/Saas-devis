@@ -8,6 +8,7 @@ toujours présentes, même si le modèle les masque dans l'aperçu du dashboard.
 import html as html_lib
 import re
 from decimal import Decimal
+from io import BytesIO
 
 from app.models import Company, Quote
 from app.services.pricing_engine import compute_discount, compute_vat_breakdown
@@ -366,3 +367,35 @@ def render_quote_pdf(quote: Quote, company: Company, template: dict | None = Non
     return HTML(
         string=render_quote_html(quote, company, template), url_fetcher=_data_only_fetcher()
     ).write_pdf()
+
+
+def render_quote_acceptance_pdf(quote: Quote) -> bytes:
+    """Reprend les pages présentées et ajoute une attestation avec les coordonnées confirmées."""
+    try:
+        from pypdf import PdfWriter
+        from weasyprint import HTML
+
+        name = " ".join(p for p in (quote.customer_first_name, quote.customer_last_name) if p)
+        details = "".join(
+            f"<p>{label} : {_esc(value)}</p>"
+            for label, value in (
+                ("Client", name), ("Adresse", quote.customer_address),
+                ("Chantier", quote.site_address), ("E-mail", quote.customer_email),
+                ("Téléphone", quote.customer_phone),
+            )
+            if value
+        )
+        attestation = HTML(
+            string=f"""<!doctype html><html lang="fr"><meta charset="utf-8">
+            <h1>Acceptation du devis {_esc(quote.reference)}</h1>
+            <p>Bon pour accord enregistré le {quote.customer_decision_at:%d/%m/%Y à %H:%M} UTC.</p>
+            {details}</html>""",
+            url_fetcher=_data_only_fetcher(),
+        ).write_pdf()
+        with PdfWriter() as writer, BytesIO() as output:
+            writer.append(BytesIO(quote.sent_pdf))
+            writer.append(BytesIO(attestation))
+            writer.write(output)
+            return output.getvalue()
+    except Exception as exc:
+        raise PdfUnavailable("Rendu de l'attestation indisponible") from exc

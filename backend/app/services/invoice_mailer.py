@@ -3,21 +3,23 @@
 import html as html_lib
 
 from app.email.sender import render_template, send_email
-from app.models import Company, Invoice
-from app.services.payment_info import online_payment_url, payment_lines
+from app.models import Invoice
 from app.services.quote_mailer import _eur
 
 
 def send_invoice_email(
     invoice: Invoice,
-    company: Company,
-    pdf: bytes,
     *,
     to: str,
     reply_to: str | None = None,
     reminder: bool = False,
 ) -> None:
     """`reminder` : relance d'une facture échue (ton de rappel, objet « Rappel »)."""
+    snapshot = invoice.document_snapshot
+    pdf = invoice.document_pdf
+    if snapshot is None or pdf is None:
+        raise ValueError("Facture sans exemplaire archivé")
+    company_name = snapshot["company_name"]
     is_deposit = invoice.kind == "deposit"
     kind_label = "facture d'acompte" if is_deposit else "facture"
     reference = html_lib.escape(invoice.reference)
@@ -32,9 +34,12 @@ def send_invoice_email(
             "Si le paiement a été effectué entre-temps, merci de ne pas tenir compte de ce message."
         )
     else:
+        payment_status = (
+            " Cette facture est acquittée." if invoice.status == "paid" else ""
+        )
         intro = (
             f"Veuillez trouver en pièce jointe votre {kind_label} <strong>{reference}</strong>, "
-            f"d'un montant de <strong>{amount}</strong> TTC."
+            f"d'un montant de <strong>{amount}</strong> TTC.{payment_status}"
         )
     due_block = ""
     if invoice.due_on and not reminder:
@@ -43,14 +48,14 @@ def send_invoice_email(
             f"<strong>{invoice.due_on.strftime('%d/%m/%Y')}</strong>.</p>"
         )
     payment_block = ""
-    lines = payment_lines(company)
+    lines = snapshot["payment_lines"] if invoice.status == "issued" else []
     if lines:
         items = "".join(f'<li style="margin:0 0 4px;">{html_lib.escape(line)}</li>' for line in lines)
         payment_block = (
             '<p style="margin:0 0 6px;font-weight:bold;">Comment régler</p>'
             f'<ul style="margin:0 0 16px;padding-left:18px;color:#334155;font-size:14px;">{items}</ul>'
         )
-    url = online_payment_url(company)
+    url = snapshot["payment_link"] if invoice.status == "issued" else None
     if url:
         payment_block += (
             f'<p style="margin:0 0 16px;"><a href="{html_lib.escape(url, quote=True)}" '
@@ -65,7 +70,7 @@ def send_invoice_email(
         )
     html = render_template(
         "invoice_to_client.html",
-        company_name=html_lib.escape(company.name),
+        company_name=html_lib.escape(company_name),
         client_name=html_lib.escape(invoice.customer_name or "client"),
         intro=intro,
         due_block=due_block,
@@ -77,7 +82,7 @@ def send_invoice_email(
         title = "Rappel : " + title[0].lower() + title[1:]
     send_email(
         to=to,
-        subject=f"{title} {invoice.reference} — {company.name}",
+        subject=f"{title} {invoice.reference} — {company_name}",
         html=html,
         attachments=[(f"facture-{invoice.reference}.pdf", pdf, "application/pdf")],
         reply_to=reply_to,

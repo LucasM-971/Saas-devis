@@ -31,10 +31,14 @@ def _sub(company_id, plan="pro", status="active", sub_id="sub_1"):
     }
 
 
-def _send(client, monkeypatch, etype, obj):
+def _send(client, monkeypatch, etype, obj, *, event_id=None, live=None):
+    from uuid import uuid4
+
+    event_id = event_id or str(uuid4())
+    monkeypatch.setattr(stripe_billing.stripe.Subscription, "retrieve", lambda *a, **kw: live or obj)
     monkeypatch.setattr(
         stripe_billing, "parse_event",
-        lambda payload, sig: {"type": etype, "data": {"object": obj}},
+        lambda payload, sig: {"id": event_id, "type": etype, "data": {"object": obj}},
     )
     return client.post("/api/v1/billing/webhook", content=b"{}", headers={"Stripe-Signature": "t"})
 
@@ -102,6 +106,18 @@ def test_webhook_impaye_repasse_a_gratuit(client, stripe_on, monkeypatch):
     cid = _company_id(client, headers)
     _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "pro"))
     _send(client, monkeypatch, "customer.subscription.updated", _sub(cid, "pro", status="unpaid"))
+    assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "gratuit"
+
+
+def test_webhook_en_retard_et_deduplique(client, stripe_on, monkeypatch):
+    headers = register(client)
+    company = _company_id(client, headers)
+    old = _sub(company, plan="pro")
+    current = _sub(company, plan="pro", status="canceled")
+    assert _send(client, monkeypatch, "customer.subscription.updated", old,
+                 event_id="evt_retard", live=current).status_code == 200
+    assert _send(client, monkeypatch, "customer.subscription.updated", old,
+                 event_id="evt_retard").status_code == 200
     assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "gratuit"
 
 

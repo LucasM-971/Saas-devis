@@ -42,7 +42,9 @@ def _covered_by_multi_company_plan(db: Session, company: Company) -> bool:
         .join(mine, (mine.user_id == theirs.user_id) & (mine.role == "owner"))
         .where(
             mine.company_id == company.id,
+            mine.status == "active",
             theirs.role == "owner",
+            theirs.status == "active",
             Company.id != company.id,
             Company.is_active.is_(True),
             Company.subscription_status.in_(ACCESS_STATUSES),

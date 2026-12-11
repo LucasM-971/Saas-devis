@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, SESSION_EXPIRED_EVENT } from '@/lib/api';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ACTIVE_COMPANY_KEY, ApiError, api, SESSION_EXPIRED_EVENT, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
 import type { Company, Membership, PaymentMethod, Plan, Role, User } from '@/types';
 import type { TradeId } from '@/lib/trades';
 import { AuthContext, type AuthContextValue, type LoginResponse, type NewCompanyInput } from './auth-context';
 
-const STORAGE_KEY = 'quotra-auth';
 // Compte démo public en lecture seule.
 const DEMO_CREDENTIALS = { email: 'demo@quotra.com', password: 'demo1234' };
 
@@ -53,7 +53,7 @@ type MeResponse = {
   memberships: { company: ApiCompany; role: Role }[];
 };
 
-type Persisted = { token: string; user: User; memberships: Membership[]; activeCompanyId: string };
+type Session = { user: User; memberships: Membership[]; activeCompanyId: string };
 
 function toCompany(c: ApiCompany): Company {
   return {
@@ -90,30 +90,30 @@ function toCompany(c: ApiCompany): Company {
   };
 }
 
-function load(): Persisted | null {
+function preferredCompany(): string | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Persisted) : null;
+    return localStorage.getItem(ACTIVE_COMPANY_KEY);
   } catch {
     return null;
   }
 }
 
-// Authentification réelle contre l'API (token JWT + profil /me, persistés en localStorage).
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<Persisted | null>(() => load());
+  const [state, setState] = useState<Session | null>(null);
+  const [initializing, setInitializing] = useState(true);
+  const sessionLoad = useRef(0);
 
-  const persist = useCallback((next: Persisted | null) => {
+  const persist = useCallback((next: Session | null) => {
     setState(next);
-    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(STORAGE_KEY);
+    if (next) localStorage.setItem(ACTIVE_COMPANY_KEY, next.activeCompanyId);
+    else localStorage.removeItem(ACTIVE_COMPANY_KEY);
   }, []);
 
-  // Charge /me ; `keepActive` conserve l'entreprise active.
   const loadSession = useCallback(
-    async (token: string, keepActive?: string | null) => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ token }));
+    async (keepActive: string | null = preferredCompany()) => {
+      const currentLoad = ++sessionLoad.current;
       const me = await api.get<MeResponse>('/api/v1/auth/me');
+      if (sessionLoad.current !== currentLoad) return;
       const user: User = {
         id: String(me.id),
         name: [me.first_name, me.last_name].filter(Boolean).join(' ') || me.email,
@@ -130,15 +130,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (keepActive && memberships.some((m) => m.company.id === keepActive) && keepActive) ||
         memberships[0]?.company.id ||
         '';
-      persist({ token, user, memberships, activeCompanyId });
+      persist({ user, memberships, activeCompanyId });
     },
     [persist],
   );
 
   const handleLoginResponse = useCallback(async (response: LoginResponse) => {
     if (response.two_factor_required && response.challenge_token) return response.challenge_token;
-    if (!response.access_token) throw new Error('Impossible d’ouvrir la session.');
-    await loadSession(response.access_token);
+    await loadSession();
     return null;
   }, [loadSession]);
 
@@ -151,24 +150,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const verifyLoginCode = useCallback(async (challengeToken: string, code: string) => {
-    const response = await api.post<LoginResponse>('/api/v1/auth/login/2fa', {
+    await api.post<LoginResponse>('/api/v1/auth/login/2fa', {
       challenge_token: challengeToken,
       code,
     });
-    if (!response.access_token) throw new Error('Impossible d’ouvrir la session.');
-    await loadSession(response.access_token);
+    await loadSession();
   }, [loadSession]);
 
   const register = useCallback(
     async ({ email, password }: { email: string; password: string }) => {
-      const { access_token } = await api.post<{ access_token: string }>('/api/v1/auth/register', {
+      await api.post('/api/v1/auth/register', {
         email,
         password,
         company_name: PLACEHOLDER_COMPANY_NAME,
         // Le formulaire bloque sans la case cochée ; le serveur trace version + date.
         accept_terms: true,
       });
-      await loadSession(access_token);
+      await loadSession();
     },
     [loadSession],
   );
@@ -194,31 +192,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     throw new Error('Accès dev indisponible en production');
   }, [login]);
 
-  const refreshSession = useCallback(async () => {
-    const current = load();
-    if (current?.token) await loadSession(current.token, current.activeCompanyId);
-  }, [loadSession]);
+  const refreshSession = useCallback(async () => loadSession(), [loadSession]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/api/v1/auth/logout');
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) {
+        toast.error(userMessage(error));
+        return false;
+      }
+    }
+    sessionLoad.current++;
     persist(null);
+    return true;
   }, [persist]);
 
-  // Token expiré ou invalide côté API : on ferme la session au lieu d'afficher
-  // « Réessayer » ; ProtectedRoute redirige alors vers /login.
+  useEffect(() => {
+    localStorage.removeItem('quotra-auth');
+    void loadSession().catch(() => undefined).finally(() => setInitializing(false));
+  }, [loadSession]);
+
   useEffect(() => {
     const onExpired = () => {
-      if (load()?.token) persist(null);
+      sessionLoad.current++;
+      persist(null);
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, [persist]);
 
   const switchCompany = useCallback((companyId: string) => {
-    // Miroir dans quotra-auth pour l'en-tête X-Company-Id des appels API.
     setState((prev) => {
       if (!prev) return prev;
       const next = { ...prev, activeCompanyId: companyId };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(ACTIVE_COMPANY_KEY, companyId);
       return next;
     });
   }, []);
@@ -232,8 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         contactPhone: input.contactPhone?.trim() || null,
       });
       // Recharge les appartenances puis bascule sur le nouvel espace.
-      const current = load();
-      if (current?.token) await loadSession(current.token, created.id);
+      await loadSession(created.id);
       return toCompany(created);
     },
     [loadSession],
@@ -248,7 +255,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       memberships,
       activeCompanyId: activeMembership?.company.id ?? null,
       activeMembership,
-      isAuthenticated: Boolean(state?.token && state?.user),
+      isAuthenticated: Boolean(state?.user),
+      initializing,
       isDemo: state?.user?.email === DEMO_CREDENTIALS.email,
       login,
       handleLoginResponse,
@@ -261,7 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       addCompany,
       refreshSession,
     };
-  }, [state, login, handleLoginResponse, verifyLoginCode, register, loginAsDev, loginAsDemo, logout, switchCompany, addCompany, refreshSession]);
+  }, [state, initializing, login, handleLoginResponse, verifyLoginCode, register, loginAsDev, loginAsDemo, logout, switchCompany, addCompany, refreshSession]);
 
   return <AuthContext value={value}>{children}</AuthContext>;
 }

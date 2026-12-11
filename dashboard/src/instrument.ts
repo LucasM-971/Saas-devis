@@ -1,10 +1,3 @@
-import { useEffect } from 'react';
-import {
-  createRoutesFromChildren,
-  matchRoutes,
-  useLocation,
-  useNavigationType,
-} from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 
 // Sentry : activé seulement si VITE_SENTRY_DSN est fourni au build (comme SENTRY_DSN côté API).
@@ -26,20 +19,18 @@ if (dsn) {
       httpBodies: [],
       urlQueryParams: false,
     },
-    integrations: [
-      Sentry.reactRouterV7BrowserTracingIntegration({
-        useEffect,
-        useLocation,
-        useNavigationType,
-        createRoutesFromChildren,
-        matchRoutes,
-      }),
-      // Replay uniquement autour d'une erreur, texte, saisies et médias masqués.
-      Sentry.replayIntegration({ maskAllText: true, maskAllInputs: true, blockAllMedia: true }),
-    ],
-    // Toutes les traces en local, 10 % en production.
-    tracesSampleRate: import.meta.env.DEV ? 1.0 : 0.1,
-    replaysSessionSampleRate: 0,
-    replaysOnErrorSampleRate: 1.0,
+    integrations: (defaults) => defaults.filter(({ name }) => name !== 'Breadcrumbs'),
+    beforeSend(event) {
+      if (/^\/(?:d(?:\/|$)|reset-password\/?$|verify-email\/?$|accept-invite\/?$)/i.test(location.pathname)) {
+        return null;
+      }
+      delete event.request;
+      delete event.breadcrumbs;
+      delete event.extra;
+      delete event.transaction;
+      delete event.message;
+      event.exception?.values?.forEach((value) => { delete value.value; });
+      return event;
+    },
   });
 }

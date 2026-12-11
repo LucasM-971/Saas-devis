@@ -1,6 +1,7 @@
 """Fixtures partagées : client API branché sur la base MySQL de test."""
 
 import os
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,11 @@ from app.core.rate_limit import reset_all_limiters
 from app.core.security import create_email_verification_token
 from app.database import Base, get_db
 from app.main import app
+from app.services.chat_sessions import session_proof
+
+
+def chat_proof(public_id: str, uid: str) -> str:
+    return session_proof(public_id, uid, int(time.time()) + 600)
 
 TEST_URL = os.environ.get(
     "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
@@ -42,6 +48,12 @@ def _sans_stripe(monkeypatch):
     monkeypatch.setattr(settings, "stripe_webhook_secret", "")
 
 
+# Aucun envoi réel : le .env local peut configurer un SMTP.
+@pytest.fixture(autouse=True)
+def _emails_console(monkeypatch):
+    monkeypatch.setattr(settings, "email_mode", "console")
+
+
 # Clé d'au moins 32 octets : PyJWT avertit en dessous pour HS256, et le .env local
 # peut contenir une clé de dev plus courte.
 @pytest.fixture(autouse=True)
@@ -67,7 +79,7 @@ def drop_test_tables(engine) -> None:
 
 
 @pytest.fixture
-def db_sessionmaker():
+def db_sessionmaker(monkeypatch):
     try:
         engine = make_test_engine()
         engine.connect().close()
@@ -76,6 +88,7 @@ def db_sessionmaker():
 
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr("app.database.LimitSession", TestingSession)
     yield TestingSession
     drop_test_tables(engine)
 

@@ -21,6 +21,7 @@ export type AuthContextValue = {
   activeCompanyId: string | null;
   activeMembership: Membership | null;
   isAuthenticated: boolean;
+  initializing?: boolean;
   // Session ouverte sur le compte démo public (fermée en revenant à l'accueil).
   isDemo: boolean;
   login: (email: string, password: string) => Promise<string | null>;
@@ -31,7 +32,7 @@ export type AuthContextValue = {
   loginAsDev: () => Promise<void>;
   // Compte de démonstration public en lecture seule (parcours /demo).
   loginAsDemo: () => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<boolean>;
   switchCompany: (companyId: string) => void;
   // Crée un nouvel espace entreprise via l'API et bascule dessus.
   addCompany: (input: NewCompanyInput) => Promise<Company>;

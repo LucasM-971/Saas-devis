@@ -40,6 +40,7 @@ class ChatRequest(BaseModel):
     history: list[HistoryMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
     # Absent → généré par le serveur
     session_uid: str | None = Field(default=None, max_length=36)
+    session_token: str | None = Field(default=None, max_length=100)
 
 
 # Entrées de l'aperçu : mêmes plafonds que la configuration publiée (WidgetSettingsIn),
@@ -75,6 +76,7 @@ class ChatResponse(BaseModel):
     contact_form: bool = False
     # null pour l'aperçu
     session_uid: str | None = None
+    session_token: str | None = None
 
 
 # ─── Extraction structurée ───

@@ -112,8 +112,10 @@ def test_compte_bloque_apres_5_echecs(client):
     for _ in range(5):
         r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "mauvais"})
         assert r.status_code == 401
-    r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "motdepasse12!"})
+    r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "mauvais"})
     assert r.status_code == 429
+    recovered = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "motdepasse12!"})
+    assert recovered.status_code == 200 and recovered.json()["two_factor_required"]
     assert r.json()["code"] == 10010
 
 

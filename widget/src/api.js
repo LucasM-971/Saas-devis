@@ -14,6 +14,9 @@ export function createApi(baseUrl) {
   }
 
   return {
+    startSession(companyPublicId) {
+      return postJSON('/api/v1/chat/session', { company_public_id: companyPublicId });
+    },
     // Configuration publique de l'entreprise (apparence + base de connaissances).
     async getConfig(publicId) {
       const res = await fetch(base + '/api/v1/chat/config/' + encodeURIComponent(publicId));
@@ -29,10 +32,11 @@ export function createApi(baseUrl) {
       return postJSON('/api/v1/chat/quote', payload);
     },
     // Photo du chantier (multipart) ; renvoie le statut HTTP pour distinguer la limite atteinte.
-    async sendPhoto({ company_public_id, session_uid, blob, reply }) {
+    async sendPhoto({ company_public_id, session_uid, session_token, blob, reply }) {
       const form = new FormData();
       form.append('company_public_id', company_public_id);
       form.append('session_uid', session_uid);
+      form.append('session_token', session_token);
       form.append('reply', reply ? 'true' : 'false');
       form.append('file', blob, 'photo.jpg');
       const res = await fetch(base + '/api/v1/chat/photo', { method: 'POST', body: form });

@@ -6,23 +6,25 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, File, Form, Header, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import ActiveMembership, DbSession
+from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
 from app.models import Company, Invoice, Quote, User
 from app.services import audit_service
 from app.services.invoice_mailer import send_invoice_email
 from app.services.invoice_pdf import previous_deposits, render_invoice_pdf
-from app.services.permissions import require_verified_email, require_writer
+from app.services.payment_info import online_payment_url, payment_lines
+from app.services.permissions import require_owner_password, require_verified_email, require_writer
 from app.services.quote_pdf import PdfUnavailable
-from app.services.send_caps import assert_quote_send_cap
+from app.services.send_caps import reserve_email
 
 router = APIRouter(prefix="/api/v1/invoices", tags=["invoices"])
+MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
 
 
 class InvoiceOut(BaseModel):
@@ -43,6 +45,7 @@ class InvoiceOut(BaseModel):
     sentTo: str | None = None
     reminderCount: int = 0
     lastReminderAt: str | None = None
+    documentArchived: bool
 
 
 class InvoiceCreate(BaseModel):
@@ -86,30 +89,31 @@ def _serialize(
         dueOn=invoice.due_on.isoformat() if invoice.due_on else None,
         paidOn=invoice.paid_on.isoformat() if invoice.paid_on else None,
         notes=invoice.notes,
-        clientEmail=client_email,
+        clientEmail=(invoice.document_snapshot or {}).get("client_email", client_email),
         sentAt=invoice.sent_at.isoformat() if invoice.sent_at else None,
         sentTo=invoice.sent_to,
         reminderCount=invoice.reminder_count or 0,
         lastReminderAt=invoice.last_reminder_at.isoformat() if invoice.last_reminder_at else None,
+        documentArchived=invoice.document_snapshot is not None,
     )
 
 
 # Prochaine référence FAC-<année>-NNNN, sans trou (verrou sur l'entreprise).
 def _next_reference(db: Session, company_id: int) -> str:
-    db.execute(select(Company.id).where(Company.id == company_id).with_for_update())
     prefix = f"FAC-{date.today().year}-"
     refs = db.scalars(
         select(Invoice.reference).where(
             Invoice.company_id == company_id, Invoice.reference.like(f"{prefix}%")
-        )
+        ).with_for_update()
     ).all()
     max_n = max((int(m.group(1)) for r in refs if (m := re.search(r"-(\d+)$", r))), default=0)
     return f"{prefix}{max_n + 1:04d}"
 
 
-def _get_invoice(db: Session, invoice_id: int, company_id: int) -> Invoice:
-    invoice = db.get(Invoice, invoice_id)
-    if invoice is None or invoice.company_id != company_id:
+def _get_invoice(db: Session, invoice_id: int, company_id: int, *, lock: bool = False) -> Invoice:
+    statement = select(Invoice).where(Invoice.id == invoice_id, Invoice.company_id == company_id)
+    invoice = db.scalar(statement.with_for_update() if lock else statement)
+    if invoice is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Facture introuvable")
     return invoice
 
@@ -139,7 +143,10 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
         quote_id = int(body.quoteId)
     except ValueError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Devis introuvable") from None
-    quote = db.get(Quote, quote_id)
+    company = db.get(Company, membership.company_id, with_for_update=True)
+    quote = db.scalar(select(Quote).where(
+        Quote.id == quote_id, Quote.company_id == membership.company_id
+    ).with_for_update())
     if quote is None or quote.company_id != membership.company_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Devis introuvable")
     if quote.status != "accepted":
@@ -151,7 +158,7 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
     already = db.scalars(
         select(Invoice.amount).where(
             Invoice.quote_id == quote.id, Invoice.status != "cancelled"
-        )
+        ).with_for_update()
     ).all()
     amount = Decimal(str(body.amount)).quantize(Decimal("0.01"))
     remaining = Decimal(quote.total or 0) - sum(already, Decimal(0))
@@ -179,6 +186,14 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
     )
     db.add(invoice)
     db.flush()
+    invoice.document_pdf = _render_document(db, invoice, company, quote)
+    invoice.document_snapshot = {
+        "company_name": company.name,
+        "client_email": quote.customer_email,
+        "reply_to": company.contact_email,
+        "payment_lines": payment_lines(company),
+        "payment_link": online_payment_url(company),
+    }
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action=f"a émis la facture {invoice.reference} pour le devis", target=quote.reference,
@@ -194,7 +209,8 @@ def update_invoice_status(
     invoice_id: int, body: InvoiceStatusUpdate, db: DbSession, membership: ActiveMembership
 ) -> InvoiceOut:
     require_writer(membership)
-    invoice = _get_invoice(db, invoice_id, membership.company_id)
+    db.execute(select(Company.id).where(Company.id == membership.company_id).with_for_update())
+    invoice = _get_invoice(db, invoice_id, membership.company_id, lock=True)
     target = _STATUS_TO_EN[body.status]
     if target not in _TRANSITIONS[invoice.status]:
         raise HTTPException(status.HTTP_409_CONFLICT, "Changement de statut impossible")
@@ -211,8 +227,7 @@ def update_invoice_status(
     return _serialize_with_quote(db, invoice)
 
 
-# PDF de la facture, régénéré à la demande depuis la facture et son devis.
-def build_pdf(db: Session, invoice: Invoice, company: Company, quote: Quote | None) -> bytes:
+def _render_document(db: Session, invoice: Invoice, company: Company, quote: Quote) -> bytes:
     previous = previous_deposits(db, invoice, quote)
     try:
         return render_invoice_pdf(
@@ -228,41 +243,81 @@ def build_pdf(db: Session, invoice: Invoice, company: Company, quote: Quote | No
 @router.get("/{invoice_id}/pdf")
 def invoice_pdf(invoice_id: int, db: DbSession, membership: ActiveMembership) -> Response:
     invoice = _get_invoice(db, invoice_id, membership.company_id)
-    company = db.get(Company, membership.company_id)
-    quote = db.get(Quote, invoice.quote_id) if invoice.quote_id else None
-    pdf = build_pdf(db, invoice, company, quote)
+    pdf = _archived_pdf(invoice)
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{invoice.reference}.pdf"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{invoice.reference}.pdf"',
+            "Cache-Control": "no-store",
+        },
     )
+
+
+def _archived_pdf(invoice: Invoice) -> bytes:
+    if not invoice.document_snapshot or invoice.document_pdf is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "L’original de cette facture doit être archivé")
+    return invoice.document_pdf
+
+
+@router.post("/archive/{invoice_id}", response_model=InvoiceOut)
+def archive_legacy_invoice(
+    invoice_id: int, db: DbSession, membership: ActiveMembership, user: CurrentUser,
+    file: UploadFile = File(...), password: str = Form(max_length=128),
+) -> InvoiceOut:
+    require_owner_password(membership, user, password)
+    invoice = _get_invoice(db, invoice_id, membership.company_id, lock=True)
+    if invoice.document_snapshot is not None or invoice.document_pdf is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette facture est déjà archivée")
+    pdf = file.file.read(MAX_ARCHIVE_BYTES + 1)
+    if len(pdf) > MAX_ARCHIVE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Fichier trop volumineux")
+    if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Fournissez le PDF original de la facture")
+    company = db.get(Company, membership.company_id)
+    quote = db.get(Quote, invoice.quote_id) if invoice.quote_id else None
+    invoice.document_pdf = pdf
+    invoice.document_snapshot = {
+        "company_name": company.name,
+        "client_email": invoice.sent_to or (quote.customer_email if quote else None),
+        "reply_to": company.contact_email,
+        "payment_lines": [],
+        "payment_link": None,
+    }
+    audit_service.record(
+        db, company_id=company.id, type_="quote", actor_user_id=user.id,
+        action="a archivé l'original de la facture", target=invoice.reference,
+    )
+    db.commit()
+    return _serialize_with_quote(db, invoice)
 
 
 # Envoie la facture (PDF joint) au client. Renvoi possible : sert aussi de relance.
 @router.post("/{invoice_id}/send", response_model=InvoiceOut)
 def send_invoice(
-    invoice_id: int, body: InvoiceSend, db: DbSession, membership: ActiveMembership
+    invoice_id: int, body: InvoiceSend, db: DbSession, membership: ActiveMembership,
+    idempotency_key: str | None = Header(default=None, max_length=128),
 ) -> InvoiceOut:
     require_writer(membership)
     sender = db.get(User, membership.user_id)
     require_verified_email(sender)
-    invoice = _get_invoice(db, invoice_id, membership.company_id)
+    invoice = _get_invoice(db, invoice_id, membership.company_id, lock=True)
     if invoice.status == "cancelled":
         raise HTTPException(status.HTTP_409_CONFLICT, "Une facture annulée ne s'envoie pas.")
     quote = db.get(Quote, invoice.quote_id) if invoice.quote_id else None
-    to = body.to or (quote.customer_email if quote else None)
+    _archived_pdf(invoice)
+    to = body.to or invoice.sent_to or invoice.document_snapshot["client_email"]
     if not to:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Aucun e-mail client : renseignez l'adresse du destinataire.",
         )
     company = db.get(Company, membership.company_id)
-    assert_quote_send_cap(db, company.id)
-    pdf = build_pdf(db, invoice, company, quote)
+    reserve_email(company.id, idempotency_key=f"invoice:{invoice.id}:{idempotency_key}" if idempotency_key else None)
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
-        reply_to = company.contact_email or (sender.email if sender else None)
-        send_invoice_email(invoice, company, pdf, to=to, reply_to=reply_to)
+        reply_to = invoice.document_snapshot["reply_to"] or sender.email
+        send_invoice_email(invoice, to=to, reply_to=reply_to)
     except EmailNotConfigured as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,

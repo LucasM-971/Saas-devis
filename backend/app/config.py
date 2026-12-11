@@ -9,8 +9,8 @@ class Settings(BaseSettings):
     secret_key: str = "change-me"
     # "dev" ou "prod" ; en prod, les comptes seedés à privilèges ont un mot de passe aléatoire
     environment: str = "dev"
-    # Session de 12 h (recommandation CNIL : durée limitée, révocable via token_version).
-    access_token_expire_minutes: int = 60 * 12
+    access_token_expire_minutes: int = 60
+    privileged_session_minutes: int = 30
     # Fournisseur LLM : "anthropic" (défaut), "gemini", "mistral" ou "ollama" (local).
     llm_provider: str = "anthropic"
     anthropic_api_key: str = ""
@@ -25,14 +25,15 @@ class Settings(BaseSettings):
     # Compte de démonstration public (identifiants affichés sur la landing) :
     # lecture seule côté serveur et jamais bloqué par les échecs de connexion.
     demo_account_email: str = "demo@quotra.com"
-    # Console d'administration de la plateforme (/admin) : e-mails autorisés, séparés
-    # par des virgules. Vide = console désactivée (404 pour tout le monde).
-    superadmin_emails: str = ""
+    # Identifiants internes des comptes provisionnés pour la console plateforme.
+    superadmin_user_ids: str = ""
     # Limitation de débit des endpoints publics / auth (désactivable en local).
     rate_limit_enabled: bool = True
+    rate_limit_storage: str = "memory"
     # Plafond d'appels IA par entreprise sur 24 h glissantes (chat public, aperçu,
     # import) : borne la facture même si les requêtes viennent de milliers d'IP.
     llm_daily_calls_per_company: int = 1000
+    llm_daily_calls_global: int = 5000
     # Plafonds d'e-mails par entreprise sur 24 h glissantes (anti-spam, réputation du domaine).
     daily_quote_emails_per_company: int = 100
     daily_invitations_per_company: int = 20
@@ -52,6 +53,7 @@ class Settings(BaseSettings):
     # Paiement en ligne Stripe : sans clé, le changement d'offre reste simulé (dev, tests).
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
+    stripe_simulation_enabled: bool = False
     # Calcul de la TVA par Stripe Tax (à activer une fois Stripe Tax configuré).
     stripe_automatic_tax: bool = False
 
@@ -59,6 +61,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_secret_key(self) -> "Settings":
         if self.environment == "prod":
+            if not self.rate_limit_enabled:
+                raise ValueError("RATE_LIMIT_ENABLED doit rester actif en production.")
             key = self.secret_key
             weak = key.lower() in {"change-me", "changeme", "secret"} or "changer-moi" in key.lower()
             if weak or len(key) < 32:

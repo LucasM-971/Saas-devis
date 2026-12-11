@@ -3,7 +3,7 @@
 // Page hébergée : erreur affichée avec réessai.
 // Aperçu : repli sur le matching local.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api, BASE_URL } from '@/lib/api';
 import { shrinkImage } from '@/lib/image';
 import { blocLabel, match, shorten, type MatchResult, type MatchSource, type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
@@ -143,13 +143,22 @@ export function useChatConversation(cfg: ChatConfig) {
   const [messages, setMessages] = useState<ChatMsg[]>(() => [botGreeting(cfg)]);
   const [busy, setBusy] = useState(false);
   // uid de session généré côté client pour dédupliquer les réessais
-  const [sessionUid, setSessionUid] = useState<string>(() => crypto.randomUUID());
+  const sessionRef = useRef<{ company: string; session_uid: string; session_token: string } | null>(null);
+  const getSession = useCallback(async (company: string) => {
+    if (sessionRef.current?.company !== company) {
+      const session = await api.post<{ session_uid: string; session_token: string }>(
+        '/api/v1/chat/session', { company_public_id: company },
+      );
+      sessionRef.current = { company, ...session };
+    }
+    return { session_uid: sessionRef.current.session_uid, session_token: sessionRef.current.session_token };
+  }, []);
   // Dernier message dont l'envoi a échoué (page hébergée) : proposé au réessai.
   const [failedText, setFailedText] = useState<string | null>(null);
 
   const reset = useCallback(() => {
     setMessages([botGreeting(cfg)]);
-    setSessionUid(crypto.randomUUID());
+    sessionRef.current = null;
     setFailedText(null);
   }, [cfg]);
 
@@ -194,11 +203,8 @@ export function useChatConversation(cfg: ChatConfig) {
             company_public_id: cfg.companyPublicId,
             message: trimmed,
             history: historyForApi,
-            session_uid: sessionUid,
+            ...await getSession(cfg.companyPublicId),
           });
-          if (result.session_uid && result.session_uid !== sessionUid) {
-            setSessionUid(result.session_uid);
-          }
           reply = { id: loadingId, role: 'bot', content: result.answer, buttons: result.buttons, contactForm: result.contact_form, via: 'api', source: local.source };
         } else {
           const result = await api.post<MessageApiResponse>('/api/v1/widget/preview/message', {
@@ -227,7 +233,7 @@ export function useChatConversation(cfg: ChatConfig) {
       setMessages((p) => p.map((m) => (m.id === loadingId ? reply : m)));
       setBusy(false);
     },
-    [busy, messages, cfg, sessionUid],
+    [busy, messages, cfg, getSession],
   );
 
   // Joint des photos du chantier (page hébergée) ; l'IA répond une fois, après la dernière.
@@ -250,7 +256,9 @@ export function useChatConversation(cfg: ChatConfig) {
         try {
           const form = new FormData();
           form.append('company_public_id', cfg.companyPublicId);
-          form.append('session_uid', sessionUid);
+          const session = await getSession(cfg.companyPublicId);
+          form.append('session_uid', session.session_uid);
+          form.append('session_token', session.session_token);
           form.append('reply', isLast ? 'true' : 'false');
           form.append('file', await shrinkImage(file), 'photo.jpg');
           const res = await fetch(`${BASE_URL}/api/v1/chat/photo`, { method: 'POST', body: form });
@@ -274,7 +282,7 @@ export function useChatConversation(cfg: ChatConfig) {
       }
             setBusy(false);
     },
-    [busy, cfg.companyPublicId, sessionUid],
+    [busy, cfg.companyPublicId, getSession],
   );
 
   // Relance le dernier message en échec (le serveur déduplique le tour).
@@ -305,7 +313,7 @@ export function useChatConversation(cfg: ChatConfig) {
         company_public_id: cfg.companyPublicId,
         message: (messageOverride ?? lastUser?.content ?? 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
         history,
-        session_uid: sessionUid,
+        ...await getSession(cfg.companyPublicId),
         callback,
       });
       sent = res.outcome !== 'missing_info';
@@ -332,7 +340,7 @@ export function useChatConversation(cfg: ChatConfig) {
       : [];
     setMessages((p) => [...p.map((m) => (m.id === loadingId ? reply : m)), ...followUp]);
     setBusy(false);
-  }, [busy, messages, cfg.companyPublicId, cfg.companyName, sessionUid]);
+  }, [busy, messages, cfg.companyPublicId, cfg.companyName, getSession]);
 
   return {
     messages,

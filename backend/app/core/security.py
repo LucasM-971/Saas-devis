@@ -6,47 +6,74 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
 
 from app.config import settings
 
 ALGORITHM = "HS256"
+_PASSWORDS = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 
 
 def hash_password(password: str) -> str:
-    pw = password.encode("utf-8")[:72]  # bcrypt est limité à 72 octets
-    return bcrypt.hashpw(pw, bcrypt.gensalt()).decode("utf-8")
+    return _PASSWORDS.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    return bcrypt.checkpw(password.encode("utf-8")[:72], password_hash.encode("utf-8"))
+    if len(password) > 128:
+        return False
+    try:
+        if password_hash.startswith("$argon2"):
+            return _PASSWORDS.verify(password_hash, password)
+        return bcrypt.checkpw(password.encode("utf-8")[:72], password_hash.encode("utf-8"))
+    except (ValueError, InvalidHashError, VerificationError):
+        return False
+
+
+def password_upgrade_needed(password: str, password_hash: str) -> bool:
+    if password_hash.startswith("$argon2"):
+        return _PASSWORDS.check_needs_rehash(password_hash)
+    # Un ancien suffixe ignoré par bcrypt ne peut être confirmé qu'au renouvellement.
+    return len(password.encode("utf-8")) <= 72
 
 
 # `ver` = users.token_version : l'incrémenter révoque tous les jetons de l'utilisateur.
 def create_access_token(
-    subject: str, expires_minutes: int | None = None, version: int = 0
+    subject: str, expires_minutes: int | None = None, version: int = 0, *,
+    two_factor_verified: bool = False, session_id: str | None = None,
 ) -> str:
     minutes = expires_minutes or settings.access_token_expire_minutes
+    now = datetime.now(timezone.utc)
     payload = {
         "sub": subject,
         "ver": version,
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes),
+        "mfa": two_factor_verified,
+        "iat": now,
+        "exp": now + timedelta(minutes=minutes),
     }
+    if session_id is not None:
+        payload["sid"] = session_id
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
 # Renvoie le subject (id user) du token, ou None si invalide/expiré.
-def decode_token(token: str) -> str | None:
+def access_token_claims(token: str) -> dict | None:
     try:
-        return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM]).get("sub")
+        return jwt.decode(
+            token, settings.secret_key, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]}
+        )
     except jwt.PyJWTError:
         return None
 
 
+def decode_token(token: str) -> str | None:
+    return (access_token_claims(token) or {}).get("sub")
+
+
 # Version de session portée par le jeton (0 pour les jetons antérieurs).
 def token_version(token: str) -> int:
-    try:
-        claims = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
-    except jwt.PyJWTError:
+    claims = access_token_claims(token)
+    if claims is None:
         return -1
     ver = claims.get("ver", 0)
     return ver if isinstance(ver, int) else -1

@@ -14,6 +14,7 @@ export function QuoteByIdModal({
   onSaved?: () => void;
 }) {
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!quoteId) {
@@ -32,14 +33,17 @@ export function QuoteByIdModal({
     return () => {
       cancelled = true;
     };
-  }, [quoteId, onClose]);
+  }, [quoteId, onClose, revision]);
 
   return (
     <QuoteFormModal
       open={quoteId !== null && quote !== null}
       quote={quote}
       onClose={onClose}
-      onSaved={() => onSaved?.()}
+      onSaved={() => {
+        setRevision((value) => value + 1);
+        onSaved?.();
+      }}
     />
   );
 }

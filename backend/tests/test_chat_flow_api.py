@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from tests.conftest import chat_proof
+
 from app.llm import client as llm_client
 from app.llm import extractor
 from app.llm.schemas import (
@@ -68,7 +70,7 @@ def _no_llm(monkeypatch):
 def _say(client, public_id, sid, message):
     resp = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": message, "session_uid": sid},
+        json={"company_public_id": public_id, "message": message, "session_uid": sid, "session_token": chat_proof(public_id, sid)},
     )
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -101,7 +103,7 @@ def test_parcours_arbre_puis_devis_avec_tva_de_l_arbre(env, monkeypatch):  # noq
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 20))
     resp = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "ok", "session_uid": sid},
+        json={"company_public_id": public_id, "message": "ok", "session_uid": sid, "session_token": chat_proof(public_id, sid)},
     )
     body = resp.json()
     assert body["outcome"] == "quote", body
@@ -202,7 +204,7 @@ def test_sans_arbre_comportement_inchange(env, monkeypatch):  # noqa: F811
     )
     resp = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "ok", "session_uid": sid},
+        json={"company_public_id": public_id, "message": "ok", "session_uid": sid, "session_token": chat_proof(public_id, sid)},
     )
     assert resp.json()["quote"]["tax_rate"] == 20.0
 
@@ -244,7 +246,7 @@ def test_surface_de_l_arbre_prime_sur_la_quantite_llm(env, monkeypatch):  # noqa
     monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 20))
     resp = client.post(
         "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "ok", "session_uid": sid},
+        json={"company_public_id": public_id, "message": "ok", "session_uid": sid, "session_token": chat_proof(public_id, sid)},
     )
     body = resp.json()
     assert body["outcome"] == "quote", body

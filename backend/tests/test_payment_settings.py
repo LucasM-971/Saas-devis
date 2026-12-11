@@ -12,27 +12,27 @@ def test_parametrage_et_validation(client):
     headers = register(client)
     url = "/api/v1/companies/current"
 
-    r = client.patch(url, json={"paymentMethods": ["virement"]}, headers=headers)
-    assert r.status_code == 422  # virement sans IBAN
-    r = client.patch(url, json={"paymentMethods": ["bitcoin"]}, headers=headers)
-    assert r.status_code == 422
-    r = client.patch(url, json={"iban": "FR7630006000011234567890188"}, headers=headers)
-    assert r.status_code == 422
-    r = client.patch(url, json={"paymentLinkUrl": "http://pay.example"}, headers=headers)
-    assert r.status_code == 422
+    def update(**payload):
+        return client.patch(url, headers=headers, json={**payload, "paymentPassword": "motdepasse12!"})
 
-    r = client.patch(url, json={
-        "paymentMethods": ["virement", "cheque", "lien"],
-        "iban": "fr76 3000 6000 0112 3456 7890 189", "bic": "agrifrpp",
-        "paymentLinkUrl": "https://buy.stripe.com/test", "paymentInstructions": "Réf. facture SVP",
-    }, headers=headers)
+    missing_password = client.patch(url, headers=headers, json={"paymentMethods": ["carte"]})
+    assert missing_password.status_code == 422 and missing_password.json()["code"] == 10020
+    assert update(paymentMethods=["virement"]).status_code == 422
+    assert update(paymentMethods=["bitcoin"]).status_code == 422
+    assert update(iban="FR7630006000011234567890188").status_code == 422
+    assert update(paymentLinkUrl="http://pay.example").status_code == 422
+
+    r = update(
+        paymentMethods=["virement", "cheque", "lien"],
+        iban="fr76 3000 6000 0112 3456 7890 189", bic="agrifrpp",
+        paymentLinkUrl="https://buy.stripe.com/test", paymentInstructions="Réf. facture SVP",
+    )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["paymentMethods"] == ["virement", "cheque", "lien"]
     assert body["iban"] == IBAN and body["bic"] == "AGRIFRPP"
 
-    # Effacer les moyens puis l'IBAN est accepté.
-    r = client.patch(url, json={"paymentMethods": [], "iban": ""}, headers=headers)
+    r = update(paymentMethods=[], iban="")
     assert r.status_code == 200 and r.json()["iban"] is None
 
 
@@ -55,3 +55,19 @@ def test_facture_et_email_affichent_le_reglement():
     assert "Règlement" in html and "FR76 3000" in html
     invoice.status = "paid"
     assert "Règlement" not in render_invoice_html(invoice, None, company)
+
+
+def test_un_admin_ne_change_pas_les_moyens_de_paiement(client, db_sessionmaker):
+    from sqlalchemy import select
+
+    from app.models import Membership
+
+    headers = register(client)
+    with db_sessionmaker() as db:
+        db.scalar(select(Membership)).role = "admin"
+        db.commit()
+    url = "/api/v1/companies/current"
+    assert client.patch(url, headers=headers, json={"name": "Autre nom"}).status_code == 200
+    assert client.patch(url, headers=headers, json={
+        "paymentMethods": ["lien"], "paymentPassword": "motdepasse12!",
+    }).status_code == 403

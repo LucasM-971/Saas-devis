@@ -38,7 +38,7 @@ def test_inscription_envoie_le_lien_de_verification(client, monkeypatch):
 
     assert len(sent) == 1
     assert sent[0]["to"] == "alice@acme.fr"
-    assert "/verify-email?token=" in sent[0]["html"]
+    assert "/verify-email#token=" in sent[0]["html"]
     assert client.get("/api/v1/auth/me", headers=headers).json()["email_verified"] is False
 
 
