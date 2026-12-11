@@ -1,4 +1,4 @@
-import { Bot, ShieldCheck, CreditCard, FileText, LayoutDashboard, Palette, ScrollText, Settings, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Bot, ShieldCheck, CreditCard, FileText, LayoutDashboard, Palette, Receipt, ScrollText, Settings, UserCog, Users, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
@@ -6,6 +6,7 @@ export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boole
 export const NAV_ITEMS: NavItem[] = [
   { to: '/app', label: 'Accueil', icon: LayoutDashboard, end: true },
   { to: '/app/quotes', label: 'Devis', icon: FileText },
+  { to: '/app/invoices', label: 'Factures', icon: Receipt },
   { to: '/app/quote-template', label: 'Personnaliser le devis', icon: Palette },
   { to: '/app/leads', label: 'Prospects', icon: Users },
   { to: '/app/members', label: 'Membres', icon: UserCog },

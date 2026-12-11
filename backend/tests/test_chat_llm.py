@@ -164,7 +164,7 @@ def test_endpoint_renvoie_503_sans_cle(env, monkeypatch):
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     resp = api.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Bonjour"},
+        json={"company_public_id": public_id, "message": "Combien pour une terrasse ?"},
     )
     assert resp.status_code == 503
 

@@ -141,7 +141,7 @@ def test_chat_message_persiste_chaque_tour(env, monkeypatch):
 
     resp = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Bonjour"},
+        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse"},
     )
     assert resp.status_code == 200
     session_uid = resp.json()["session_uid"]
@@ -186,7 +186,7 @@ def test_echec_llm_garde_le_tour_utilisateur(env, monkeypatch):
 
     resp = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Bonjour"},
+        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse"},
     )
     assert resp.status_code == 503
 
@@ -353,7 +353,7 @@ def test_reessai_du_meme_message_ne_duplique_pas_le_tour(env, monkeypatch):
     monkeypatch.setattr(llm_client, "generate_reply", boom)
     first = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Bonjour"},
+        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse"},
     )
     assert first.status_code == 503
 
@@ -369,7 +369,7 @@ def test_reessai_du_meme_message_ne_duplique_pas_le_tour(env, monkeypatch):
     )
     retry = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Bonjour", "session_uid": session_uid},
+        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse", "session_uid": session_uid},
     )
     assert retry.status_code == 200
 
@@ -389,7 +389,7 @@ def test_historique_trop_long_rejete_422(env):
     history = [{"role": "user", "content": f"tour {i}"} for i in range(61)]
     resp = client.post(
         "/api/v1/chat/message",
-        json={"company_public_id": public_id, "message": "Bonjour", "history": history},
+        json={"company_public_id": public_id, "message": "Je veux refaire ma terrasse", "history": history},
     )
     assert resp.status_code == 422
 

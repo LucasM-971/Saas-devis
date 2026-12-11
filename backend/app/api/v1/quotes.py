@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 import smtplib
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -5,6 +7,7 @@ from decimal import Decimal
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 
+from app.config import settings
 from app.services.features import DEFAULT_PLAN
 from app.core.legal import missing_quote_mentions
 from app.core.rate_limit import IMPORT_LIMITER, check_llm_budget, check_rate_limit
@@ -69,6 +72,10 @@ def _serialize(quote: Quote) -> QuoteOut:
         paymentTerms=quote.payment_terms,
         createdAt=quote.created_at.date().isoformat(),
         conversationId=str(quote.conversation_id) if quote.conversation_id else None,
+        customerDecisionAt=(
+            quote.customer_decision_at.isoformat() if quote.customer_decision_at else None
+        ),
+        customerRejectionReason=quote.customer_rejection_reason,
         lines=[
             QuoteLineOut(
                 id=str(line.id),
@@ -311,10 +318,13 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
             "Génération du PDF indisponible sur ce serveur (WeasyPrint).",
         ) from exc
 
+    # Nouveau jeton à chaque envoi : un renvoi invalide l'ancien lien.
+    token = secrets.token_urlsafe(32)
+    respond_url = f"{settings.frontend_url.rstrip('/')}/d/{token}"
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
         reply_to = company.contact_email or (sender.email if sender else None)
-        send_quote_email(quote, company, pdf, reply_to=reply_to)
+        send_quote_email(quote, company, pdf, reply_to=reply_to, respond_url=respond_url)
     except EmailNotConfigured as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -331,6 +341,7 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
 
     quote.email_status = "sent"
     quote.sent_pdf = pdf
+    quote.public_token_hash = hashlib.sha256(token.encode()).hexdigest()
     quote.status = "sent"
     quote.sent_at = datetime.now(timezone.utc).replace(tzinfo=None)
     audit_service.record(

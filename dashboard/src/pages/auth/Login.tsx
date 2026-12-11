@@ -11,11 +11,12 @@ import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { loginSchema, type LoginValues } from '@/lib/validation/auth';
 import { userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [apiError, setApiError] = useState('');
+  const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
     handleSubmit,
@@ -23,7 +24,6 @@ export default function Login() {
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
-    setApiError('');
     try {
       await login(email, password);
       navigate('/app');
@@ -78,7 +78,6 @@ export default function Login() {
           </Link>
         </div>
 
-        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
           Se connecter
         </Button>

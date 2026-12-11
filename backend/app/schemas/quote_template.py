@@ -17,6 +17,8 @@ class QuoteTemplateOut(BaseModel):
     showCompanyDetails: bool = True
     showLegal: bool = True
     footerText: str
+    conditionsTitle: str = "Conditions"
+    conditionsText: str = ""
     # Design importé (papier à en-tête / modèle) posé en fond de page.
     backgroundImageUrl: Optional[str] = None
     canvasLayout: Optional[list[Any]] = None
@@ -34,6 +36,8 @@ class QuoteTemplateIn(BaseModel):
     footerText: str = Field(
         default="Devis valable 30 jours à compter de sa date d'émission.", max_length=500
     )
+    conditionsTitle: str = Field(default="Conditions", max_length=60)
+    conditionsText: str = Field(default="", max_length=2000)
     backgroundImageUrl: Optional[str] = Field(default=None, max_length=6_000_000)
     canvasLayout: Optional[list[Any]] = Field(default=None, max_length=200)
 

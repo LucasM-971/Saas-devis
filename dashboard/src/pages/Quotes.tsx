@@ -83,7 +83,6 @@ export default function Quotes() {
     }
   }, [params, setParams, quotes]);
 
-  const stats = useMemo(() => computeDashboardStats(quotes), [quotes]);
   const counts = useMemo(() => countByGroup(quotes), [quotes]);
   const visible = useMemo(
     () =>
@@ -92,6 +91,17 @@ export default function Quotes() {
       ),
     [quotes, filter, search],
   );
+  const stats = useMemo(() => computeDashboardStats(visible), [visible]);
+  const amount = useMemo(() => {
+    if (filter === 'acceptes' || filter === 'perdus') {
+      return Math.round(visible.reduce((sum, q) => sum + computeQuoteTotals(q).total, 0));
+    }
+    return stats.montantPotentiel;
+  }, [filter, visible, stats]);
+  const amountLabel =
+    filter === 'acceptes' ? 'Montant accepté' : filter === 'perdus' ? 'Montant perdu' : 'Montant en cours';
+  const amountHint =
+    filter === 'acceptes' ? 'Devis acceptés (TTC)' : filter === 'perdus' ? 'Devis refusés ou expirés (TTC)' : 'Devis non clos (TTC)';
   const pager = usePagination(visible, 10, `${filter}|${search}`);
   const selected = quotes.find((q) => q.id === selectedId) ?? null;
 
@@ -171,7 +181,7 @@ export default function Quotes() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={FileText} tone="brand" label="Total devis" value={String(quotes.length)} />
+        <StatCard icon={FileText} tone="brand" label="Total devis" value={String(visible.length)} />
         <StatCard
           icon={Clock}
           tone="amber"
@@ -181,9 +191,9 @@ export default function Quotes() {
         <StatCard
           icon={Euro}
           tone="blue"
-          label="Montant en cours"
-          value={formatCurrency(stats.montantPotentiel)}
-          hint="Devis non clos (TTC)"
+          label={amountLabel}
+          value={formatCurrency(amount)}
+          hint={amountHint}
         />
         <StatCard
           icon={TrendingUp}
@@ -255,6 +265,9 @@ export default function Quotes() {
                             <StatusBadge status={quote.status} />
                             {quote.reference}
                           </span>
+                          <span className="sm:hidden">
+                            <CustomerDecision quote={quote} />
+                          </span>
                         </span>
                         {quote.conversationId && (
                           <button
@@ -287,6 +300,7 @@ export default function Quotes() {
                           </span>
                         )}
                       </div>
+                      <CustomerDecision quote={quote} />
                     </td>
                     <td className="px-3 py-3 text-right font-medium whitespace-nowrap text-slate-700 tabular-nums sm:px-5">
                       {formatCurrency(computeQuoteTotals(quote).total)}
@@ -324,5 +338,23 @@ export default function Quotes() {
         />
       )}
     </>
+  );
+}
+
+// Réponse du client via le lien public : date et, en cas de refus, motif.
+function CustomerDecision({ quote }: { quote: Quote }) {
+  if (!quote.customerDecisionAt) return null;
+  const accepted = quote.status === 'accepte';
+  return (
+    <p className="mt-1 max-w-56 text-xs text-slate-500">
+      <span className={accepted ? 'text-green-700' : 'text-slate-600'}>
+        {accepted ? 'Accepté' : 'Refusé'} par le client le {formatDate(quote.customerDecisionAt)}
+      </span>
+      {!accepted && quote.customerRejectionReason && (
+        <span className="block truncate italic" title={quote.customerRejectionReason}>
+          « {quote.customerRejectionReason} »
+        </span>
+      )}
+    </p>
   );
 }

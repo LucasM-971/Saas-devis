@@ -28,8 +28,9 @@ def _extraction_schema(catalog: list[CatalogItem], services: list[ServiceRef]) -
                     "last_name": {"type": ["string", "null"]},
                     "email": {"type": ["string", "null"]},
                     "phone": {"type": ["string", "null"]},
+                    "address": {"type": ["string", "null"]},
                 },
-                "required": ["first_name", "last_name", "email", "phone"],
+                "required": ["first_name", "last_name", "email", "phone", "address"],
                 "additionalProperties": False,
             },
             "items": {

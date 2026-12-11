@@ -1,0 +1,36 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import Enum, Numeric, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+from app.models.base import IdMixin, TimestampMixin, fk_column
+
+# deposit = acompte, final = solde / facture totale.
+INVOICE_KINDS = ("deposit", "final")
+# Une facture émise ne se supprime pas : on l'annule (pièce comptable).
+INVOICE_STATUSES = ("issued", "paid", "cancelled")
+
+
+# Facture rattachée à un devis accepté : sert au suivi facturé / encaissé / reste à facturer.
+class Invoice(IdMixin, TimestampMixin, Base):
+    __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("company_id", "reference", name="uq_invoices_reference"),)
+
+    company_id: Mapped[int] = fk_column("companies.id", nullable=False, ondelete="CASCADE")
+    quote_id: Mapped[int | None] = fk_column("quotes.id", nullable=True, ondelete="SET NULL")
+    reference: Mapped[str] = mapped_column(String(40))
+    # Copie du nom client : la facture reste lisible si le devis est supprimé.
+    customer_name: Mapped[str | None] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(Enum(*INVOICE_KINDS), default="final")
+    status: Mapped[str] = mapped_column(Enum(*INVOICE_STATUSES), default="issued")
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # TTC
+    issued_on: Mapped[date]
+    due_on: Mapped[date | None]
+    paid_on: Mapped[date | None]
+    notes: Mapped[str | None] = mapped_column(Text)
+    # Dernier envoi par e-mail au client (None : jamais envoyée).
+    sent_at: Mapped[datetime | None]
+    sent_to: Mapped[str | None] = mapped_column(String(255))
+    created_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")

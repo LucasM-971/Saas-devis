@@ -9,7 +9,7 @@ import { toast } from '@/lib/toast';
 export function VerifyEmailBanner() {
   const { user, refreshSession } = useAuth();
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
-  const [error, setError] = useState('');
+  const setError = (msg: string) => { toast.error(msg); };
   // Fermeture valable jusqu'au prochain rechargement de la page (pas de stockage).
   const [dismissed, setDismissed] = useState(false);
   const unverified = user?.emailVerified === false;
@@ -37,7 +37,6 @@ export function VerifyEmailBanner() {
 
   const resend = async () => {
     setState('sending');
-    setError('');
     try {
       await api.post('/api/v1/auth/verify-email/resend');
       setState('sent');
@@ -73,11 +72,6 @@ export function VerifyEmailBanner() {
       >
         <X className="size-4" aria-hidden="true" />
       </button>
-      {error && (
-        <span role="alert" className="text-danger w-full">
-          {error}
-        </span>
-      )}
     </div>
   );
 }

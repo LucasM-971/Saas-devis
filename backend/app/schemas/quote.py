@@ -71,6 +71,9 @@ class QuoteOut(BaseModel):
     paymentTerms: str | None = None
     createdAt: str
     conversationId: str | None = None
+    # Réponse du client via le lien public (null = pas encore répondu).
+    customerDecisionAt: str | None = None
+    customerRejectionReason: str | None = None
     lines: list[QuoteLineOut]
 
 

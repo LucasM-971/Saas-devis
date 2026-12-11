@@ -350,15 +350,16 @@ export function buildQuotePdf(
 
   // ── Conditions / mentions du devis ────────────────────────────────────────
   const condEl = getEl(layout, 'conditions');
-  if (condEl && quote.notes) {
+  const condText = quote.notes || tpl.conditionsText;
+  if (condEl && condText) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(fsz(condEl, 9));
     if (condEl.accent) doc.setTextColor(...hexToRgb(condEl.accent));
     else ink(doc, condEl, 20);
-    doc.text('CONDITIONS', condEl.x, condEl.y + fsz(condEl, 11));
+    doc.text((tpl.conditionsTitle || 'Conditions').toUpperCase(), condEl.x, condEl.y + fsz(condEl, 11));
     doc.setFont('helvetica', 'normal');
     ink(doc, condEl, 90);
-    doc.text(quote.notes, condEl.x, condEl.y + fsz(condEl, 25), { maxWidth: condEl.w });
+    doc.text(condText, condEl.x, condEl.y + fsz(condEl, 25), { maxWidth: condEl.w });
   }
 
   // ── Cadre signature (« Bon pour accord ») ─────────────────────────────────

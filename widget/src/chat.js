@@ -175,6 +175,7 @@ export function createChat(mount, { config, api }) {
     const last = input('Nom', 'text', 'family-name', 100);
     const email = input('Email', 'email', 'email', 255);
     const phone = input('Téléphone (facultatif si email)', 'tel', 'tel', 30);
+    const address = input('Adresse du chantier (n°, rue, code postal, ville)', 'text', 'street-address', 255);
     const error = el('p', 'da-contact__error');
     form.appendChild(error);
     const submit = el('button', 'da-cta', callback ? 'Être recontacté' : 'Envoyer mes coordonnées');
@@ -182,9 +183,10 @@ export function createChat(mount, { config, api }) {
     form.appendChild(submit);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const v = { f: first.value.trim(), l: last.value.trim(), e: email.value.trim(), p: phone.value.trim() };
+      const v = { f: first.value.trim(), l: last.value.trim(), e: email.value.trim(), p: phone.value.trim(), a: address.value.trim() };
       let msg = '';
       if (!v.f || !v.l) msg = 'Indiquez votre prénom et votre nom.';
+      else if (!callback && !v.a) msg = "Indiquez l'adresse du chantier (elle figure sur le devis).";
       else if (!v.e && !v.p) msg = 'Indiquez un email ou un numéro de téléphone.';
       else if (v.e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.e)) msg = "L'adresse email n'est pas valide.";
       else if (v.p && !/^[+\d][\d .()-]{7,}$/.test(v.p)) msg = "Le numéro de téléphone n'est pas valide.";
@@ -192,6 +194,7 @@ export function createChat(mount, { config, api }) {
       const parts = [v.f + ' ' + v.l];
       if (v.e) parts.push('email ' + v.e);
       if (v.p) parts.push('téléphone ' + v.p);
+      if (v.a) parts.push('adresse du chantier ' + v.a);
       const text = 'Mes coordonnées : ' + parts.join(', ');
       footer.innerHTML = '';
       hasContact = true;

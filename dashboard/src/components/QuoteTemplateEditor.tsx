@@ -23,7 +23,7 @@ const SAMPLE_QUOTE = {
   vatRate: 0.1,
   discountType: 'percent' as const,
   discountValue: 5,
-  notes: 'Acompte de 30 % à la commande. Solde à la fin du chantier.',
+  notes: null as string | null, // laisse apparaître les conditions par défaut du modèle
   createdAt: new Date().toISOString().slice(0, 10),
   lines: [
     { id: '1', label: 'Peinture murs (2 couches)', unit: 'm2', quantity: 45, unitPrice: 28 },
@@ -57,6 +57,8 @@ const DEFAULTS: QuoteTemplate = {
   showCompanyDetails: true,
   showLegal: true,
   footerText: "Devis valable 30 jours à compter de sa date d'émission.",
+  conditionsTitle: 'Conditions',
+  conditionsText: 'Acompte de 30 % à la commande. Solde à la fin du chantier.',
   backgroundImageUrl: null,
 };
 
@@ -92,7 +94,7 @@ export function QuoteTemplateEditor() {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved_, setSaved_] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const setSaveError = (msg: string) => { toast.error(msg); };
   const fileRef = useRef<HTMLInputElement>(null);
   const bgRef = useRef<HTMLInputElement>(null);
 
@@ -125,7 +127,6 @@ export function QuoteTemplateEditor() {
       setSaveError('Image trop lourde (max 4 Mo). Compressez votre modèle avant de l’importer.');
       return;
     }
-    setSaveError('');
     const reader = new FileReader();
     reader.onload = () => set({ backgroundImageUrl: reader.result as string });
     reader.readAsDataURL(file);
@@ -141,7 +142,6 @@ export function QuoteTemplateEditor() {
 
   const save = async () => {
     setSaving(true);
-    setSaveError('');
     try {
       await api.patch('/api/v1/quote-templates', tpl);
       toast.success('Modèle de devis enregistré');
@@ -164,9 +164,7 @@ export function QuoteTemplateEditor() {
 
   const actionsBar = (
     <div className="flex items-center gap-3 text-sm">
-      {saveError ? (
-        <span role="alert" className="text-danger">{saveError}</span>
-      ) : (
+      {(
         <span className="flex items-center gap-2 text-slate-500">
           {!canCustomize ? (
             <Crown className="size-4 text-amber-600" />
@@ -360,7 +358,29 @@ export function QuoteTemplateEditor() {
               )}
             </Step>
 
-            <Step n={4} title="Pied de page">
+            <Step n={4} title="Conditions">
+              <Input
+                value={tpl.conditionsTitle ?? ''}
+                onChange={(e) => set({ conditionsTitle: e.target.value })}
+                placeholder="Conditions"
+                maxLength={60}
+                aria-label="Titre du bloc conditions"
+              />
+              <textarea
+                value={tpl.conditionsText ?? ''}
+                onChange={(e) => set({ conditionsText: e.target.value })}
+                placeholder="Acompte de 30 % à la commande. Solde à la fin du chantier."
+                maxLength={2000}
+                rows={4}
+                aria-label="Conditions par défaut"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none"
+              />
+              <p className="text-xs text-slate-500">
+                Ajoutées à tous vos devis. Les conditions saisies sur un devis remplacent ce texte.
+              </p>
+            </Step>
+
+            <Step n={5} title="Pied de page">
               <Input
                 value={tpl.footerText}
                 onChange={(e) => set({ footerText: e.target.value })}

@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { ROLE_META } from '@/lib/roles';
 import type { Role } from '@/types';
+import { toast } from '@/lib/toast';
 
 type Lookup = {
   email: string;
@@ -36,7 +37,7 @@ export default function AcceptInvite() {
   const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');
   const [accepting, setAccepting] = useState(false);
-  const [error, setError] = useState('');
+  const setError = (msg: string) => { toast.error(msg); };
 
   useEffect(() => {
     if (!token) {
@@ -63,7 +64,6 @@ export default function AcceptInvite() {
       }
     }
     setAccepting(true);
-    setError('');
     try {
       const { access_token } = await api.post<{ access_token: string }>(
         '/api/v1/invitations/accept',
@@ -162,7 +162,6 @@ export default function AcceptInvite() {
           />
         </Field>
 
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
         <div className="flex flex-col gap-2">
           {!invite.userExists && (

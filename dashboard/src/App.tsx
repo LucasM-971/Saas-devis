@@ -9,6 +9,7 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import Landing from '@/pages/Landing';
 import DemoEntry from '@/pages/DemoEntry';
 import HostedChat from '@/pages/HostedChat';
+import QuoteResponse from '@/pages/QuoteResponse';
 import Login from '@/pages/auth/Login';
 import Register from '@/pages/auth/Register';
 import ForgotPassword from '@/pages/auth/ForgotPassword';
@@ -19,6 +20,7 @@ import Dashboard from '@/pages/Dashboard';
 import Onboarding from '@/pages/Onboarding';
 import CompanyNew from '@/pages/CompanyNew';
 import Quotes from '@/pages/Quotes';
+import Invoices from '@/pages/Invoices';
 import QuoteTemplate from '@/pages/QuoteTemplate';
 import Leads from '@/pages/Leads';
 import Members from '@/pages/Members';
@@ -71,6 +73,7 @@ export default function App() {
               <Route index element={<Dashboard />} />
               <Route path="companies/new" element={<CompanyNew />} />
               <Route path="quotes" element={<Quotes />} />
+              <Route path="invoices" element={<Invoices />} />
               <Route path="quote-template" element={<QuoteTemplate />} />
               <Route path="leads" element={<Leads />} />
               <Route path="members" element={<Members />} />
@@ -84,6 +87,7 @@ export default function App() {
 
           {/* Chat hébergé — lien partageable donné aux clients (sans site web) */}
           <Route path="/c/:publicId" element={<HostedChat />} />
+          <Route path="/d/:token" element={<QuoteResponse />} />
           <Route path="/mentions-legales" element={<MentionsLegales />} />
           <Route path="/confidentialite" element={<Confidentialite />} />
           <Route path="/cgu" element={<Cgu />} />

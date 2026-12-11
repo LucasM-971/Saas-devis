@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Logo } from '@/components/Logo';
+import { ZoneEditor } from '@/components/ZoneEditor';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { presetCatalog } from '@/lib/catalog';
@@ -17,6 +18,7 @@ import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/format';
 import { z } from 'zod';
 import { companySchema, newCompanySchema } from '@/lib/validation/settings';
+import { toast } from '@/lib/toast';
 
 // Mêmes champs que Réglages > Entreprise, + email/téléphone déjà gérés par l'onboarding.
 const onboardingSchema = companySchema.extend({
@@ -29,19 +31,24 @@ type OnboardingValues = z.infer<typeof onboardingSchema>;
 
 // « Autre métier » : pas de métier enregistré ni de grille pré-remplie (aucun changement backend).
 type Choice = TradeId | 'autre';
-const STEPS = ['Votre métier', 'Votre entreprise'] as const;
+const STEPS = ['Votre métier', 'Votre zone', 'Votre entreprise'] as const;
+type Step = 1 | 2 | 3;
 
-// Onboarding : choix du métier puis infos entreprise.
+// Onboarding : choix du métier, zone d'intervention, puis infos entreprise.
 export default function Onboarding() {
   const { user, activeMembership, refreshSession } = useAuth();
   const navigate = useNavigate();
 
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<Step>(1);
+  // Chaque étape repart du haut de la page (l'étape zone est longue).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [step]);
   const [metier, setMetier] = useState<Choice | null>(
     activeMembership?.company.metier ?? null,
   );
   const [savingMetier, setSavingMetier] = useState(false);
-  const [error, setError] = useState('');
+  const setError = (msg: string) => { toast.error(msg); };
 
   const co = activeMembership?.company;
   const currentName = co?.name ?? '';
@@ -80,12 +87,10 @@ export default function Onboarding() {
   const confirmMetier = async () => {
     if (!metier) return;
     if (metier === 'autre') {
-      setError('');
       setStep(2);
       return;
     }
     setSavingMetier(true);
-    setError('');
     try {
       const existing = await api.get<CatalogItem[]>('/api/v1/pricing/items');
       if (existing.length === 0) {
@@ -109,7 +114,6 @@ export default function Onboarding() {
   // Étape 2 : « Plus tard » n'envoie que la raison sociale ; « Terminer » envoie les champs remplis.
   const saveCompany = async (v: OnboardingValues | null) => {
     if (!v && !(await trigger('name'))) return;
-    setError('');
     const name = (v?.name ?? getValues('name')).trim();
     const payload: Record<string, string | number | boolean> = { name };
     if (v) {
@@ -163,11 +167,6 @@ export default function Onboarding() {
           hasPreview ? 'max-w-6xl' : 'max-w-3xl',
         )}
       >
-        {error && (
-          <p role="alert" className="mb-6 rounded-lg border border-danger-line bg-danger-wash px-4 py-3 text-sm text-danger-deep">
-            {error}
-          </p>
-        )}
 
         <div className={cn('grid gap-8', hasPreview && 'lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12')}>
           {step === 1 && (
@@ -196,11 +195,15 @@ export default function Onboarding() {
           )}
 
           {step === 2 && (
-            <section aria-labelledby="ob-step2">
+            <ZoneStep onBack={() => setStep(1)} onNext={() => setStep(3)} />
+          )}
+
+          {step === 3 && (
+            <section aria-labelledby="ob-step3">
               <div className="mb-4 flex items-center justify-between gap-4">
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => setStep(2)}
                   className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
                 >
                   <ArrowLeft className="size-4" aria-hidden="true" />
@@ -214,7 +217,7 @@ export default function Onboarding() {
                   Plus tard
                 </button>
               </div>
-              <h1 id="ob-step2" className="text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 id="ob-step3" className="text-2xl font-semibold tracking-tight text-slate-900">
                 Votre entreprise
               </h1>
               <p className="mt-1.5 text-sm text-slate-600">Affiché sur vos devis.</p>
@@ -308,7 +311,7 @@ export default function Onboarding() {
                   <div className="flex items-center justify-between gap-4 sm:justify-start">
                     <button
                       type="button"
-                      onClick={() => setStep(1)}
+                      onClick={() => setStep(2)}
                       className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
                     >
                       <ArrowLeft className="size-4" aria-hidden="true" />
@@ -341,12 +344,62 @@ export default function Onboarding() {
   );
 }
 
+// Étape 2 : zone d'intervention, même éditeur que Réglages > Catalogue.
+function ZoneStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+  return (
+    <section aria-labelledby="ob-step2">
+      <h1 id="ob-step2" className="text-2xl font-semibold tracking-tight text-slate-900">
+        Où intervenez-vous&nbsp;?
+      </h1>
+      <p className="mt-1.5 text-sm text-slate-600">
+        Le chat n’accepte que les clients situés dans cette zone.
+      </p>
+
+      <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+        <ZoneEditor
+          actions={({ save, saving, dirty, empty }) => (
+            <div className="mt-5 flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between gap-4 sm:justify-start">
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                >
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                  Retour
+                </button>
+                <button
+                  type="button"
+                  onClick={onNext}
+                  className="rounded-md text-sm font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                >
+                  Plus tard
+                </button>
+              </div>
+              <Button
+                size="lg"
+                loading={saving}
+                disabled={empty && !dirty}
+                onClick={async () => {
+                  if (!dirty || (await save())) onNext();
+                }}
+              >
+                Continuer
+              </Button>
+            </div>
+          )}
+        />
+      </div>
+    </section>
+  );
+}
+
 // Indicateur d'étapes libellé.
-function Stepper({ step }: { step: 1 | 2 }) {
+function Stepper({ step }: { step: Step }) {
   return (
     <ol className="flex items-center gap-2 text-xs sm:gap-3" aria-label="Progression">
       {STEPS.map((label, i) => {
-        const n = (i + 1) as 1 | 2;
+        const n = (i + 1) as Step;
         const state = step > n ? 'done' : step === n ? 'current' : 'todo';
         return (
           <li key={label} className="flex items-center gap-2 sm:gap-3" aria-current={state === 'current' ? 'step' : undefined}>

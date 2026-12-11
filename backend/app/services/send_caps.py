@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Invitation, Quote
+from app.models import Invitation, Invoice, Quote
 
 _WINDOW = timedelta(hours=24)
 _MESSAGE = "Limite quotidienne d'envois atteinte : réessayez demain ou contactez le support."
@@ -25,6 +25,12 @@ def assert_quote_send_cap(db: Session, company_id: int) -> None:
         select(func.count())
         .select_from(Quote)
         .where(Quote.company_id == company_id, Quote.sent_at >= _since())
+    ) or 0
+    # Les factures partagent le plafond des devis : même canal d'envoi vers les clients.
+    sent += db.scalar(
+        select(func.count())
+        .select_from(Invoice)
+        .where(Invoice.company_id == company_id, Invoice.sent_at >= _since())
     ) or 0
     if sent >= settings.daily_quote_emails_per_company:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, _MESSAGE)

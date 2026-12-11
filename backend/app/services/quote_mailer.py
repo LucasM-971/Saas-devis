@@ -12,7 +12,12 @@ def _eur(value: Decimal | float) -> str:
 
 
 def send_quote_email(
-    quote: Quote, company: Company, pdf: bytes, *, reply_to: str | None = None
+    quote: Quote,
+    company: Company,
+    pdf: bytes,
+    *,
+    reply_to: str | None = None,
+    respond_url: str | None = None,
 ) -> None:
     assert quote.customer_email, "e-mail client requis"
     client_name = " ".join(
@@ -26,6 +31,19 @@ def send_quote_email(
             f'color:#475569;font-size:13px;">{html_lib.escape(quote.notes)}</p>'
         )
 
+    respond_block = ""
+    if respond_url:
+        safe_url = html_lib.escape(respond_url, quote=True)
+        respond_block = (
+            '<p style="margin:24px 0 0;">'
+            f'<a href="{safe_url}" style="display:inline-block;background:#16a34a;color:#ffffff;'
+            'text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;'
+            'margin:0 8px 8px 0;">Accepter le devis</a>'
+            f'<a href="{safe_url}" style="display:inline-block;background:#ffffff;color:#0f172a;'
+            'text-decoration:none;padding:11px 21px;border-radius:8px;font-weight:bold;'
+            'border:1px solid #cbd5e1;margin:0 0 8px;">Refuser</a></p>'
+        )
+
     html = render_template(
         "quote_to_client.html",
         company_name=html_lib.escape(company.name),
@@ -33,6 +51,7 @@ def send_quote_email(
         reference=quote.reference,
         total=_eur(quote.total),
         notes_block=notes_block,
+        respond_block=respond_block,
     )
     send_email(
         to=quote.customer_email,

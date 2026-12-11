@@ -127,6 +127,8 @@ export type Quote = {
   paymentTerms?: string | null;
   createdAt: string; // ISO
   conversationId?: string; // chat qui a généré ce devis (transcription consultable)
+  customerDecisionAt?: string | null; // réponse du client via le lien public
+  customerRejectionReason?: string | null;
 };
 
 // Brouillon renvoyé par POST /api/v1/quotes/import (non enregistré).
@@ -245,6 +247,8 @@ export type QuoteTemplate = {
   showCompanyDetails: boolean; // identité légale de l'émetteur en en-tête
   showLegal: boolean;          // bloc de mentions légales obligatoires
   footerText: string;
+  conditionsTitle?: string;   // titre du bloc conditions
+  conditionsText?: string;    // conditions par défaut (si le devis n'en a pas)
   // Design importé : image (papier à en-tête / modèle) posée en fond de page A4.
   backgroundImageUrl?: string | null;
   canvasLayout?: CanvasEl[];  // mise en page libre (éditeur canvas)
@@ -259,4 +263,26 @@ export type AuditEntry = {
   action: string;
   target: string;
   createdAt: string;
+};
+
+export type InvoiceKind = 'acompte' | 'solde';
+export type InvoiceStatus = 'emise' | 'payee' | 'annulee';
+
+// Facture émise depuis un devis accepté (montants TTC).
+export type Invoice = {
+  id: string;
+  reference: string;
+  quoteId?: string | null;
+  quoteReference?: string | null;
+  clientName: string;
+  kind: InvoiceKind;
+  status: InvoiceStatus;
+  amount: number;
+  issuedOn: string; // ISO
+  dueOn?: string | null;
+  paidOn?: string | null;
+  notes?: string | null;
+  clientEmail?: string | null; // e-mail du client sur le devis
+  sentAt?: string | null; // dernier envoi par e-mail
+  sentTo?: string | null;
 };

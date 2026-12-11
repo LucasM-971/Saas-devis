@@ -12,11 +12,12 @@ import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { useAuth } from '@/hooks/useAuth';
 import { registerSchema, type RegisterValues } from '@/lib/validation/auth';
 import { userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 export default function Register() {
   const { register: registerUser } = useAuth();
   const navigate = useNavigate();
-  const [apiError, setApiError] = useState('');
+  const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
     handleSubmit,
@@ -27,7 +28,6 @@ export default function Register() {
   const confirmPassword = watch('confirmPassword') ?? '';
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
-    setApiError('');
     try {
       await registerUser({ email, password });
       // Compte neuf → onboarding (choix du métier + infos entreprise).
@@ -105,7 +105,6 @@ export default function Register() {
           {errors.rgpd && <p className="mt-1 pl-6 text-xs text-danger">{errors.rgpd.message}</p>}
         </div>
 
-        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-2 w-full">
           Créer mon compte
         </Button>

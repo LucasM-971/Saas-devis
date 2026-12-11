@@ -53,7 +53,7 @@ ambigu, demande le code postal) ;
   5. les coordonnées du prospect : prénom, nom et UN moyen de contact (adresse email de préférence, \
 sinon numéro de téléphone). Ne les demande PAS une par une : quand c'est le moment, mets \
 "contact_form" à true et invite en une phrase le prospect à remplir le formulaire de \
-coordonnées affiché sous ton message (prénom, nom, email ou téléphone). Le message \
+coordonnées affiché sous ton message (prénom, nom, adresse du chantier, email ou téléphone). Le message \
 « {contact_form_prefix} … » est la réponse de ce formulaire. Dans tous les autres cas, \
 "contact_form" vaut false.
 - PHOTOS : une seule fois, juste après la quantité, indique en une phrase que le prospect peut \

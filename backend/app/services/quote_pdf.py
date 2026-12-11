@@ -81,6 +81,23 @@ def _template_css(template: dict) -> str:
     return "\n".join(rules)
 
 
+# Logo (centre / gauche / droite) et pied de page du modèle, partagés devis et factures.
+def _template_chrome(template: dict) -> tuple[str, str, str, str]:
+    logo = _image(template.get("logoDataUrl"))
+    position = template.get("logoPosition", "left")
+    logo_tag = f'<img class="logo" src="{logo}" alt=""/>' if logo else ""
+    logo_center = f'<div class="logo-center">{logo_tag}</div>' if position == "center" else ""
+    logo_left = logo_tag if position not in ("center", "right") else ""
+    logo_right = logo_tag if position == "right" else ""
+    footer = template.get("footerText")
+    footer_html = (
+        f"<div class='footer-text'>{_esc(footer)}</div>"
+        if isinstance(footer, str) and footer.strip()
+        else ""
+    )
+    return logo_center, logo_left, logo_right, footer_html
+
+
 def _eur(value: Decimal | float) -> str:
     return f"{Decimal(value):.2f}".replace(".", ",") + " €"
 
@@ -266,29 +283,21 @@ def render_quote_html(quote: Quote, company: Company, template: dict | None = No
     if quote.payment_terms:
         conditions.append(f"Modalités de paiement : {_esc(quote.payment_terms)}")
     conditions_html = (
-        "<div class='block-title'>Conditions</div><div>" + "<br/>".join(conditions) + "</div>"
+        f"<div class='block-title'>{_esc(template.get('conditionsTitle') or 'Conditions')}</div><div>"
+        + "<br/>".join(conditions)
+        + "</div>"
         if conditions
         else ""
     )
     identity = "<br/>".join(_identity_lines(company))
     issued = quote.created_at.strftime("%d/%m/%Y") if quote.created_at else ""
+    notes_text = quote.notes or template.get("conditionsText") or ""
     notes = (
-        f"<div class='block-title'>Notes</div><div>{_esc(quote.notes)}</div>"
-        if quote.notes
+        f"<div class='block-title'>Notes</div><div>{_esc(notes_text)}</div>"
+        if notes_text
         else ""
     )
-    logo = _image(template.get("logoDataUrl"))
-    position = template.get("logoPosition", "left")
-    logo_tag = f'<img class="logo" src="{logo}" alt=""/>' if logo else ""
-    logo_center = f'<div class="logo-center">{logo_tag}</div>' if position == "center" else ""
-    logo_left = logo_tag if position not in ("center", "right") else ""
-    logo_right = logo_tag if position == "right" else ""
-    footer = template.get("footerText")
-    footer_html = (
-        f"<div class='footer-text'>{_esc(footer)}</div>"
-        if isinstance(footer, str) and footer.strip()
-        else ""
-    )
+    logo_center, logo_left, logo_right, footer_html = _template_chrome(template)
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><style>{_CSS}
 {_template_css(template)}</style></head><body>
