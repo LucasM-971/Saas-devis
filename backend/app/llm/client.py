@@ -29,8 +29,9 @@ _REPLY_SCHEMA = {
     "properties": {
         "answer": {"type": "string"},
         "buttons": {"type": "array", "items": {"type": "string"}},
+        "contact_form": {"type": "boolean"},
     },
-    "required": ["answer", "buttons"],
+    "required": ["answer", "buttons", "contact_form"],
     "additionalProperties": False,
 }
 
@@ -315,8 +316,11 @@ def generate_reply(
     prix_m2: str | None,
     tarifs_m2: list[TarifM2Item] | None = None,
     glossary: str = "",
+    request_sent: bool = False,
 ) -> ChatResponse:
-    system = build_system_prompt(company_name, qas, blocs, prix_m2, tarifs_m2, glossary)
+    system = build_system_prompt(
+        company_name, qas, blocs, prix_m2, tarifs_m2, glossary, request_sent=request_sent
+    )
     messages = _conversation(history, message)
 
     key = _cache_key(system, messages)
@@ -340,7 +344,11 @@ def generate_reply(
         # Réponse vide inaffichable : le front bascule sur le matching local.
         raise LLMUnavailable("Réponse LLM vide")
 
-    response = ChatResponse(answer=answer, buttons=filter_buttons(answer, buttons))
+    response = ChatResponse(
+        answer=answer,
+        buttons=filter_buttons(answer, buttons),
+        contact_form=bool(data.get("contact_form")) and not request_sent,
+    )
     # Copie à l'écriture aussi : l'appelant ne doit pas pouvoir muter l'entrée.
     _cache_put(key, response.model_copy(deep=True))
     return response

@@ -88,6 +88,11 @@ const STYLES = `
   .da-footer { padding: 8px 12px 0; }
   .da-cta { width: 100%; border: none; border-radius: 999px; padding: 10px; font-size: 14px; font-weight: 600; color: #fff; background: var(--da-accent); cursor: pointer; }
   .da-cta:hover { opacity: .92; }
+  .da-contact { display: grid; gap: 8px; padding: 12px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
+  .da-contact__title { margin: 0; font-size: 12px; font-weight: 600; color: #334155; }
+  .da-contact__input { border-radius: 8px; }
+  .da-contact__error { margin: 0; font-size: 12px; color: #dc2626; }
+  .da-contact__error:empty { display: none; }
   .da-composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e2e8f0; }
   .da-input { flex: 1; border: 1px solid #cbd5e1; border-radius: 999px; padding: 9px 14px; font-size: 14px; outline: none; }
   .da-input:focus { border-color: var(--da-accent); box-shadow: 0 0 0 3px var(--da-soft); }

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import Enum, Numeric, String, UniqueConstraint
+from sqlalchemy import Enum, Float, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -25,6 +25,13 @@ class ServiceZone(IdMixin, CreatedMixin, Base):
     company_id: Mapped[int] = fk_column("companies.id", nullable=False, ondelete="CASCADE")
     label: Mapped[str] = mapped_column(String(100))
     postal_code: Mapped[str | None] = mapped_column(String(10))
+    # Zone par rayon (sinon None) : couvre les codes postaux dont le centre est à ≤ radius_km.
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    radius_km: Mapped[float | None] = mapped_column(Float)
+    # Zone saisie à la main : commune (code INSEE), département ou pays (« FR »).
+    area_type: Mapped[str | None] = mapped_column(String(20))
+    area_code: Mapped[str | None] = mapped_column(String(10))
     is_active: Mapped[bool] = mapped_column(default=True)
 
 

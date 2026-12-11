@@ -24,7 +24,7 @@ from app.core.rate_limit import (
 from app.llm import client as llm
 from app.llm import extractor
 from app.llm.glossary import glossary_for
-from app.llm.prompts import PHOTO_TURN
+from app.llm.prompts import CONTACT_BUTTON, INFO_BUTTON, PHOTO_TURN, QUOTE_BUTTON
 from app.llm.schemas import (
     MAX_HISTORY_MESSAGES,
     MAX_MESSAGE_CHARS,
@@ -69,6 +69,7 @@ from app.services.quote_builder import (
 )
 from app.services.references import next_quote_reference
 from app.services.vat import applicable_tax_rate
+from app.services.geo import postal_code_for_city, postal_in_areas, postal_in_circles
 from app.services.company_setup import parse_metiers
 from app.services.widget_kb import kb_from_config
 
@@ -100,6 +101,74 @@ _LEAD_MESSAGES = {
     ),
 }
 _LEAD_FALLBACK = _LEAD_MESSAGES["incomplete"]
+
+
+# Codes listés + le code du prospect s'il tombe dans un des cercles de la zone.
+def _served_codes(zones: list[ServiceZone], postal_code: str | None) -> list[str]:
+    codes = [z.postal_code for z in zones if z.postal_code]
+    circles = [
+        (z.latitude, z.longitude, z.radius_km)
+        for z in zones
+        if z.latitude is not None and z.longitude is not None and z.radius_km
+    ]
+    areas = [(z.area_type, z.area_code) for z in zones if z.area_type and z.area_code]
+    if postal_code and (
+        (circles and postal_in_circles(postal_code, circles))
+        or (areas and postal_in_areas(postal_code, areas))
+    ):
+        codes.append(postal_code.strip())
+    return codes
+
+
+# L'IA invite à cliquer sur « Faire la demande de devis » mais oublie parfois le bouton :
+# sans lui, le prospect ne peut pas transmettre sa demande (c'est le seul bouton de devis).
+def _ensure_quote_button(
+    answer: str | None, buttons: list[str], *, request_sent: bool = False
+) -> list[str]:
+    # Demande déjà transmise : on ne repropose jamais les boutons de fin.
+    if request_sent:
+        return [
+            b for b in buttons
+            if "demande de devis" not in b.lower() and b not in (INFO_BUTTON, CONTACT_BUTTON)
+        ]
+    if not answer or QUOTE_BUTTON.lower() not in answer.lower():
+        return buttons
+    if any("demande de devis" in b.lower() for b in buttons):
+        return buttons
+    return [QUOTE_BUTTON, INFO_BUTTON]
+
+
+# Le chiffrage du chat n'est qu'une estimation : le vrai devis part par email après vérification.
+def _quote_message(quote: Quote, company_name: str) -> str:
+    sending = (
+        "vous enverra le devis définitif **par email** dès que possible"
+        if quote.customer_email
+        else "vous recontactera dès que possible avec le devis définitif"
+    )
+    return (
+        f"Voici votre **devis approximatif** {quote.reference}. Il est donné à titre indicatif : "
+        f"un expert de **{company_name}** va vérifier votre demande et {sending}."
+    )
+
+
+# Un devis ou un prospect existe déjà pour cette conversation.
+def _request_sent(db: DbSession, conversation: Conversation) -> bool:
+    if conversation.id is None:
+        return False
+    quote = db.scalar(select(Quote.id).where(Quote.conversation_id == conversation.id).limit(1))
+    if quote is not None:
+        return True
+    return db.scalar(select(Lead.id).where(Lead.conversation_id == conversation.id).limit(1)) is not None
+
+
+# « Paris » sans code postal → un code postal de la commune, pour tester la zone.
+def _postal_from_city(extraction: ExtractionResult) -> None:
+    postal = (extraction.postal_code or "").strip()
+    if len(postal) == 5 and postal.isdigit():
+        return
+    code = postal_code_for_city(extraction.city)
+    if code:
+        extraction.postal_code = code
 
 
 def _utcnow() -> datetime:
@@ -167,9 +236,11 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
                 answer=answer, buttons=buttons, session_uid=conversation.session_uid
             )
 
+    sent = _request_sent(db, conversation)
     check_llm_budget(company.id)
     try:
         reply = llm.generate_reply(
+            request_sent=sent,
             message=payload.message,
             company_name=company.name,
             qas=qas,
@@ -188,7 +259,10 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
     _append_turns(conversation, [("assistant", reply.answer)])
     db.commit()
     return ChatResponse(
-        answer=reply.answer, buttons=reply.buttons, session_uid=conversation.session_uid
+        answer=reply.answer,
+        buttons=_ensure_quote_button(reply.answer, reply.buttons, request_sent=sent),
+        contact_form=reply.contact_form,
+        session_uid=conversation.session_uid
     )
 
 
@@ -283,6 +357,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
     _clamp_customer(extraction)
+    _postal_from_city(extraction)
 
     # Les réponses de l'arbre (validées serveur) priment sur l'extraction LLM.
     flow_state = _flow_state(conversation)
@@ -293,7 +368,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         _apply_tree_surface(extraction, answers.get("surface_m2"), price_items)
 
     # Coordonnées obligatoires avant tout enregistrement
-    missing = _missing_contact_fields(extraction)
+    missing = _missing_contact_fields(extraction, require_location=not payload.callback)
     if missing:
         db.commit()
         return ChatQuoteResponse(
@@ -315,7 +390,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
             for pi in price_items
         ],
         supported_services=[s.slug for s in services],
-        served_postal_codes=[z.postal_code for z in zones if z.postal_code],
+        served_postal_codes=_served_codes(zones, extraction.postal_code),
         tax_rate=applicable_tax_rate(
             company, tree_rate=flow_state.tax_rate if flow_state else None
         ),
@@ -366,10 +441,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     return ChatQuoteResponse(
         outcome="quote",
         quote=_serialize_quote(quote, result),
-        message=(
-            f"Voici votre devis estimatif {quote.reference}. "
-            "Un conseiller peut le finaliser avec vous."
-        ),
+        message=_quote_message(quote, company.name),
     )
 
 
@@ -469,7 +541,9 @@ def chat_photo(
         session_uid=conversation.session_uid,
         photos_left=MAX_PHOTOS_PER_CONVERSATION - (count or 0) - 1,
         answer=answer,
-        buttons=buttons,
+        buttons=_ensure_quote_button(
+            answer, buttons, request_sent=reply and _request_sent(db, conversation)
+        ),
     )
 
 
@@ -497,6 +571,7 @@ def _photo_reply(
         try:
             check_llm_budget(company.id)
             generated = llm.generate_reply(
+                request_sent=_request_sent(db, conversation),
                 message=PHOTO_TURN,
                 company_name=company.name,
                 qas=qas,
@@ -732,7 +807,9 @@ _REQUIRED_CONTACT = (
 
 
 # Minimisation (RGPD art. 5.1.c) : un seul moyen de contact suffit.
-def _missing_contact_fields(extraction: ExtractionResult) -> list[str]:
+def _missing_contact_fields(
+    extraction: ExtractionResult, *, require_location: bool = True
+) -> list[str]:
     missing = [
         label for attr, label in _REQUIRED_CONTACT
         if not getattr(extraction.customer, attr)
@@ -740,8 +817,8 @@ def _missing_contact_fields(extraction: ExtractionResult) -> list[str]:
     if not (extraction.customer.email or extraction.customer.phone):
         missing.append("votre adresse email ou votre numéro de téléphone")
     postal = (extraction.postal_code or "").strip()
-    if not (len(postal) == 5 and postal.isdigit()):
-        missing.append("le code postal du chantier")
+    if require_location and not (len(postal) == 5 and postal.isdigit()):
+        missing.append("la ville ou le code postal du chantier")
     return missing
 
 

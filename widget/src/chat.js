@@ -103,6 +103,13 @@ export function createChat(mount, { config, api }) {
   const history = []; // [{ role: 'user' | 'assistant', content }]
   let busy = false;
   let quoted = false;
+  // Bouton unique « Faire la demande de devis », proposé par l'IA une fois les infos réunies.
+  const isQuoteButton = (label) =>
+    String(label).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('demande de devis');
+  const norm = (label) => String(label).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // « Être contacté » : transmet la demande comme prospect (hors zone, prestation non couverte…).
+  const isContactButton = (label) => /etre (re)?contacte/.test(norm(label));
+  let hasContact = false;
   // Une session par ouverture du widget : relie messages, photos et devis côté serveur.
   let sessionUid = newSessionUid();
 
@@ -152,6 +159,52 @@ export function createChat(mount, { config, api }) {
     scrollToEnd();
   }
 
+  // Formulaire de coordonnées (prénom, nom, email ou téléphone) dans le pied du widget.
+  function showContactForm(callback) {
+    if (quoted) return;
+    footer.innerHTML = '';
+    const form = el('form', 'da-contact');
+    form.appendChild(el('p', 'da-contact__title', 'Vos coordonnées'));
+    const input = (ph, type, auto, max) => {
+      const i = el('input', 'da-input da-contact__input');
+      i.placeholder = ph; i.type = type; i.autocomplete = auto; i.maxLength = max; i.setAttribute('aria-label', ph);
+      form.appendChild(i);
+      return i;
+    };
+    const first = input('Prénom', 'text', 'given-name', 100);
+    const last = input('Nom', 'text', 'family-name', 100);
+    const email = input('Email', 'email', 'email', 255);
+    const phone = input('Téléphone (facultatif si email)', 'tel', 'tel', 30);
+    const error = el('p', 'da-contact__error');
+    form.appendChild(error);
+    const submit = el('button', 'da-cta', callback ? 'Être recontacté' : 'Envoyer mes coordonnées');
+    submit.type = 'submit';
+    form.appendChild(submit);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = { f: first.value.trim(), l: last.value.trim(), e: email.value.trim(), p: phone.value.trim() };
+      let msg = '';
+      if (!v.f || !v.l) msg = 'Indiquez votre prénom et votre nom.';
+      else if (!v.e && !v.p) msg = 'Indiquez un email ou un numéro de téléphone.';
+      else if (v.e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.e)) msg = "L'adresse email n'est pas valide.";
+      else if (v.p && !/^[+\d][\d .()-]{7,}$/.test(v.p)) msg = "Le numéro de téléphone n'est pas valide.";
+      if (msg) { error.textContent = msg; return; }
+      const parts = [v.f + ' ' + v.l];
+      if (v.e) parts.push('email ' + v.e);
+      if (v.p) parts.push('téléphone ' + v.p);
+      const text = 'Mes coordonnées : ' + parts.join(', ');
+      footer.innerHTML = '';
+      hasContact = true;
+      if (callback) {
+        addUser(text);
+        history.push({ role: 'user', content: text });
+        requestQuote(text, true);
+      } else send(text);
+    });
+    footer.appendChild(form);
+    first.focus();
+  }
+
   function addBot(content, buttons) {
     const row = el('div', 'da-row da-row--bot');
     const bubble = el('div', 'da-bubble da-bubble--bot');
@@ -163,7 +216,14 @@ export function createChat(mount, { config, api }) {
       for (const label of buttons) {
         const b = el('button', 'da-chip', label);
         b.type = 'button';
-        b.addEventListener('click', () => send(label));
+        b.addEventListener('click', () => {
+          if (isQuoteButton(label)) requestQuote();
+          else if (isContactButton(label)) {
+            if (quoted) return;
+            if (hasContact) requestQuote(undefined, true);
+            else showContactForm(true);
+          } else send(label);
+        });
         wrap.appendChild(b);
       }
       thread.appendChild(wrap);
@@ -174,7 +234,7 @@ export function createChat(mount, { config, api }) {
   function addQuote(quote) {
     const card = el('div', 'da-quote');
     const head = el('div', 'da-quote__head');
-    head.appendChild(el('span', 'da-quote__ref', 'Devis ' + quote.reference));
+    head.appendChild(el('span', 'da-quote__ref', 'Devis approximatif ' + quote.reference));
     head.appendChild(el('span', 'da-quote__total', formatEUR(quote.total) + ' TTC'));
     card.appendChild(head);
     for (const line of quote.lines || []) {
@@ -204,14 +264,6 @@ export function createChat(mount, { config, api }) {
     photoBtn.disabled = v;
   }
 
-  function renderQuoteCta() {
-    footer.innerHTML = '';
-    if (quoted || !config.company_public_id || history.every((m) => m.role !== 'user')) return;
-    const cta = el('button', 'da-cta', 'Générer mon devis estimatif');
-    cta.type = 'button';
-    cta.addEventListener('click', requestQuote);
-    footer.appendChild(cta);
-  }
 
   async function send(text) {
     const trimmed = String(text || '').trim().slice(0, MAX_MESSAGE_LEN);
@@ -233,16 +285,16 @@ export function createChat(mount, { config, api }) {
       typing.remove();
       addBot(res.answer, res.buttons);
       history.push({ role: 'assistant', content: res.answer });
+      if (res.contact_form && !quoted) showContactForm(false);
     } catch {
       typing.remove();
       addBot('Merci ! Je transmets votre demande, un conseiller vous recontactera rapidement.');
     } finally {
       setBusy(false);
-      renderQuoteCta();
     }
   }
 
-  async function requestQuote() {
+  async function requestQuote(messageOverride, callback = false) {
     if (busy || quoted || !config.company_public_id) return;
     setBusy(true);
     footer.innerHTML = '';
@@ -251,9 +303,10 @@ export function createChat(mount, { config, api }) {
     try {
       const res = await api.requestQuote({
         company_public_id: config.company_public_id,
-        message: String((lastUser && lastUser.content) || 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
+        message: String(messageOverride || (lastUser && lastUser.content) || 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
         history: boundHistory(history),
         session_uid: sessionUid,
+        callback,
       });
       typing.remove();
       addBot(res.message);
@@ -316,7 +369,6 @@ export function createChat(mount, { config, api }) {
       if (!(await sendPhoto(files[i], i === files.length - 1))) break;
     }
     setBusy(false);
-    renderQuoteCta();
   });
 
   composer.addEventListener('submit', (e) => {

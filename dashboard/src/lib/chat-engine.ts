@@ -37,6 +37,8 @@ export type ChatMsg = {
   via?: 'api' | 'local'; // réponse de l'IA ou du matching local
   quote?: QuoteResult; // devis chiffré rattaché (bulle spéciale)
   imageUrl?: string; // photo du chantier jointe par le prospect
+  sent?: boolean; // demande transmise (devis ou prospect)
+  contactForm?: boolean; // l'IA demande les coordonnées : formulaire affiché sous la bulle
 };
 
 export type ChatConfig = {
@@ -63,6 +65,23 @@ export const PHOTO_TURN = '[Photo du chantier jointe]';
 export function isQuoteButton(label: string): boolean {
   const norm = label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   return norm.includes('demande de devis');
+}
+
+// Bouton « Être contacté » (CONTACT_BUTTON dans backend/app/llm/prompts.py).
+export const CONTACT_BUTTON = 'Être contacté';
+export function isContactButton(label: string): boolean {
+  const norm = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return norm.includes('etre contacte') || norm.includes('etre recontacte');
+}
+
+// Coordonnées saisies dans le formulaire, mises en forme pour l'IA et l'extraction
+// (préfixe = CONTACT_FORM_PREFIX côté serveur).
+export type ContactInfo = { firstName: string; lastName: string; email: string; phone: string };
+export function contactMessage(c: ContactInfo): string {
+  const parts = [`${c.firstName.trim()} ${c.lastName.trim()}`];
+  if (c.email.trim()) parts.push(`email ${c.email.trim()}`);
+  if (c.phone.trim()) parts.push(`téléphone ${c.phone.trim()}`);
+  return `Mes coordonnées : ${parts.join(', ')}`;
 }
 
 export function uid() {
@@ -101,6 +120,7 @@ export function starterSuggestions(qas: QA[], blocs: MessageBloc[], prixM2?: str
 type MessageApiResponse = {
   answer: string;
   buttons: string[];
+  contact_form?: boolean;
   session_uid?: string | null;
 };
 
@@ -179,7 +199,7 @@ export function useChatConversation(cfg: ChatConfig) {
           if (result.session_uid && result.session_uid !== sessionUid) {
             setSessionUid(result.session_uid);
           }
-          reply = { id: loadingId, role: 'bot', content: result.answer, buttons: result.buttons, via: 'api', source: local.source };
+          reply = { id: loadingId, role: 'bot', content: result.answer, buttons: result.buttons, contactForm: result.contact_form, via: 'api', source: local.source };
         } else {
           const result = await api.post<MessageApiResponse>('/api/v1/widget/preview/message', {
             message: trimmed,
@@ -264,7 +284,7 @@ export function useChatConversation(cfg: ChatConfig) {
   }, [failedText, send]);
 
   // Génère un devis depuis la conversation ; `label` = bouton cliqué.
-  const requestQuote = useCallback(async (label?: string) => {
+  const requestQuote = useCallback(async (label?: string, messageOverride?: string, callback = false) => {
     if (busy || !cfg.companyPublicId) return;
     setBusy(true);
     const loadingId = uid();
@@ -283,12 +303,13 @@ export function useChatConversation(cfg: ChatConfig) {
     try {
       const res = await api.post<QuoteApiResponse>('/api/v1/chat/quote', {
         company_public_id: cfg.companyPublicId,
-        message: (lastUser?.content ?? 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
+        message: (messageOverride ?? lastUser?.content ?? 'Je souhaite un devis.').slice(0, MAX_MESSAGE_LEN),
         history,
         session_uid: sessionUid,
+        callback,
       });
-      reply = { id: loadingId, role: 'bot', content: res.message, quote: res.quote };
       sent = res.outcome !== 'missing_info';
+      reply = { id: loadingId, role: 'bot', content: res.message, quote: res.quote, sent };
     } catch {
       reply = {
         id: loadingId,
@@ -302,7 +323,10 @@ export function useChatConversation(cfg: ChatConfig) {
       ? [{
           id: uid(),
           role: 'bot',
-          content: `Votre demande a bien été transmise à l'équipe de **${cfg.companyName}**, qui la vérifiera avant de vous recontacter. Avez-vous besoin de plus de renseignements ?`,
+          // Le message du devis annonce déjà l'envoi par email : on ne le répète pas.
+          content: reply.quote
+            ? 'Avez-vous besoin de plus de renseignements ?'
+            : `Votre demande a bien été transmise à l'équipe de **${cfg.companyName}**, qui la vérifiera avant de vous recontacter. Avez-vous besoin de plus de renseignements ?`,
           buttons: ["Oui, j'ai une question", 'Non, merci'],
         }]
       : [];

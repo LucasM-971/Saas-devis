@@ -22,6 +22,17 @@ type ApiCompany = {
   metier: string | null;
   metiers?: string[];
   plan: Plan;
+  legalForm?: string | null;
+  shareCapital?: string | null;
+  rcsRm?: string | null;
+  apeCode?: string | null;
+  vatNumber?: string | null;
+  vatExempt?: boolean | null;
+  insuranceName?: string | null;
+  insuranceContract?: string | null;
+  insuranceCoverage?: string | null;
+  mediatorName?: string | null;
+  mediatorUrl?: string | null;
 };
 
 type MeResponse = {
@@ -49,6 +60,18 @@ function toCompany(c: ApiCompany): Company {
     metier: (c.metier as TradeId | null) ?? undefined,
     metiers: (c.metiers ?? (c.metier ? [c.metier] : [])) as TradeId[],
     plan: c.plan,
+    // Mentions légales : sans elles, Réglages > Entreprise se vidait après l'enregistrement.
+    legalForm: c.legalForm ?? undefined,
+    shareCapital: c.shareCapital ?? undefined,
+    rcsRm: c.rcsRm ?? undefined,
+    apeCode: c.apeCode ?? undefined,
+    vatNumber: c.vatNumber ?? undefined,
+    vatExempt: c.vatExempt ?? false,
+    insuranceName: c.insuranceName ?? undefined,
+    insuranceContract: c.insuranceContract ?? undefined,
+    insuranceCoverage: c.insuranceCoverage ?? undefined,
+    mediatorName: c.mediatorName ?? undefined,
+    mediatorUrl: c.mediatorUrl ?? undefined,
   };
 }
 

@@ -125,7 +125,17 @@ def install_error_handlers(app: FastAPI) -> None:
             "error code=%s status=%s %s %s detail=%r",
             code, exc.status_code, request.method, request.url.path, exc.detail,
         )
-        return _response(exc.status_code, code, getattr(exc, "headers", None))
+        response = _response(exc.status_code, code, getattr(exc, "headers", None))
+        # Mentions manquantes : la liste (libellés fixes, sans donnée saisie) est renvoyée
+        # pour que l'utilisateur sache quoi compléter.
+        if code == 30008 and isinstance(exc.detail, str) and " : " in exc.detail:
+            missing = [m.strip() for m in exc.detail.split(" : ", 1)[1].rstrip(".").split(",")]
+            response = JSONResponse(
+                status_code=exc.status_code,
+                content={"code": code, "missing": [m for m in missing if m]},
+                headers=getattr(exc, "headers", None),
+            )
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

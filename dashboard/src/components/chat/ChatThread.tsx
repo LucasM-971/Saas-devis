@@ -185,7 +185,7 @@ function QuoteCard({ quote }: { quote: QuoteResult }) {
   return (
     <div className="ml-9 overflow-hidden rounded-xl border border-[var(--chat-accent-border)] bg-white shadow-sm">
       <div className="flex items-center justify-between bg-[var(--chat-accent-soft)] px-3.5 py-2">
-        <span className="text-xs font-semibold text-[var(--chat-accent)]">Devis estimatif {quote.reference}</span>
+        <span className="text-xs font-semibold text-[var(--chat-accent)]">Devis approximatif {quote.reference}</span>
         <span className="text-sm font-bold text-slate-900">{formatCurrency(quote.total)} TTC</span>
       </div>
       <ul className="divide-y divide-slate-100">
