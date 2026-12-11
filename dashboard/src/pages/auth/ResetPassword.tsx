@@ -6,6 +6,7 @@ import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { api, userMessage } from '@/lib/api';
 import { resetSchema, type ResetValues } from '@/lib/validation/auth';
 
@@ -17,8 +18,11 @@ export default function ResetPassword() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ResetValues>({ resolver: zodResolver(resetSchema) });
+  const password = watch('password') ?? '';
+  const confirmPassword = watch('confirmPassword') ?? '';
 
   const onSubmit = handleSubmit(async (values) => {
     setApiError('');
@@ -70,7 +74,7 @@ export default function ResetPassword() {
             id="password"
             type="password"
             autoComplete="new-password"
-            placeholder="8 caractères minimum"
+            placeholder="8 caractères dont un spécial"
             invalid={!!errors.password}
             {...register('password')}
           />
@@ -90,6 +94,7 @@ export default function ResetPassword() {
             {...register('confirmPassword')}
           />
         </Field>
+        <PasswordChecklist password={password} confirm={confirmPassword} />
         {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
           Réinitialiser

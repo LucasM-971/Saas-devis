@@ -101,6 +101,24 @@ def password_changed_email(*, first_name: str | None, when: datetime) -> tuple[s
     return "Mot de passe modifié — Quottra", body
 
 
+def account_deleted_email(*, first_name: str | None, when: datetime) -> tuple[str, str]:
+    body = _render(
+        "Votre compte a été supprimé",
+        [
+            _greeting(first_name),
+            _P.format(
+                f"Votre compte Quottra a été supprimé le {_fmt_date(when)}, "
+                "ainsi que les données personnelles qui y étaient associées."
+            ),
+            _P.format(
+                "Si vous n'êtes pas à l'origine de cette suppression, répondez à cet e-mail "
+                "pour nous prévenir."
+            ),
+        ],
+    )
+    return "Compte supprimé — Quottra", body
+
+
 def login_alert_email(
     *, first_name: str | None, when: datetime, ip: str, user_agent: str
 ) -> tuple[str, str]:

@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = False
     # E-mails : "console" (dev, affiche dans les logs) ou "smtp" (production).
     email_mode: str = "console"
-    email_from: str = "Quottra <no-reply@quotra.com>"
+    email_from: str = "Quottra <no-reply@quottra.fr>"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

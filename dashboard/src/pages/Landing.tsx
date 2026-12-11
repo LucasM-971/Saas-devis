@@ -759,7 +759,11 @@ function Hero() {
             <Link to="/register" className={cn(btnPrimary, btnSize)}>
               Essai gratuit 14 jours
             </Link>
-            <a href="#demo" onClick={(e) => scrollToSection(e, '#demo')} className={cn(btnSecondary, btnSize, 'border-transparent')}>
+            <a
+              href="#demo"
+              onClick={(e) => scrollToSection(e, '#demo')}
+              className={cn(btnSecondary, btnSize, 'border-transparent')}
+            >
               Voir la démo
             </a>
           </div>
@@ -1137,12 +1141,20 @@ function Footer() {
             <h3 className="text-sm font-medium text-slate-900">Produit</h3>
             <ul className="mt-4 space-y-3 text-sm">
               <li>
-                <a href="#fonctionnement" onClick={(e) => scrollToSection(e, '#fonctionnement')} className={linkCls}>
+                <a
+                  href="#fonctionnement"
+                  onClick={(e) => scrollToSection(e, '#fonctionnement')}
+                  className={linkCls}
+                >
                   Fonctionnement
                 </a>
               </li>
               <li>
-                <a href="#tarifs" onClick={(e) => scrollToSection(e, '#tarifs')} className={linkCls}>
+                <a
+                  href="#tarifs"
+                  onClick={(e) => scrollToSection(e, '#tarifs')}
+                  className={linkCls}
+                >
                   Tarifs
                 </a>
               </li>
@@ -1191,6 +1203,15 @@ export default function Landing() {
   // Les révélations ne masquent le contenu qu'une fois le script prêt (.js).
   const [armed, setArmed] = useState(false);
   useLayoutEffect(() => setArmed(true), []);
+
+  // Titre de l'onglet propre à la landing, restauré en quittant la page.
+  useEffect(() => {
+    const previous = document.title;
+    document.title = 'Quottra - Le devis instantané sur votre site';
+    return () => {
+      document.title = previous;
+    };
+  }, []);
 
   // Retour sur l'accueil depuis la démo : on ferme la session démo.
   const { isDemo, logout } = useAuth();
