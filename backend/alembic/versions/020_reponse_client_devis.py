@@ -17,20 +17,20 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column('quotes', sa.Column('public_token_hash', sa.CHAR(length=64), nullable=True))
+    op.add_column('quotes', sa.Column('public_token', sa.String(length=64), nullable=True))
     op.add_column('quotes', sa.Column('customer_decision_at', sa.DateTime(), nullable=True))
     op.add_column('quotes', sa.Column('customer_decision_ip', sa.String(length=45), nullable=True))
     op.add_column(
         'quotes', sa.Column('customer_decision_user_agent', sa.String(length=255), nullable=True)
     )
     op.add_column('quotes', sa.Column('customer_rejection_reason', sa.Text(), nullable=True))
-    op.create_unique_constraint('uq_quotes_public_token_hash', 'quotes', ['public_token_hash'])
+    op.create_unique_constraint('uq_quotes_public_token', 'quotes', ['public_token'])
 
 
 def downgrade() -> None:
-    op.drop_constraint('uq_quotes_public_token_hash', 'quotes', type_='unique')
+    op.drop_constraint('uq_quotes_public_token', 'quotes', type_='unique')
     for col in (
         'customer_rejection_reason', 'customer_decision_user_agent',
-        'customer_decision_ip', 'customer_decision_at', 'public_token_hash',
+        'customer_decision_ip', 'customer_decision_at', 'public_token',
     ):
         op.drop_column('quotes', col)

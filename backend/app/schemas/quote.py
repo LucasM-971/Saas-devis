@@ -77,6 +77,10 @@ class QuoteOut(BaseModel):
     lines: list[QuoteLineOut]
 
 
+class ShareLinkOut(BaseModel):
+    url: str
+
+
 class StatusUpdate(BaseModel):
     status: str
 

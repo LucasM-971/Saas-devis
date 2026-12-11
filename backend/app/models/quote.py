@@ -61,8 +61,8 @@ class Quote(IdMixin, TimestampMixin, Base):
     email_status: Mapped[str] = mapped_column(Enum(*EMAIL_STATUSES), default="none")
     # PDF réellement envoyé
     sent_pdf: Mapped[bytes | None] = mapped_column(MEDIUMBLOB)
-    # Lien public de réponse du client : seul le SHA-256 du jeton est stocké.
-    public_token_hash: Mapped[str | None] = mapped_column(CHAR(64), unique=True)
+    # Jeton du lien public client (aléatoire, 43 car.) : partageable par e-mail, SMS…
+    public_token: Mapped[str | None] = mapped_column(String(64), unique=True)
     # Réponse du client (acceptation / refus) via le lien public.
     customer_decision_at: Mapped[datetime | None]
     customer_decision_ip: Mapped[str | None] = mapped_column(String(45))

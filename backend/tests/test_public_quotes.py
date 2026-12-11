@@ -25,12 +25,11 @@ def _envoyer(client, monkeypatch) -> tuple[dict, str, str]:
     return headers, quote_id, token
 
 
-def test_jeton_stocke_hache_et_consultation(client, db_sessionmaker, monkeypatch):
+def test_consultation(client, db_sessionmaker, monkeypatch):
     _, quote_id, token = _envoyer(client, monkeypatch)
     check = db_sessionmaker()
-    stored = check.get(Quote, int(quote_id)).public_token_hash
+    assert check.get(Quote, int(quote_id)).public_token == token
     check.close()
-    assert stored and token not in stored
 
     r = client.get(f"/api/v1/public/quotes/{token}")
     assert r.status_code == 200
@@ -82,3 +81,42 @@ def test_devis_perime_ne_peut_plus_etre_accepte(client, db_sessionmaker, monkeyp
     assert client.get(f"/api/v1/public/quotes/{token}").json()["state"] == "expired"
     r = client.post(f"/api/v1/public/quotes/{token}/accept", json={"agreed": True})
     assert r.status_code == 409
+
+
+def test_lien_partage_sans_email_client(client, db_sessionmaker, monkeypatch):
+    monkeypatch.setattr(public_api, "render_quote_pdf", lambda quote, company, template=None: FAKE_PDF)
+    monkeypatch.setattr(public_api, "send_in_background", lambda **kw: None)
+    sent = []
+    monkeypatch.setattr(public_api, "_confirm_to_client", lambda q, c: sent.append(q.customer_email))
+    headers = register(client)
+    body = {"clientName": "Bob", "vatRate": 0.2,
+            "lines": [{"label": "Peinture", "quantity": 1, "unitPrice": 100, "unit": "unit"}]}
+    quote_id = client.post("/api/v1/quotes", json=body, headers=headers).json()["id"]
+
+    # Pas encore validé : refusé.
+    assert client.post(f"/api/v1/quotes/{quote_id}/share-link", headers=headers).status_code == 409
+    client.patch(f"/api/v1/quotes/{quote_id}/status", json={"status": "pret"}, headers=headers)
+    r = client.post(f"/api/v1/quotes/{quote_id}/share-link", headers=headers)
+    assert r.status_code == 200
+    url = r.json()["url"]
+    # Le lien est stable : le recopier ne l'invalide pas.
+    assert client.post(f"/api/v1/quotes/{quote_id}/share-link", headers=headers).json()["url"] == url
+    token = url.rsplit("/d/", 1)[1]
+
+    # Adresse manquante : le client doit la saisir.
+    r = client.post(f"/api/v1/public/quotes/{token}/accept", json={"agreed": True})
+    assert r.status_code == 422
+
+    info = {"firstName": "Bob", "lastName": "Durand", "email": "bob@example.fr",
+            "address": "1 rue Haute, 75001 Paris"}
+    r = client.post(f"/api/v1/public/quotes/{token}/accept", json={"agreed": True, "customer": info})
+    assert r.status_code == 200
+    assert r.json()["customer"]["address"] == info["address"]
+
+    s = db_sessionmaker()
+    q = s.get(Quote, int(quote_id))
+    assert q.status == "accepted"
+    assert q.customer_email == "bob@example.fr"
+    assert q.sent_pdf == FAKE_PDF
+    s.close()
+    assert sent == ["bob@example.fr"]

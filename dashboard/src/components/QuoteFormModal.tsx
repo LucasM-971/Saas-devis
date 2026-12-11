@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, Download, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Download, Link2, Plus, Send, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -266,6 +266,37 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     }
   };
 
+  // Lien client à transmettre soi-même (SMS, WhatsApp…) : le client complète
+  // ses coordonnées puis accepte ou refuse. Un devis validé passe à « envoyé ».
+  const [sharing, setSharing] = useState(false);
+  const copyClientLink = async () => {
+    if (!quote) return;
+    setSharing(true);
+    try {
+      const editable = !['envoye', 'accepte', 'refuse', 'expire'].includes(quote.status);
+      if (editable) {
+        setShowErrors(true);
+        const body = buildBody();
+        if (body === null) return;
+        await api.patch(`/api/v1/quotes/${quote.id}`, body);
+      }
+      const { url } = await api.post<{ url: string }>(`/api/v1/quotes/${quote.id}/share-link`);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success('Lien client copié', {
+          description: 'Envoyez-le par SMS ou WhatsApp : le client complète ses infos et valide.',
+        });
+      } catch {
+        window.prompt('Copiez le lien à envoyer au client :', url);
+      }
+      onSaved();
+    } catch (e) {
+      setError(userMessage(e));
+    } finally {
+      setSharing(false);
+    }
+  };
+
   // Supprime le brouillon (les devis engagés se clôturent via les statuts).
   const [deleting, setDeleting] = useState(false);
   const remove = async () => {
@@ -319,6 +350,12 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
               </Button>
             ),
           )}
+        {quote && ['pret', 'envoye', 'accepte', 'refuse'].includes(quote.status) && (
+          <Button size="sm" variant="secondary" onClick={copyClientLink} loading={sharing}>
+            <Link2 className="size-4" />
+            Copier le lien client
+          </Button>
+        )}
         {quote?.status === 'brouillon' && (
           <Button
             size="sm"
