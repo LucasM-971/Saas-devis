@@ -100,6 +100,7 @@ class ExtractedCustomer(BaseModel):
     last_name: str | None = None
     email: str | None = None
     phone: str | None = None
+    address: str | None = None  # adresse postale du chantier (rue, CP, ville)
 
 
 # Un poste retenu par le LLM : identifiant de la grille + quantité (jamais de prix).

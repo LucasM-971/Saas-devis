@@ -74,6 +74,8 @@ class WidgetSettingsOut(BaseModel):
 class WidgetConfigOut(BaseModel):
     company_public_id: str
     company_name: str
+    # Mention « Propulsé par Quottra » (retirée sur les offres en marque blanche).
+    show_branding: bool = True
     # Politique de confidentialité affichée avant la collecte (RGPD art. 13).
     privacy_url: str = ""
     primary_color: str = "#EA580C"

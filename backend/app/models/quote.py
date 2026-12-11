@@ -61,6 +61,13 @@ class Quote(IdMixin, TimestampMixin, Base):
     email_status: Mapped[str] = mapped_column(Enum(*EMAIL_STATUSES), default="none")
     # PDF réellement envoyé
     sent_pdf: Mapped[bytes | None] = mapped_column(MEDIUMBLOB)
+    # Jeton du lien public client (aléatoire, 43 car.) : partageable par e-mail, SMS…
+    public_token: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Réponse du client (acceptation / refus) via le lien public.
+    customer_decision_at: Mapped[datetime | None]
+    customer_decision_ip: Mapped[str | None] = mapped_column(String(45))
+    customer_decision_user_agent: Mapped[str | None] = mapped_column(String(255))
+    customer_rejection_reason: Mapped[str | None] = mapped_column(Text)
 
     lines: Mapped[list["QuoteLine"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin", order_by="QuoteLine.position"

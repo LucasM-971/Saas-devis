@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, Download, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Download, Link2, Plus, Send, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -72,13 +72,19 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  // Passe à true au premier clic sur Enregistrer/Envoyer : les champs requis vides s'encadrent en rouge.
+  const [showErrors, setShowErrors] = useState(false);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim());
+  const nameInvalid = showErrors && !clientName.trim();
+  const emailInvalid = showErrors && !emailOk;
+  const addressInvalid = showErrors && !clientAddress.trim();
+  const setError = (msg: string) => { toast.error(msg); };
 
   // Initialise le formulaire : devis édité, sinon brouillon importé, sinon vide.
   useEffect(() => {
     if (!open) return;
     setTab('edit');
-    setError('');
+    setShowErrors(false);
     // En création, un brouillon importé sert de source de pré-remplissage.
     const src = quote ?? (draft && !quote ? draft : null);
     setClientName(src?.clientName ?? '');
@@ -164,14 +170,13 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
 
   const validLines = parsed.filter((l) => l.label.trim() && l.quantity > 0);
 
-  const save = async () => {
-    if (!clientName.trim()) return setError('Le nom du client est requis.');
+  // Valide le formulaire ; renvoie le corps à enregistrer, ou null (erreur affichée).
+  const buildBody = () => {
+    if (!clientName.trim()) return void setError('Le nom du client est requis.'), null;
     if (clientEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim()))
-      return setError("L'email du client n'est pas valide.");
-    if (validLines.length === 0) return setError('Ajoutez au moins une ligne valide.');
-    setSaving(true);
-    setError('');
-    const body = {
+      return void setError("L'email du client n'est pas valide."), null;
+    if (validLines.length === 0) return void setError('Ajoutez au moins une ligne valide.'), null;
+    return {
       clientName,
       clientEmail: clientEmail || undefined,
       vatRate,
@@ -191,6 +196,12 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
         vatRate: l.vatRate,
       })),
     };
+  };
+
+  const save = async () => {
+    const body = buildBody();
+    if (!body) return;
+    setSaving(true);
     try {
       if (quote) await api.patch(`/api/v1/quotes/${quote.id}`, body);
       else await api.post('/api/v1/quotes', body);
@@ -221,11 +232,31 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
   const [sending, setSending] = useState(false);
   const sendByEmail = async () => {
     if (!quote) return;
+    // Enregistre d'abord les saisies en cours (adresse, e-mail du client…) :
+    // le serveur vérifie les mentions sur le devis stocké, pas sur le formulaire.
+    const editable = !['envoye', 'accepte', 'refuse', 'expire'].includes(quote.status);
+    setShowErrors(true);
+    const body = editable ? buildBody() : undefined;
+    if (body === null) return;
+    if (!emailOk) return setError("Renseignez un email client valide pour envoyer le devis.");
+    const missing = [
+      !company.address && "adresse de l'entreprise",
+      !company.siret && 'SIRET',
+      !company.insuranceName && 'assureur décennal',
+      !company.insuranceContract && "n° de contrat d'assurance décennale",
+      !company.insuranceCoverage && "couverture géographique de l'assurance",
+      !company.mediatorName && 'médiateur de la consommation',
+      !clientAddress.trim() && 'adresse du client',
+    ].filter(Boolean);
+    if (missing.length)
+      return setError(`Mentions obligatoires manquantes : ${missing.join(', ')}.`);
     setSending(true);
-    setError('');
     try {
+      if (body) await api.patch(`/api/v1/quotes/${quote.id}`, body);
       await api.post(`/api/v1/quotes/${quote.id}/send`);
-      toast.success('Devis envoyé', { description: quote.clientEmail ?? undefined });
+      toast.success(`Devis ${quote.reference} envoyé`, {
+        description: `Envoyé par email à ${clientEmail.trim()}`,
+      });
       onSaved();
       onClose();
     } catch (e) {
@@ -235,13 +266,43 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
     }
   };
 
+  // Lien client à transmettre soi-même (SMS, WhatsApp…) : le client complète
+  // ses coordonnées puis accepte ou refuse. Un devis validé passe à « envoyé ».
+  const [sharing, setSharing] = useState(false);
+  const copyClientLink = async () => {
+    if (!quote) return;
+    setSharing(true);
+    try {
+      const editable = !['envoye', 'accepte', 'refuse', 'expire'].includes(quote.status);
+      if (editable) {
+        setShowErrors(true);
+        const body = buildBody();
+        if (body === null) return;
+        await api.patch(`/api/v1/quotes/${quote.id}`, body);
+      }
+      const { url } = await api.post<{ url: string }>(`/api/v1/quotes/${quote.id}/share-link`);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success('Lien client copié', {
+          description: 'Envoyez-le par SMS ou WhatsApp : le client complète ses infos et valide.',
+        });
+      } catch {
+        window.prompt('Copiez le lien à envoyer au client :', url);
+      }
+      onSaved();
+    } catch (e) {
+      setError(userMessage(e));
+    } finally {
+      setSharing(false);
+    }
+  };
+
   // Supprime le brouillon (les devis engagés se clôturent via les statuts).
   const [deleting, setDeleting] = useState(false);
   const remove = async () => {
     if (!quote) return;
     if (!window.confirm(`Supprimer définitivement le brouillon ${quote.reference} ?`)) return;
     setDeleting(true);
-    setError('');
     try {
       await api.delete(`/api/v1/quotes/${quote.id}`);
       toast.success(`Brouillon ${quote.reference} supprimé`);
@@ -289,6 +350,12 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
               </Button>
             ),
           )}
+        {quote && ['pret', 'envoye', 'accepte', 'refuse'].includes(quote.status) && (
+          <Button size="sm" variant="secondary" onClick={copyClientLink} loading={sharing}>
+            <Link2 className="size-4" />
+            Copier le lien client
+          </Button>
+        )}
         {quote?.status === 'brouillon' && (
           <Button
             size="sm"
@@ -370,23 +437,26 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
           <Field label="Client" htmlFor="qf-client" required className="sm:col-span-2">
             <Input
               id="qf-client"
+              invalid={nameInvalid}
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder="Nom du client ou de l'entreprise"
             />
           </Field>
-          <Field label="Email du client" htmlFor="qf-email">
+          <Field label="Email du client" htmlFor="qf-email" required>
             <Input
               id="qf-email"
+              invalid={emailInvalid}
               type="email"
               value={clientEmail}
               onChange={(e) => setClientEmail(e.target.value)}
               placeholder="client@email.fr"
             />
           </Field>
-          <Field label="Adresse du client" htmlFor="qf-addr" className="sm:col-span-2">
+          <Field label="Adresse du client" htmlFor="qf-addr" required className="sm:col-span-2">
             <Input
               id="qf-addr"
+              invalid={addressInvalid}
               value={clientAddress}
               onChange={(e) => setClientAddress(e.target.value)}
               placeholder="Obligatoire pour envoyer le devis"
@@ -647,7 +717,6 @@ export function QuoteFormModal({ open, quote, draft, onClose, onSaved }: Props) 
             </div>
           </div>
 
-          {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
         </div>
       ) : tab === 'chat' ? (
         quote?.conversationId ? (

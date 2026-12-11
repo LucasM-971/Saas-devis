@@ -20,16 +20,31 @@ const PLANS: {
   includes: string[];
 }[] = [
   {
+    id: 'gratuit',
+    name: 'Gratuit',
+    price: 0,
+    yearly: 0,
+    includes: [
+      '30 devis par mois',
+      'Assistant IA qui qualifie vos demandes',
+      'Page de demande de devis en ligne',
+      'Factures et relances automatiques',
+      "1 zone d'intervention",
+      '1 utilisateur',
+    ],
+  },
+  {
     id: 'essentiel',
     name: 'Essentiel',
     price: 29,
-    yearly: 19,
+    yearly: 24,
     includes: [
-      '40 devis par mois',
+      '500 devis par mois',
       'Assistant IA qui qualifie vos demandes',
       'Page de demande de devis en ligne',
-      'Suivi des prospects',
-      'Devis PDF prêts à envoyer',
+      'Factures et relances automatiques',
+      "Jusqu'à 3 zones d'intervention",
+      '1 utilisateur',
     ],
   },
   {
@@ -38,29 +53,25 @@ const PLANS: {
     price: 59,
     yearly: 49,
     includes: [
-      '200 devis par mois',
+      'Devis illimités',
       'Assistant IA qui qualifie vos demandes',
       'Page de demande de devis en ligne',
-      'Suivi des prospects',
-      'Devis PDF prêts à envoyer',
+      'Factures et relances automatiques',
+      "Zones d'intervention illimitées",
+      "Jusqu'à 3 utilisateurs",
       'Devis à vos couleurs, avec votre logo',
-      'Mise en page du devis personnalisable',
+      'Widget sans la mention Quottra',
       'Support prioritaire',
     ],
   },
   {
     id: 'entreprise',
     name: 'Entreprise',
-    price: 129,
-    yearly: 109,
+    price: 119,
+    yearly: 99,
     includes: [
-      'Devis illimités',
-      'Assistant IA qui qualifie vos demandes',
-      'Page de demande de devis en ligne',
-      'Suivi des prospects',
-      'Devis PDF prêts à envoyer',
-      'Devis à vos couleurs, avec votre logo',
-      'Mise en page du devis personnalisable',
+      'Tout le contenu de Pro',
+      "Jusqu'à 10 utilisateurs",
       'Plusieurs espaces entreprise',
       'Un seul compte pour toutes vos sociétés',
       'Support prioritaire',
@@ -253,9 +264,9 @@ export function PlanManager() {
       </div>
 
       {/* Mobile : offres empilées ; ≥ md : 3 colonnes de largeur égale. */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-4 [&>*]:min-w-0">
         {PLANS.map((p, index) => {
-          const isCurrent = p.id === current.id && !firstSubscription;
+          const isCurrent = p.id === current.id && (!firstSubscription || p.id === 'gratuit');
           const upgrade = index > currentIndex;
           const price = yearly ? p.yearly : p.price;
           const label = trialOffered
@@ -297,7 +308,7 @@ export function PlanManager() {
               <ul className={'mt-4 flex-1 space-y-1 text-sm text-slate-700'}>
                 {p.includes.map((item) => (
                   <li key={item} className="flex items-start gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                    <Check className="text-brand-600 mt-0.5 size-4 shrink-0" />
                     {item}
                   </li>
                 ))}
@@ -309,7 +320,8 @@ export function PlanManager() {
                   <Button
                     className="w-full justify-center"
                     variant={upgrade || firstSubscription ? undefined : 'secondary'}
-                    onClick={() => changePlan(p.id)}
+                    // Retour au gratuit avec Stripe : résiliation via le portail client.
+                    onClick={() => (online && p.id === 'gratuit' ? openPortal() : changePlan(p.id))}
                     loading={changing}
                     disabled={!isOwner}
                   >

@@ -8,7 +8,9 @@ from app.database import Base
 from app.models.base import IdMixin, TimestampMixin
 
 # Offres d'abonnement ; payées via Stripe quand STRIPE_SECRET_KEY est défini.
-PLANS = ("essentiel", "pro", "entreprise")
+PLANS = ("gratuit", "essentiel", "pro", "entreprise")
+# Offres payantes (souscrites via Stripe) ; "gratuit" ne demande aucun abonnement.
+PAID_PLANS = ("essentiel", "pro", "entreprise")
 
 # Essai gratuit offert à chaque nouvel espace entreprise, sans moyen de paiement.
 TRIAL_DAYS = 14
@@ -32,7 +34,7 @@ class Company(IdMixin, TimestampMixin, Base):
     default_vat_rate: Mapped[Decimal] = mapped_column(Numeric(4, 3), default=Decimal("0.200"))
     # Métiers du bâtiment, séparés par des virgules ; le premier est le principal.
     metier: Mapped[str | None] = mapped_column(String(120))
-    plan: Mapped[str] = mapped_column(Enum(*PLANS), default="essentiel")
+    plan: Mapped[str] = mapped_column(Enum(*PLANS), default="gratuit")
     is_active: Mapped[bool] = mapped_column(default=True)
     # Abonnement Stripe (renseignés par le Checkout et les webhooks).
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
@@ -50,6 +52,8 @@ class Company(IdMixin, TimestampMixin, Base):
     vat_number: Mapped[str | None] = mapped_column(String(30))  # n° TVA intracommunautaire
     # Franchise en base de TVA (art. 293 B du CGI)
     vat_exempt: Mapped[bool] = mapped_column(default=False)
+    # Relances automatiques par e-mail des factures en retard (opt-in).
+    invoice_reminders: Mapped[bool] = mapped_column(default=False)
     # Assurance décennale (obligatoire pour les métiers du bâtiment, loi n° 2014-344).
     insurance_name: Mapped[str | None] = mapped_column(String(120))  # assureur
     insurance_contract: Mapped[str | None] = mapped_column(String(80))  # n° de contrat / police

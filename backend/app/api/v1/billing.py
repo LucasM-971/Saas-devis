@@ -7,9 +7,15 @@ from pydantic import BaseModel
 
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.models import Company
-from app.models.company import PLANS
+from app.models.company import PAID_PLANS, PLANS
 from app.services import access, audit_service, stripe_billing
-from app.services.features import PLAN_PRICES, monthly_quote_limit, plan_features
+from app.services.features import (
+    PLAN_PRICES,
+    monthly_quote_limit,
+    plan_features,
+    seat_limit,
+    zone_limit,
+)
 from app.services.quota import quote_quota
 
 log = logging.getLogger(__name__)
@@ -67,6 +73,7 @@ class PublicPlanOut(BaseModel):
 
 # Habillage marketing des plans ; les capacités viennent de features.py.
 _PLAN_MARKETING: dict[str, dict] = {
+    "gratuit": {"name": "Gratuit", "tagline": "Pour essayer sans engagement", "featured": False},
     "essentiel": {"name": "Essentiel", "tagline": "Pour l'artisan qui se lance", "featured": False},
     "pro": {"name": "Pro", "tagline": "Pour la plupart des artisans", "featured": True},
     "entreprise": {
@@ -83,14 +90,19 @@ def _plan_feature_labels(plan: str) -> list[str]:
     labels = [
         "Devis illimités" if limit is None else f"Jusqu'à {limit} devis / mois",
         "Assistant IA : widget + lien de chat hébergé",
-        "Grille tarifaire et zones d'intervention",
-        "Équipe, rôles et journal d'audit",
+        "Factures et relances automatiques",
+        "Zones d'intervention illimitées"
+        if zone_limit(plan) is None
+        else f"Jusqu'à {zone_limit(plan)} zones d'intervention",
+        "1 utilisateur" if seat_limit(plan) == 1 else f"Jusqu'à {seat_limit(plan)} utilisateurs",
     ]
+    if flags.get("white_label"):
+        labels.append("Widget sans la mention Quottra")
     if flags.get("quote_customization"):
         labels.append("Personnalisation du modèle de devis")
     if flags.get("multi_company"):
         labels.append("Plusieurs espaces entreprise")
-    if plan != "essentiel":
+    if plan in ("pro", "entreprise"):
         labels.append("Support prioritaire")
     return labels
 
@@ -183,7 +195,7 @@ def checkout(
 ) -> RedirectOut:
     _require_stripe()
     company = _owner_company(db, membership)
-    if payload.plan not in PLANS or payload.interval not in stripe_billing.INTERVALS:
+    if payload.plan not in PAID_PLANS or payload.interval not in stripe_billing.INTERVALS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Offre inconnue")
     try:
         if stripe_billing.has_live_subscription(company):

@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
-  Bot,
-  Bug,
   Check,
   ChevronDown,
   ChevronUp,
@@ -15,7 +13,6 @@ import {
   MessageSquarePlus,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Play,
   Share2,
@@ -38,14 +35,13 @@ import { ChatThread } from '@/components/chat/ChatThread';
 import { accentStyle } from '@/components/chat/accent';
 import { starterSuggestions, uid, useChatConversation } from '@/lib/chat-engine';
 import { DEFAULT_QAS } from '@/lib/chat-defaults';
-import { type MatchSource, type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
+import { type MessageBloc, type QA, type TarifM2 } from '@/lib/chat-match';
 import { widgetScriptUrl } from '@/lib/widget';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
 
 const PAGE_TABS: Tab[] = [
   { id: 'knowledge', label: 'Base de connaissances', icon: BookOpen },
-  { id: 'preview', label: 'Tester le chat', icon: MessageSquare },
   { id: 'share', label: 'Partager & intégrer', icon: Share2 },
 ];
 
@@ -63,7 +59,13 @@ type WidgetSettings = {
 // Sérialise la base de connaissances pour l'API (mêmes champs que WidgetSettingsIn).
 type SaveStatus = 'saved' | 'saving' | 'error';
 
-function toSettingsBody(qas: QA[], blocs: MessageBloc[], prixM2: string, tarifs: TarifM2[], primaryColor: string) {
+function toSettingsBody(
+  qas: QA[],
+  blocs: MessageBloc[],
+  prixM2: string,
+  tarifs: TarifM2[],
+  primaryColor: string,
+) {
   return {
     primary_color: primaryColor,
     qas: qas.map(({ question, answer }) => ({ question, answer })),
@@ -71,7 +73,11 @@ function toSettingsBody(qas: QA[], blocs: MessageBloc[], prixM2: string, tarifs:
     prix_m2: prixM2 || null,
     tarifs_m2: tarifs
       .filter((t) => t.categorie.trim() && t.prix.trim())
-      .map(({ categorie, zone, prix }) => ({ categorie: categorie.trim(), zone: zone.trim(), prix: prix.trim() })),
+      .map(({ categorie, zone, prix }) => ({
+        categorie: categorie.trim(),
+        zone: zone.trim(),
+        prix: prix.trim(),
+      })),
   };
 }
 
@@ -109,7 +115,15 @@ export default function ChatAI() {
       .then((s) => {
         if (cancelled) return;
         setQas(s.qas.map((q) => ({ id: uid(), ...q })));
-        setBlocs(s.blocs.map((b) => ({ id: uid(), trigger: b.trigger, label: b.label ?? undefined, text: b.text, buttons: b.buttons })));
+        setBlocs(
+          s.blocs.map((b) => ({
+            id: uid(),
+            trigger: b.trigger,
+            label: b.label ?? undefined,
+            text: b.text,
+            buttons: b.buttons,
+          })),
+        );
         setPrixM2(s.prix_m2 ?? '');
         setTarifs((s.tarifs_m2 ?? []).map((t) => ({ id: uid(), ...t })));
         setPrimaryColor(s.primary_color || '#EA580C');
@@ -123,7 +137,9 @@ export default function ChatAI() {
   }, [companyId]);
 
   // Toute édition marque la base « à publier ».
-  const markDirty = <T,>(setter: React.Dispatch<React.SetStateAction<T>>): React.Dispatch<React.SetStateAction<T>> =>
+  const markDirty = <T,>(
+    setter: React.Dispatch<React.SetStateAction<T>>,
+  ): React.Dispatch<React.SetStateAction<T>> =>
     ((action) => {
       editVersion.current += 1;
       setDirty(true);
@@ -137,7 +153,10 @@ export default function ChatAI() {
       const version = editVersion.current;
       setSaveStatus('saving');
       try {
-        await api.put('/api/v1/widget/settings', toSettingsBody(qas, blocs, prixM2, tarifs, primaryColor));
+        await api.put(
+          '/api/v1/widget/settings',
+          toSettingsBody(qas, blocs, prixM2, tarifs, primaryColor),
+        );
         if (editVersion.current === version) setDirty(false);
         setSaveStatus('saved');
       } catch {
@@ -174,25 +193,26 @@ export default function ChatAI() {
         <p className="py-12 text-center text-sm text-slate-400">Chargement de votre assistant…</p>
       )}
       {loadState === 'error' && (
-        <p className="py-12 text-center text-sm text-danger">
-          Impossible de charger la configuration de l'assistant. Vérifiez que l'API est démarrée puis rechargez la page.
+        <p className="text-danger py-12 text-center text-sm">
+          Impossible de charger la configuration de l'assistant. Vérifiez que l'API est démarrée
+          puis rechargez la page.
         </p>
       )}
       {loadState === 'ready' && tab === 'knowledge' && (
         <KnowledgeTab
-          qas={qas} setQas={markDirty(setQas)}
-          blocs={blocs} setBlocs={markDirty(setBlocs)}
-          prixM2={prixM2} setPrixM2={markDirty(setPrixM2)}
-          tarifs={tarifs} setTarifs={markDirty(setTarifs)}
-          saveStatus={dirty && saveStatus !== 'error' ? 'saving' : saveStatus} companyName={companyName}
+          qas={qas}
+          setQas={markDirty(setQas)}
+          blocs={blocs}
+          setBlocs={markDirty(setBlocs)}
+          prixM2={prixM2}
+          setPrixM2={markDirty(setPrixM2)}
+          tarifs={tarifs}
+          setTarifs={markDirty(setTarifs)}
+          saveStatus={dirty && saveStatus !== 'error' ? 'saving' : saveStatus}
+          companyName={companyName}
         />
       )}
-      {loadState === 'ready' && tab === 'preview' && (
-        <PreviewTab qas={qas} blocs={blocs} companyName={companyName} prixM2={prixM2} tarifs={tarifs} />
-      )}
-      {loadState === 'ready' && tab === 'share' && (
-        <ShareTab publicId={publicId} />
-      )}
+      {loadState === 'ready' && tab === 'share' && <ShareTab publicId={publicId} />}
     </>
   );
 }
@@ -200,7 +220,16 @@ export default function ChatAI() {
 // ─── Onglet Base de connaissances ─────────────────────────────────────────────
 
 function KnowledgeTab({
-  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, saveStatus, companyName,
+  qas,
+  setQas,
+  blocs,
+  setBlocs,
+  prixM2,
+  setPrixM2,
+  tarifs,
+  setTarifs,
+  saveStatus,
+  companyName,
 }: {
   companyName: string;
   qas: QA[];
@@ -216,9 +245,12 @@ function KnowledgeTab({
   const isEmpty = qas.length === 0 && blocs.length === 0 && !prixM2 && tarifs.length === 0;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] [&>*]:min-w-0">
       {/* Colonne gauche : test du chat, toujours visible pendant l'édition */}
-      <Card padded={false} className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100vh-15rem)] lg:min-h-[32rem]">
+      <Card
+        padded={false}
+        className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100vh-15rem)] lg:min-h-[32rem]"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div className="flex items-center gap-3">
             <SectionIcon icon={MessageSquare} size="lg" />
@@ -227,9 +259,25 @@ function KnowledgeTab({
               <p className="mt-0.5 text-sm text-slate-500">Essayez votre assistant.</p>
             </div>
           </div>
-          <KnowledgeToolbar qas={qas} setQas={setQas} blocs={blocs} setBlocs={setBlocs} prixM2={prixM2} setPrixM2={setPrixM2} tarifs={tarifs} setTarifs={setTarifs} saveStatus={saveStatus} />
+          <KnowledgeToolbar
+            qas={qas}
+            setQas={setQas}
+            blocs={blocs}
+            setBlocs={setBlocs}
+            prixM2={prixM2}
+            setPrixM2={setPrixM2}
+            tarifs={tarifs}
+            setTarifs={setTarifs}
+            saveStatus={saveStatus}
+          />
         </div>
-        <ChatPanel qas={qas} blocs={blocs} companyName={companyName} prixM2={prixM2} tarifs={tarifs} />
+        <ChatPanel
+          qas={qas}
+          blocs={blocs}
+          companyName={companyName}
+          prixM2={prixM2}
+          tarifs={tarifs}
+        />
       </Card>
 
       {/* Colonne droite : contenu de la base */}
@@ -264,9 +312,17 @@ function KnowledgeTab({
 }
 
 // Pastille d'icône orange des en-têtes de cartes.
-function SectionIcon({ icon: Icon, size = 'md' }: { icon: React.ComponentType<{ className?: string }>; size?: 'md' | 'lg' }) {
+function SectionIcon({
+  icon: Icon,
+  size = 'md',
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  size?: 'md' | 'lg';
+}) {
   return (
-    <span className={`grid shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ${size === 'lg' ? 'size-11' : 'size-9'}`}>
+    <span
+      className={`bg-brand-50 text-brand-600 grid shrink-0 place-items-center rounded-xl ${size === 'lg' ? 'size-11' : 'size-9'}`}
+    >
       <Icon className={size === 'lg' ? 'size-5' : 'size-[1.125rem]'} />
     </span>
   );
@@ -274,10 +330,24 @@ function SectionIcon({ icon: Icon, size = 'md' }: { icon: React.ComponentType<{ 
 
 // ── Barre d'actions : export / import / réinitialisation de la base ───────────
 
-type KnowledgeBackup = { version: number; prixM2: string; tarifs?: TarifM2[]; qas: QA[]; blocs: MessageBloc[] };
+type KnowledgeBackup = {
+  version: number;
+  prixM2: string;
+  tarifs?: TarifM2[];
+  qas: QA[];
+  blocs: MessageBloc[];
+};
 
 function KnowledgeToolbar({
-  qas, setQas, blocs, setBlocs, prixM2, setPrixM2, tarifs, setTarifs, saveStatus,
+  qas,
+  setQas,
+  blocs,
+  setBlocs,
+  prixM2,
+  setPrixM2,
+  tarifs,
+  setTarifs,
+  saveStatus,
 }: {
   qas: QA[];
   setQas: React.Dispatch<React.SetStateAction<QA[]>>;
@@ -296,7 +366,6 @@ function KnowledgeToolbar({
     setNotice({ tone, text });
     setTimeout(() => setNotice(null), 3000);
   };
-
 
   const handleExport = () => {
     const backup: KnowledgeBackup = { version: 1, prixM2, tarifs, qas, blocs };
@@ -319,56 +388,107 @@ function KnowledgeToolbar({
         throw new Error('format');
       }
       // Réattribue des ids pour éviter les collisions avec l'existant.
-      setQas(data.qas.map((q) => ({ id: uid(), question: String(q.question ?? ''), answer: String(q.answer ?? '') })));
-      setBlocs(data.blocs.map((b) => ({ id: uid(), trigger: String(b.trigger ?? ''), label: b.label != null ? String(b.label) : undefined, text: String(b.text ?? ''), buttons: Array.isArray(b.buttons) ? b.buttons.map(String) : [] })));
+      setQas(
+        data.qas.map((q) => ({
+          id: uid(),
+          question: String(q.question ?? ''),
+          answer: String(q.answer ?? ''),
+        })),
+      );
+      setBlocs(
+        data.blocs.map((b) => ({
+          id: uid(),
+          trigger: String(b.trigger ?? ''),
+          label: b.label != null ? String(b.label) : undefined,
+          text: String(b.text ?? ''),
+          buttons: Array.isArray(b.buttons) ? b.buttons.map(String) : [],
+        })),
+      );
       setPrixM2(typeof data.prixM2 === 'string' ? data.prixM2 : '');
-      setTarifs(Array.isArray(data.tarifs) ? data.tarifs.map((t) => ({ id: uid(), categorie: String(t.categorie ?? ''), zone: String(t.zone ?? ''), prix: String(t.prix ?? '') })) : []);
-      flash('ok', 'Copie restaurée. Publiez pour l\'appliquer.');
+      setTarifs(
+        Array.isArray(data.tarifs)
+          ? data.tarifs.map((t) => ({
+              id: uid(),
+              categorie: String(t.categorie ?? ''),
+              zone: String(t.zone ?? ''),
+              prix: String(t.prix ?? ''),
+            }))
+          : [],
+      );
+      flash('ok', "Copie restaurée. Publiez pour l'appliquer.");
     } catch {
-      flash('error', 'Ce fichier n\'est pas une copie téléchargée depuis cette page.');
+      flash('error', "Ce fichier n'est pas une copie téléchargée depuis cette page.");
     }
   };
 
   const handleReset = () => {
-    if (!window.confirm('Repartir du modèle de départ ? Vos questions, messages et tarifs actuels seront remplacés.')) return;
+    if (
+      !window.confirm(
+        'Repartir du modèle de départ ? Vos questions, messages et tarifs actuels seront remplacés.',
+      )
+    )
+      return;
     setQas(DEFAULT_QAS);
     setBlocs([]);
     setPrixM2('');
     setTarifs([]);
-    flash('ok', 'Modèle de départ chargé. Publiez pour l\'appliquer.');
+    flash('ok', "Modèle de départ chargé. Publiez pour l'appliquer.");
   };
 
   return (
     <div className="relative flex flex-col items-end gap-1.5">
       <div className="flex items-center gap-2">
         <details className="group relative">
-          <summary className="inline-flex h-9 cursor-pointer select-none list-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm transition-colors select-none hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
             <Play className="size-3.5 fill-current" /> Sauvegarde
           </summary>
           <div className="absolute right-0 z-20 mt-2 flex w-64 flex-col gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
             <Button size="sm" variant="ghost" className="justify-start" onClick={handleExport}>
               <Download className="size-4" /> Télécharger une copie
             </Button>
-            <Button size="sm" variant="ghost" className="justify-start" onClick={() => fileRef.current?.click()}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="justify-start"
+              onClick={() => fileRef.current?.click()}
+            >
               <Upload className="size-4" /> Restaurer une copie
             </Button>
-            <Button size="sm" variant="ghost" onClick={handleReset} className="justify-start text-slate-500 hover:text-red-600">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={handleReset}
+              className="justify-start text-slate-500 hover:text-red-600"
+            >
               <RotateCcw className="size-4" /> Repartir du modèle de départ
             </Button>
           </div>
         </details>
-        <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={handleImport} />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json"
+          className="hidden"
+          onChange={handleImport}
+        />
         <span
           role="status"
           className={`inline-flex items-center gap-1.5 text-sm ${saveStatus === 'error' ? 'text-red-600' : 'text-slate-500'}`}
         >
           {saveStatus === 'saving' && 'Enregistrement…'}
-          {saveStatus === 'saved' && (<><Check className="size-4 text-emerald-600" /> Enregistré</>)}
+          {saveStatus === 'saved' && (
+            <>
+              <Check className="size-4 text-emerald-600" /> Enregistré
+            </>
+          )}
           {saveStatus === 'error' && "Échec de l'enregistrement"}
         </span>
       </div>
       {notice && (
-        <p role="status" className={`text-xs font-medium ${notice.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>
+        <p
+          role="status"
+          className={`text-xs font-medium ${notice.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}
+        >
           {notice.text}
         </p>
       )}
@@ -381,7 +501,8 @@ function KnowledgeToolbar({
 type QAModalState = { mode: 'closed' } | { mode: 'add' } | { mode: 'edit'; qa: QA };
 
 function QASection({
-  qas, setQas,
+  qas,
+  setQas,
 }: {
   qas: QA[];
   setQas: React.Dispatch<React.SetStateAction<QA[]>>;
@@ -400,13 +521,18 @@ function QASection({
 
   const save = (question: string, answer: string) => {
     if (modal.mode === 'add') setQas((p) => [...p, { id: uid(), question, answer }]);
-    else if (modal.mode === 'edit') setQas((p) => p.map((q) => q.id === modal.qa.id ? { ...q, question, answer } : q));
+    else if (modal.mode === 'edit')
+      setQas((p) => p.map((q) => (q.id === modal.qa.id ? { ...q, question, answer } : q)));
     setModal({ mode: 'closed' });
   };
 
   const remove = (id: string) => {
     setQas((p) => p.filter((q) => q.id !== id));
-    setExpanded((p) => { const s = new Set(p); s.delete(id); return s; });
+    setExpanded((p) => {
+      const s = new Set(p);
+      s.delete(id);
+      return s;
+    });
   };
 
   // Insère une copie juste après l'entrée d'origine.
@@ -430,7 +556,9 @@ function QASection({
 
   const q = query.trim().toLowerCase();
   const filtered = q
-    ? qas.filter((qa) => qa.question.toLowerCase().includes(q) || qa.answer.toLowerCase().includes(q))
+    ? qas.filter(
+        (qa) => qa.question.toLowerCase().includes(q) || qa.answer.toLowerCase().includes(q),
+      )
     : qas;
   const searching = q.length > 0;
 
@@ -473,20 +601,62 @@ function QASection({
                 <li key={qa.id} className="group flex items-start gap-2 px-4 py-3.5">
                   {!searching && (
                     <div className="mt-1 hidden shrink-0 flex-col gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
-                      <button onClick={() => move(qa.id, -1)} disabled={idx === 0} aria-label="Monter" className="text-slate-400 hover:text-slate-600 disabled:opacity-30"><ChevronUp className="size-3.5" /></button>
-                      <button onClick={() => move(qa.id, 1)} disabled={idx === filtered.length - 1} aria-label="Descendre" className="text-slate-400 hover:text-slate-600 disabled:opacity-30"><ChevronDown className="size-3.5" /></button>
+                      <button
+                        onClick={() => move(qa.id, -1)}
+                        disabled={idx === 0}
+                        aria-label="Monter"
+                        className="text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                      >
+                        <ChevronUp className="size-3.5" />
+                      </button>
+                      <button
+                        onClick={() => move(qa.id, 1)}
+                        disabled={idx === filtered.length - 1}
+                        aria-label="Descendre"
+                        className="text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                      >
+                        <ChevronDown className="size-3.5" />
+                      </button>
                     </div>
                   )}
-                  <div className="flex-1 min-w-0">
-                    <button onClick={() => toggleExpanded(qa.id)} aria-expanded={open} className="block w-full text-left">
-                      <span className="block truncate text-sm font-medium text-slate-800">{qa.question}</span>
-                      <span className={`mt-1 block text-sm leading-relaxed text-slate-500 ${open ? 'whitespace-pre-wrap' : 'truncate'}`}>{qa.answer}</span>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      onClick={() => toggleExpanded(qa.id)}
+                      aria-expanded={open}
+                      className="block w-full text-left"
+                    >
+                      <span className="block truncate text-sm font-medium text-slate-800">
+                        {qa.question}
+                      </span>
+                      <span
+                        className={`mt-1 block text-sm leading-relaxed text-slate-500 ${open ? 'whitespace-pre-wrap' : 'truncate'}`}
+                      >
+                        {qa.answer}
+                      </span>
                     </button>
                   </div>
                   <div className="flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                    <button onClick={() => duplicate(qa.id)} className="p-1.5 rounded text-slate-400 hover:text-brand-600 hover:bg-brand-50" aria-label="Dupliquer"><Copy className="size-3.5" /></button>
-                    <button onClick={() => setModal({ mode: 'edit', qa })} className="p-1.5 rounded text-slate-400 hover:text-brand-600 hover:bg-brand-50" aria-label="Modifier"><Pencil className="size-3.5" /></button>
-                    <button onClick={() => remove(qa.id)} className="p-1.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50" aria-label="Supprimer"><Trash2 className="size-3.5" /></button>
+                    <button
+                      onClick={() => duplicate(qa.id)}
+                      className="hover:text-brand-600 hover:bg-brand-50 rounded p-1.5 text-slate-400"
+                      aria-label="Dupliquer"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setModal({ mode: 'edit', qa })}
+                      className="hover:text-brand-600 hover:bg-brand-50 rounded p-1.5 text-slate-400"
+                      aria-label="Modifier"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      onClick={() => remove(qa.id)}
+                      className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      aria-label="Supprimer"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </div>
                 </li>
               );
@@ -508,7 +678,11 @@ function QASection({
 
 // Chat de test intégré à l'onglet Base de connaissances.
 function ChatPanel({
-  qas, blocs, companyName, prixM2, tarifs,
+  qas,
+  blocs,
+  companyName,
+  prixM2,
+  tarifs,
 }: {
   qas: QA[];
   blocs: MessageBloc[];
@@ -522,140 +696,35 @@ function ChatPanel({
   );
   const { messages, busy, send } = useChatConversation(cfg);
   const [input, setInput] = useState('');
-  const starters = useMemo(() => starterSuggestions(qas, blocs, prixM2 || undefined, tarifs), [qas, blocs, prixM2, tarifs]);
+  const starters = useMemo(
+    () => starterSuggestions(qas, blocs, prixM2 || undefined, tarifs),
+    [qas, blocs, prixM2, tarifs],
+  );
 
   return (
-    <div className="mx-4 mb-4 flex min-h-[26rem] flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white" style={accentStyle('#EA580C')}>
+    <div
+      className="mx-4 mb-4 flex min-h-[26rem] flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
+      style={accentStyle('#EA580C')}
+    >
       <ChatThread
         messages={messages}
         busy={busy}
         input={input}
         onInput={setInput}
-        onSend={(text) => { setInput(''); send(text); }}
+        onSend={(text) => {
+          setInput('');
+          send(text);
+        }}
         starters={starters}
         placeholder="Tapez votre question…"
         emptyState={
           <div className="m-auto flex max-w-sm flex-col items-center gap-3 py-10 text-center">
             <MessageSquare className="size-10 text-slate-400" strokeWidth={1.5} />
             <p className="text-base font-semibold text-slate-900">Démarrez une conversation</p>
-            <p className="text-sm text-slate-500">
-              Posez une question pour tester.
-            </p>
+            <p className="text-sm text-slate-500">Posez une question pour tester.</p>
           </div>
         }
       />
-    </div>
-  );
-}
-
-// ─── Onglet Aperçu chat ───────────────────────────────────────────────────────
-
-function PreviewTab({
-  qas, blocs, companyName, prixM2, tarifs,
-}: {
-  qas: QA[];
-  blocs: MessageBloc[];
-  companyName: string;
-  prixM2: string;
-  tarifs: TarifM2[];
-}) {
-  // Sans companyPublicId : aperçu sur la BDC non sauvegardée
-  const cfg = useMemo(
-    () => ({ companyName, qas, blocs, prixM2: prixM2 || undefined, tarifs }),
-    [companyName, qas, blocs, prixM2, tarifs],
-  );
-  const { messages, busy, send, reset } = useChatConversation(cfg);
-  const [input, setInput] = useState('');
-  const [debug, setDebug] = useState(false);
-  const starters = useMemo(() => starterSuggestions(qas, blocs, prixM2 || undefined, tarifs), [qas, blocs, prixM2, tarifs]);
-
-  const handleSend = (text: string) => {
-    setInput('');
-    send(text);
-  };
-
-  return (
-    <div className="flex max-w-5xl flex-col gap-6 lg:flex-row">
-      <div className="flex flex-1 flex-col">
-        <Card padded={false} className="flex flex-col overflow-hidden" style={{ ...accentStyle('#EA580C'), height: 560 }}>
-          {/* Header */}
-          <div className="flex items-center justify-between bg-[var(--chat-accent)] px-4 py-3 text-white">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-8 place-items-center rounded-full bg-white/20">
-                <Bot className="size-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold leading-none">Assistant</p>
-                <p className="mt-0.5 text-xs text-white/70">Répond instantanément</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setDebug((d) => !d)}
-                title="Voir d'où vient chaque réponse" aria-label="Voir d'où vient chaque réponse" aria-pressed={debug}
-                className={`grid size-7 place-items-center rounded-md transition-colors ${debug ? 'bg-white/25 text-white' : 'text-white/70 hover:bg-white/15 hover:text-white'}`}
-              >
-                <Bug className="size-4" />
-              </button>
-              <button onClick={() => { reset(); setInput(''); }} title="Recommencer la conversation" aria-label="Recommencer la conversation" className="grid size-7 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/15 hover:text-white">
-                <RefreshCw className="size-4" />
-              </button>
-            </div>
-          </div>
-
-          <ChatThread
-            messages={messages}
-            busy={busy}
-            input={input}
-            onInput={setInput}
-            onSend={handleSend}
-            starters={starters}
-            renderAfterBot={(msg) =>
-              debug && msg.source ? (
-                <div className="ml-9">
-                  <DebugBadge via={msg.via} source={msg.source} score={msg.score} />
-                </div>
-              ) : null
-            }
-          />
-        </Card>
-      </div>
-
-      {/* Panneau latéral — horizontal sur mobile/tablette, vertical sur desktop */}
-      <div className="flex shrink-0 flex-row flex-wrap gap-4 lg:w-60 lg:flex-col">
-        <Card>
-          <p className="text-sm text-slate-600">Écrivez comme un client. Une réponse fausse ? Corrigez-la dans Base de connaissances.</p>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-// ─── Composants utilitaires ───────────────────────────────────────────────────
-
-// Libellés lisibles des sources de matching (mode debug).
-const SOURCE_LABELS: Record<MatchSource, string> = {
-  greeting: 'Réponse de politesse',
-  thanks: 'Réponse de politesse',
-  price: 'Vos prix au m²',
-  bloc: 'Un message avec boutons',
-  qa: 'Une question fréquente',
-  fallback: 'Rien trouvé : à ajouter dans la base',
-};
-
-// Petit badge affichant l'origine de la réponse + le score local (mode debug).
-function DebugBadge({ via, source, score }: { via?: 'api' | 'local'; source: MatchSource; score?: number }) {
-  const tone = source === 'fallback' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-slate-100 text-slate-600 border-slate-200';
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${tone}`}>
-        Source : {SOURCE_LABELS[source]}
-      </span>
-      {via === 'local' && typeof score === 'number' && (source === 'qa' || source === 'bloc') && (
-        <span className="text-slate-500">
-          {score >= 0.75 ? 'Correspondance sûre' : score >= 0.5 ? 'Correspondance probable' : 'Correspondance faible'}
-        </span>
-      )}
     </div>
   );
 }
@@ -680,7 +749,9 @@ function CopyRow({ value, mono }: { value: string; mono?: boolean }) {
   };
   return (
     <div className="flex items-stretch gap-2">
-      <pre className={`flex-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 ${mono ? 'text-xs whitespace-pre' : 'text-sm whitespace-pre-wrap break-all'}`}>
+      <pre
+        className={`flex-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 ${mono ? 'text-xs whitespace-pre' : 'text-sm break-all whitespace-pre-wrap'}`}
+      >
         {value}
       </pre>
       <Button size="sm" variant="secondary" onClick={copy} className="shrink-0">
@@ -707,14 +778,17 @@ function ShareTab({ publicId }: { publicId?: string }) {
           <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">1</span>
           <div>
             <h2 className="text-base font-medium text-slate-900">Lien à donner à vos clients</h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              À envoyer par SMS, e-mail ou réseaux.
-            </p>
+            <p className="mt-0.5 text-sm text-slate-500">À envoyer par SMS, e-mail ou réseaux.</p>
           </div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-4">
           <CopyRow value={link} />
-          <a href={link} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-600 hover:text-brand-800">
+          <a
+            href={link}
+            target="_blank"
+            rel="noreferrer"
+            className="text-brand-600 hover:text-brand-800 text-sm font-medium"
+          >
             Ouvrir le chat
           </a>
         </div>
@@ -727,7 +801,8 @@ function ShareTab({ publicId }: { publicId?: string }) {
           <div>
             <h2 className="text-base font-medium text-slate-900">Widget sur votre site</h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              À coller sur votre site, avant <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">&lt;/body&gt;</code>.
+              À coller sur votre site, avant{' '}
+              <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">&lt;/body&gt;</code>.
             </p>
           </div>
         </div>
@@ -741,7 +816,15 @@ function ShareTab({ publicId }: { publicId?: string }) {
 
 // ─── Modale Q&R ──────────────────────────────────────────────────────────────
 
-function QAModal({ initial, onSave, onClose }: { initial?: QA; onSave: (q: string, a: string) => void; onClose: () => void }) {
+function QAModal({
+  initial,
+  onSave,
+  onClose,
+}: {
+  initial?: QA;
+  onSave: (q: string, a: string) => void;
+  onClose: () => void;
+}) {
   const [question, setQuestion] = useState(initial?.question ?? '');
   const [answer, setAnswer] = useState(initial?.answer ?? '');
   const [errors, setErrors] = useState<{ question?: string; answer?: string }>({});
@@ -760,21 +843,41 @@ function QAModal({ initial, onSave, onClose }: { initial?: QA; onSave: (q: strin
   };
 
   return (
-    <Modal open onClose={onClose} title={initial ? 'Modifier la question' : 'Nouvelle question'} size="md"
+    <Modal
+      open
+      onClose={onClose}
+      title={initial ? 'Modifier la question' : 'Nouvelle question'}
+      size="md"
       footer={
         <div className="flex justify-end gap-3">
-          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit" form="qa-form">{initial ? 'Enregistrer' : 'Ajouter'}</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit" form="qa-form">
+            {initial ? 'Enregistrer' : 'Ajouter'}
+          </Button>
         </div>
       }
     >
       <form id="qa-form" onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <Field label="Question" htmlFor="qa-q" required error={errors.question}>
-          <Input id="qa-q" placeholder="Ex. Comment obtenir un devis ?" value={question} onChange={(e) => setQuestion(e.target.value)} invalid={!!errors.question} autoFocus />
+          <Input
+            id="qa-q"
+            placeholder="Ex. Comment obtenir un devis ?"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            invalid={!!errors.question}
+            autoFocus
+          />
         </Field>
         <Field label="Réponse" htmlFor="qa-a" required error={errors.answer}>
-          <textarea id="qa-a" rows={5} placeholder="Rédigez la réponse que l'assistant donnera…" value={answer} onChange={(e) => setAnswer(e.target.value)}
-            className={`w-full resize-y rounded-lg border px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 ${errors.answer ? 'border-red-400' : 'border-slate-300'}`}
+          <textarea
+            id="qa-a"
+            rows={5}
+            placeholder="Rédigez la réponse que l'assistant donnera…"
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            className={`focus:ring-brand-500 w-full resize-y rounded-lg border px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:outline-none ${errors.answer ? 'border-red-400' : 'border-slate-300'}`}
           />
           {errors.answer && <p className="mt-1 text-xs text-red-500">{errors.answer}</p>}
         </Field>

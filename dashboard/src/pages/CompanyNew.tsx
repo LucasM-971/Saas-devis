@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Navigate, useNavigate } from 'react-router-dom';
@@ -11,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { newCompanySchema, type NewCompanyValues } from '@/lib/validation/settings';
 import { userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 // Création d'un nouvel espace entreprise.
 export default function CompanyNew() {
@@ -19,7 +19,7 @@ export default function CompanyNew() {
     (m) => m.role === 'owner' && m.company.plan === 'entreprise',
   );
   const navigate = useNavigate();
-  const [apiError, setApiError] = useState('');
+  const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
     handleSubmit,
@@ -30,7 +30,6 @@ export default function CompanyNew() {
   });
 
   const onSubmit = async (values: NewCompanyValues) => {
-    setApiError('');
     try {
       // Crée l'espace via l'API et bascule dessus, puis retour au tableau de bord.
       await addCompany(values);
@@ -102,7 +101,6 @@ export default function CompanyNew() {
             <Input id="contactPhone" placeholder="06 12 34 56 78" {...register('contactPhone')} />
           </Field>
 
-          {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
 
           <div className="flex items-center gap-3 pt-1">
             <Button type="submit" loading={isSubmitting}>

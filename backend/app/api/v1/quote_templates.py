@@ -49,6 +49,8 @@ def _serialize(t: QuoteTemplate | None) -> QuoteTemplateOut:
         showCompanyDetails=cfg.get("showCompanyDetails", DEFAULTS.showCompanyDetails),
         showLegal=cfg.get("showLegal", DEFAULTS.showLegal),
         footerText=cfg.get("footerText", DEFAULTS.footerText),
+        conditionsTitle=cfg.get("conditionsTitle") or "Conditions",
+        conditionsText=cfg.get("conditionsText") or "",
         backgroundImageUrl=cfg.get("backgroundImageUrl"),
         canvasLayout=cfg.get("canvasLayout"),
     )

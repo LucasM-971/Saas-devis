@@ -7,11 +7,12 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.password_policy import password_problem
 from app.api.deps import ActiveMembership, DbSession
 from app.config import settings
+from app.services.features import seat_limit
 from app.core.rate_limit import AUTH_LIMITER, rate_limited
 from app.core.legal import TERMS_VERSION
 from app.core.security import create_access_token, hash_password, verify_password
@@ -74,6 +75,27 @@ class AcceptIn(BaseModel):
     last_name: str | None = Field(default=None, max_length=100)
 
 
+# Membres + invitations encore valides ne dépassent pas le nombre d'utilisateurs de l'offre.
+def _assert_seat_available(db, company_id: int) -> None:
+    company = db.get(Company, company_id)
+    limit = seat_limit(company.plan if company else "")
+    members = db.scalar(
+        select(func.count()).select_from(Membership).where(Membership.company_id == company_id)
+    ) or 0
+    pending = db.scalar(
+        select(func.count()).select_from(Invitation).where(
+            Invitation.company_id == company_id,
+            Invitation.status == "pending",
+            Invitation.expires_at > _now(),
+        )
+    ) or 0
+    if members + pending >= limit:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Limite d'utilisateurs atteinte ({limit} sur votre offre) : passez à l'offre supérieure",
+        )
+
+
 # Invite un coéquipier : crée le jeton et envoie l'e-mail d'invitation.
 @router.post("", response_model=InviteOut, status_code=status.HTTP_201_CREATED)
 def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> InviteOut:
@@ -84,6 +106,7 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Rôle non attribuable")
 
     company_id = membership.company_id
+    _assert_seat_available(db, company_id)
     already_member = db.scalar(
         select(Membership.id)
         .join(User, Membership.user_id == User.id)

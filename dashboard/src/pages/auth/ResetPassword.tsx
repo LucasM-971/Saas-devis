@@ -9,10 +9,11 @@ import { Input } from '@/components/ui/Input';
 import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { api, userMessage } from '@/lib/api';
 import { resetSchema, type ResetValues } from '@/lib/validation/auth';
+import { toast } from '@/lib/toast';
 
 export default function ResetPassword() {
   const [done, setDone] = useState(false);
-  const [apiError, setApiError] = useState('');
+  const setApiError = (msg: string) => { toast.error(msg); };
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const {
@@ -25,7 +26,6 @@ export default function ResetPassword() {
   const confirmPassword = watch('confirmPassword') ?? '';
 
   const onSubmit = handleSubmit(async (values) => {
-    setApiError('');
     try {
       await api.post('/api/v1/auth/reset-password', { token, password: values.password });
       setDone(true);
@@ -95,7 +95,6 @@ export default function ResetPassword() {
           />
         </Field>
         <PasswordChecklist password={password} confirm={confirmPassword} />
-        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
           Réinitialiser
         </Button>

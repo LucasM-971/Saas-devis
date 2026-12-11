@@ -155,11 +155,16 @@ jobs:
           IMAGE: ${{ needs.build.outputs.image }}
           GH_USER: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Heredoc non quoté exprès : $DIR, $IMAGE, $GH_TOKEN sont développés côté runner.
         run: |
+          # shellcheck disable=SC2087
           ssh -i ~/.ssh/id_deploy "$TARGET" bash -s <<EOF
           set -euo pipefail
           cd "$DIR"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
+          # Image en service avant ce déploiement : on y revient si le healthcheck échoue.
+          # (Les migrations déjà appliquées restent : elles doivent rester compatibles N-1.)
+          PREVIOUS=\$(sed -n 's/^BACKEND_IMAGE=//p' .env 2>/dev/null | tail -1 || true)
           export BACKEND_IMAGE="$IMAGE"
           # Mémorisée dans .env (lu par Compose) : un « docker compose up » lancé à la main
           # garde l'image déployée au lieu de retomber sur quotra-backend:local.
@@ -180,9 +185,28 @@ jobs:
           done
           echo "Healthcheck KO après déploiement" >&2
           docker compose -f docker-compose.prod.yml logs --tail=100 backend
+          if [ -n "\$PREVIOUS" ] && [ "\$PREVIOUS" != "$IMAGE" ]; then
+            echo "Retour à l'image précédente : \$PREVIOUS" >&2
+            sed -i '/^BACKEND_IMAGE=/d' .env && echo "BACKEND_IMAGE=\$PREVIOUS" >> .env
+            BACKEND_IMAGE="\$PREVIOUS" docker compose -f docker-compose.prod.yml up -d --no-build backend
+            for i in \$(seq 1 30); do
+              curl -fsS http://127.0.0.1:8000/health >/dev/null && { echo "Image précédente rétablie." >&2; break; }
+              sleep 2
+            done
+          fi
           exit 1
           EOF
 
       - name: Healthcheck public
         if: vars.HEALTHCHECK_URL != ''
         run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${{ vars.HEALTHCHECK_URL }}"
+
+      # Parcours public minimal à travers Caddy : base joignable, offres servies.
+      - name: Smoke test public
+        if: vars.VITE_API_URL != ''
+        env:
+          API: ${{ vars.VITE_API_URL }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$API/health/db"
+          curl -fsS "$API/api/v1/billing/plans" \
+            | python3 -c 'import json,sys; ids=[p["id"] for p in json.load(sys.stdin)]; print(ids); assert "gratuit" in ids and "pro" in ids, ids'

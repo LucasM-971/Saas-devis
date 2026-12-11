@@ -9,10 +9,11 @@ import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { api, userMessage } from '@/lib/api';
 import { forgotSchema, type ForgotValues } from '@/lib/validation/auth';
+import { toast } from '@/lib/toast';
 
 export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
-  const [apiError, setApiError] = useState('');
+  const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
     handleSubmit,
@@ -20,7 +21,6 @@ export default function ForgotPassword() {
   } = useForm<ForgotValues>({ resolver: zodResolver(forgotSchema) });
 
   const onSubmit = handleSubmit(async (values) => {
-    setApiError('');
     try {
       // Répond toujours 204, qu'un compte existe ou non (pas d'énumération).
       await api.post('/api/v1/auth/forgot-password', { email: values.email });
@@ -69,7 +69,6 @@ export default function ForgotPassword() {
             {...register('email')}
           />
         </Field>
-        {apiError && <p role="alert" className="text-sm text-danger">{apiError}</p>}
         <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
           Envoyer le lien
         </Button>

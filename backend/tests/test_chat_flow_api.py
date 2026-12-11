@@ -183,7 +183,7 @@ def test_arbre_invalide_repli_llm(env, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         llm_client, "generate_reply", lambda **kw: ChatResponse(answer="Réponse LLM")
     )
-    assert _say(client, public_id, str(uuid.uuid4()), "Bonjour")["answer"] == "Réponse LLM"
+    assert _say(client, public_id, str(uuid.uuid4()), "Je veux refaire ma terrasse")["answer"] == "Réponse LLM"
 
 
 def test_sans_arbre_comportement_inchange(env, monkeypatch):  # noqa: F811
@@ -193,7 +193,7 @@ def test_sans_arbre_comportement_inchange(env, monkeypatch):  # noqa: F811
         llm_client, "generate_reply", lambda **kw: ChatResponse(answer="Réponse LLM")
     )
     sid = str(uuid.uuid4())
-    assert _say(client, public_id, sid, "Bonjour")["answer"] == "Réponse LLM"
+    assert _say(client, public_id, sid, "Je veux refaire ma terrasse")["answer"] == "Réponse LLM"
     assert _state(TestingSession, sid) is None
 
     monkeypatch.setattr(

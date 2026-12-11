@@ -204,13 +204,12 @@ function InviteModal({
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const setError = (msg: string) => { toast.error(msg); };
 
   useEffect(() => {
     if (!open) return;
     setEmail('');
     setRole('member');
-    setError('');
     setSaving(false);
   }, [open]);
 
@@ -218,7 +217,6 @@ function InviteModal({
     const trimmed = email.trim();
     if (!trimmed) return setError('Indiquez une adresse e-mail.');
     setSaving(true);
-    setError('');
     try {
       const inv = await api.post<{ id: string; email: string; role: Role }>('/api/v1/invitations', {
         email: trimmed,
@@ -269,7 +267,6 @@ function InviteModal({
             ))}
           </Select>
         </Field>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </div>
     </Modal>
   );

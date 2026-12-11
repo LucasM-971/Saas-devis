@@ -62,6 +62,8 @@ CHAT_PHOTO_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(limit=300, window_second
 # Appels IA déclenchés depuis le dashboard : par utilisateur connecté.
 PREVIEW_LIMITER = SlidingWindowLimiter(limit=20, window_seconds=60)
 IMPORT_LIMITER = SlidingWindowLimiter(limit=10, window_seconds=60)
+# Pages publiques de réponse au devis (par IP).
+PUBLIC_QUOTE_LIMITER = SlidingWindowLimiter(limit=30, window_seconds=60)
 # Renvoi de l'e-mail de vérification : par utilisateur.
 VERIFY_EMAIL_LIMITER = SlidingWindowLimiter(limit=3, window_seconds=3600)
 # Tous les appels IA d'une entreprise, sur 24 h glissantes.
@@ -114,6 +116,7 @@ def reset_all_limiters() -> None:
         AUTH_LIMITER,
         PREVIEW_LIMITER,
         IMPORT_LIMITER,
+        PUBLIC_QUOTE_LIMITER,
         VERIFY_EMAIL_LIMITER,
         LLM_COMPANY_DAILY_LIMITER,
     ):

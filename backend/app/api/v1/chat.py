@@ -23,6 +23,7 @@ from app.core.rate_limit import (
 )
 from app.llm import client as llm
 from app.llm import extractor
+from app.llm.canned import canned_reply
 from app.llm.glossary import glossary_for
 from app.llm.prompts import CONTACT_BUTTON, INFO_BUTTON, PHOTO_TURN, QUOTE_BUTTON
 from app.llm.schemas import (
@@ -71,6 +72,7 @@ from app.services.references import next_quote_reference
 from app.services.vat import applicable_tax_rate
 from app.services.geo import postal_code_for_city, postal_in_areas, postal_in_circles
 from app.services.company_setup import parse_metiers
+from app.services.features import has_feature
 from app.services.widget_kb import kb_from_config
 
 logger = logging.getLogger(__name__)
@@ -237,6 +239,18 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
             )
 
     sent = _request_sent(db, conversation)
+
+    # Réponse connue d'avance (politesse, FAQ exacte, suivi après envoi) : pas d'appel LLM.
+    canned = canned_reply(
+        payload.message, request_sent=sent, company_name=company.name, qas=qas
+    )
+    if canned is not None:
+        _append_turns(conversation, [("assistant", canned)])
+        db.commit()
+        return ChatResponse(
+            answer=canned, buttons=[], session_uid=conversation.session_uid
+        )
+
     check_llm_budget(company.id)
     try:
         reply = llm.generate_reply(
@@ -279,6 +293,7 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
         privacy_url=f"{app_settings.frontend_url.rstrip('/')}/confidentialite",
         company_public_id=company.public_id,
         company_name=company.name,
+        show_branding=not has_feature(company.plan, "white_label"),
         primary_color=settings.primary_color if settings else "#EA580C",
         greeting_message=settings.greeting_message if settings else None,
         avatar_url=settings.avatar_url if settings else None,
@@ -839,6 +854,7 @@ def _clamp_customer(extraction: ExtractionResult) -> None:
     customer.last_name = _clamp(customer.last_name, 100)
     customer.email = _clean_email(customer.email)
     customer.phone = _clamp(customer.phone, 30)
+    customer.address = _clamp(customer.address, 255)
 
 
 # Convertit les postes extraits en entrées déterministes (ids invalides ignorés).
@@ -901,6 +917,7 @@ def _apply_generated(
     quote.customer_last_name = extraction.customer.last_name or quote.customer_last_name
     quote.customer_email = extraction.customer.email or quote.customer_email
     quote.customer_phone = extraction.customer.phone or quote.customer_phone
+    quote.customer_address = extraction.customer.address or quote.customer_address
     quote.subtotal = computation.subtotal
     quote.tax_rate = computation.tax_rate
     quote.total = computation.total

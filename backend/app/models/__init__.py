@@ -4,6 +4,7 @@ from app.models.company import Company
 from app.models.conversation import Conversation
 from app.models.conversation_photo import ConversationPhoto
 from app.models.invitation import Invitation
+from app.models.invoice import Invoice
 from app.models.lead import Lead
 from app.models.login_challenge import LoginChallenge
 from app.models.membership import Membership
@@ -24,6 +25,7 @@ __all__ = [
     "ConversationPhoto",
     "EmailVerificationToken",
     "Invitation",
+    "Invoice",
     "Lead",
     "LoginChallenge",
     "Membership",

@@ -1,3 +1,4 @@
+import secrets
 import smtplib
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -5,6 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 
+from app.config import settings
 from app.services.features import DEFAULT_PLAN
 from app.core.legal import missing_quote_mentions
 from app.core.rate_limit import IMPORT_LIMITER, check_llm_budget, check_rate_limit
@@ -18,6 +20,7 @@ from app.schemas.quote import (
     QuoteDraftOut,
     QuoteLineOut,
     QuoteOut,
+    ShareLinkOut,
     StatusUpdate,
 )
 from app.services import audit_service, quote_import
@@ -69,6 +72,10 @@ def _serialize(quote: Quote) -> QuoteOut:
         paymentTerms=quote.payment_terms,
         createdAt=quote.created_at.date().isoformat(),
         conversationId=str(quote.conversation_id) if quote.conversation_id else None,
+        customerDecisionAt=(
+            quote.customer_decision_at.isoformat() if quote.customer_decision_at else None
+        ),
+        customerRejectionReason=quote.customer_rejection_reason,
         lines=[
             QuoteLineOut(
                 id=str(line.id),
@@ -274,6 +281,49 @@ def update_status(
     return _serialize(quote)
 
 
+# Jeton du lien client : créé une fois, réutilisé (un lien déjà partagé reste valable).
+def _ensure_public_token(quote: Quote) -> str:
+    if not quote.public_token:
+        quote.public_token = secrets.token_urlsafe(32)
+    return quote.public_token
+
+
+def _public_url(token: str) -> str:
+    return f"{settings.frontend_url.rstrip('/')}/d/{token}"
+
+
+# Lien à transmettre soi-même (SMS, WhatsApp…) : le client y complète ses
+# coordonnées puis accepte ou refuse. Un devis validé passe à « envoyé ».
+@router.post("/{quote_id}/share-link", response_model=ShareLinkOut)
+def share_link(quote_id: int, db: DbSession, membership: ActiveMembership) -> ShareLinkOut:
+    require_writer(membership)
+    quote = _get_owned_quote(db, membership, quote_id)
+    if quote.status not in ("validated", "sent", "accepted", "rejected"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Validez le devis avant de partager le lien au client.",
+        )
+    if quote.status == "validated":
+        company = db.get(Company, membership.company_id)
+        missing = missing_quote_mentions(company)
+        if missing:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Mentions obligatoires manquantes dans Paramètres avant de partager un devis : "
+                + ", ".join(missing) + ".",
+            )
+        quote.status = "sent"
+        quote.sent_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        audit_service.record(
+            db, company_id=membership.company_id, type_="quote",
+            action="a partagé le lien client du devis", target=quote.reference,
+            actor_user_id=membership.user_id,
+        )
+    token = _ensure_public_token(quote)
+    db.commit()
+    return ShareLinkOut(url=_public_url(token))
+
+
 # Envoie le devis en PDF au client (synchrone) et stocke le PDF envoyé.
 @router.post("/{quote_id}/send", response_model=QuoteOut)
 def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> QuoteOut:
@@ -311,10 +361,11 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
             "Génération du PDF indisponible sur ce serveur (WeasyPrint).",
         ) from exc
 
+    respond_url = _public_url(_ensure_public_token(quote))
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
         reply_to = company.contact_email or (sender.email if sender else None)
-        send_quote_email(quote, company, pdf, reply_to=reply_to)
+        send_quote_email(quote, company, pdf, reply_to=reply_to, respond_url=respond_url)
     except EmailNotConfigured as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,

@@ -56,6 +56,9 @@ def _covered_by_multi_company_plan(db: Session, company: Company) -> bool:
 def has_access(db: Session, company: Company) -> bool:
     if not stripe_billing.enabled():
         return True
+    # L'offre gratuite ne demande aucun abonnement.
+    if company.plan == "gratuit":
+        return True
     if company.subscription_status in ACCESS_STATUSES:
         return True
     if company.trial_ends_at is not None and company.trial_ends_at > _now():

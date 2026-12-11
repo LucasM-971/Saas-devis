@@ -11,10 +11,12 @@ from app.api.v1 import (
     companies,
     conversations,
     invitations,
+    invoices,
     leads,
     members,
     onboarding,
     pricing,
+    public_quotes,
     quote_templates,
     quotes,
     stats,
@@ -89,6 +91,8 @@ app.include_router(admin.router)
 app.include_router(companies.router)
 app.include_router(billing.router)
 app.include_router(quotes.router)
+app.include_router(public_quotes.router)
+app.include_router(invoices.router)
 app.include_router(pricing.router)
 app.include_router(zones.router)
 app.include_router(onboarding.router)

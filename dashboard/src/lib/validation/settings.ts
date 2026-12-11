@@ -21,6 +21,7 @@ export const companySchema = z.object({
   apeCode: z.string().optional(),
   vatNumber: z.string().optional(),
   vatExempt: z.boolean().optional(),
+  invoiceReminders: z.boolean().optional(),
   insuranceName: z.string().optional(),
   insuranceContract: z.string().optional(),
   insuranceCoverage: z.string().optional(),

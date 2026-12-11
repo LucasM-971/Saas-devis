@@ -41,6 +41,7 @@ def serialize_company(company: Company) -> CompanyDetailOut:
         apeCode=company.ape_code,
         vatNumber=company.vat_number,
         vatExempt=company.vat_exempt,
+        invoiceReminders=company.invoice_reminders,
         insuranceName=company.insurance_name,
         insuranceContract=company.insurance_contract,
         insuranceCoverage=company.insurance_coverage,
@@ -111,6 +112,8 @@ def update_current_company(
             setattr(company, column, value or None)
     if payload.vatExempt is not None:
         company.vat_exempt = payload.vatExempt
+    if payload.invoiceReminders is not None:
+        company.invoice_reminders = payload.invoiceReminders
 
     db.commit()
     db.refresh(company)
