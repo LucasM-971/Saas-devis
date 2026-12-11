@@ -45,11 +45,24 @@ jobs:
           [[ "$BRANCH" == prod || "$BRANCH" == staging ]]
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)
           [[ "$head" == "$SHA" ]]
-          result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f head_sha="$SHA" -f event=push -f status=success -f per_page=100 \
-            --jq '.workflow_runs[].head_branch')
-          if ! grep -Fxq "$BRANCH" <<< "$result"; then
-            [[ "$BRANCH" == prod ]] && grep -Fxq main <<< "$result"
+          # L'API peut mettre quelques secondes à lister un run de CI qui vient de finir :
+          # on réessaie avant de conclure qu'aucune CI réussie ne couvre ce commit.
+          ok=false
+          for attempt in 1 2 3 4 5 6; do
+            result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f head_sha="$SHA" -f event=push -f status=success -f per_page=100 \
+              --jq '.workflow_runs[].head_branch')
+            if grep -Fxq "$BRANCH" <<< "$result" \
+              || { [[ "$BRANCH" == prod ]] && grep -Fxq main <<< "$result"; }; then
+              ok=true
+              break
+            fi
+            echo "CI réussie pas encore visible pour $SHA (essai $attempt/6)"
+            sleep 10
+          done
+          if [[ "$ok" != true ]]; then
+            echo "::error::Aucune CI réussie trouvée pour $SHA sur $BRANCH"
+            exit 1
           fi
           printf 'sha=%s\nbranch=%s\n' "$SHA" "$BRANCH" >> "$GITHUB_OUTPUT"
 
