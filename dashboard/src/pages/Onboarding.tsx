@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
+import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
 import { ArrowLeft, Check, ChevronDown, HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -25,7 +26,6 @@ const onboardingSchema = companySchema.extend({
 type OnboardingInput = z.input<typeof onboardingSchema>;
 type OnboardingValues = z.infer<typeof onboardingSchema>;
 
-const PLACEHOLDER_NAME = 'Mon entreprise';
 
 // « Autre métier » : pas de métier enregistré ni de grille pré-remplie (aucun changement backend).
 type Choice = TradeId | 'autre';
@@ -54,7 +54,7 @@ export default function Onboarding() {
   } = useForm<OnboardingInput, unknown, OnboardingValues>({
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
-      name: currentName === PLACEHOLDER_NAME ? '' : currentName,
+      name: currentName === PLACEHOLDER_COMPANY_NAME ? '' : currentName,
       siret: co?.siret ?? '',
       address: co?.address ?? '',
       defaultVatRate: co?.defaultVatRate ?? 0.2,
