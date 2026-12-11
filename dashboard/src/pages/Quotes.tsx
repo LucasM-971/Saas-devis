@@ -193,7 +193,7 @@ export default function Quotes() {
         />
       </div>
 
-      <Card className="mt-6" padded={false}>
+      <Card data-tour="quotes-list" className="mt-6" padded={false}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
           <SearchInput
             value={search}

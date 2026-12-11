@@ -53,12 +53,13 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
         </button>
       </div>
 
-      <nav onScroll={hideTip} className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+      <nav data-tour="nav" onScroll={hideTip} className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 py-4">
         {items.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
+            data-tour={`nav-${to}`}
             onClick={() => {
               hideTip();
               onClose();

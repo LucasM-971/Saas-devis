@@ -64,6 +64,7 @@ export default function Settings() {
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Réglages" />
       <FilterPills
+        tour="settings-tabs"
         label="Section des réglages"
         title="Section"
         className="mb-4 sm:max-w-sm"

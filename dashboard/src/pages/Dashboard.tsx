@@ -75,7 +75,7 @@ export default function Dashboard() {
 
       <OnboardingChecklist />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Demandes en attente"
           value={String(stats.demandesEnAttente)}
@@ -100,7 +100,7 @@ export default function Dashboard() {
 
       {/* Derniers devis */}
       <div className="mt-5 grid grid-cols-1 gap-4 sm:mt-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-      <Card className="min-w-0" padded={false}>
+      <Card data-tour="recent-quotes" className="min-w-0" padded={false}>
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
           <h2 className="text-base font-medium text-slate-900">Derniers devis</h2>
           <Link

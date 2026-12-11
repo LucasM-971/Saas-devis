@@ -25,7 +25,7 @@ export function PipelinePanel({ quotes }: { quotes: Quote[] }) {
   const total = rows.reduce((sum, r) => sum + r.amount, 0);
 
   return (
-    <Card padded={false} className="flex flex-col">
+    <Card data-tour="pipeline" padded={false} className="flex flex-col">
       <div className="border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
         <h2 className="text-base font-medium text-slate-900">Par statut</h2>
         <p className="mt-1 text-2xl font-medium tabular-nums text-slate-900">{formatCurrency(total)}</p>
