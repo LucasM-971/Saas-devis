@@ -58,15 +58,15 @@ def test_billing_plans_refletent_les_gates(client):
 
     ess, pro, ent = plans["essentiel"], plans["pro"], plans["entreprise"]
     # Le quota affiché est celui réellement appliqué par l'API (features.py).
-    assert ess["quoteLimit"] == 40
-    assert any("40 devis" in f for f in ess["features"])
-    assert pro["quoteLimit"] == 200
+    assert ess["quoteLimit"] == 50
+    assert any("50 devis" in f for f in ess["features"])
+    assert pro["quoteLimit"] is None
     assert ent["quoteLimit"] is None
     assert any("illimités" in f for f in ent["features"])
     assert not any("Personnalisation" in f for f in ess["features"])
     assert any("Personnalisation" in f for f in pro["features"])
     assert not any("Plusieurs espaces" in f for f in pro["features"])
     assert any("Plusieurs espaces" in f for f in ent["features"])
-    assert [ess["priceMonthly"], pro["priceMonthly"], ent["priceMonthly"]] == [29, 59, 129]
-    assert [ess["priceYearly"], pro["priceYearly"], ent["priceYearly"]] == [19, 49, 109]
+    assert [ess["priceMonthly"], pro["priceMonthly"], ent["priceMonthly"]] == [29, 59, 119]
+    assert [ess["priceYearly"], pro["priceYearly"], ent["priceYearly"]] == [24, 49, 99]
     assert pro["featured"] is True and not ess["featured"] and not ent["featured"]

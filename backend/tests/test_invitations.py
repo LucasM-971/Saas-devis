@@ -7,6 +7,8 @@ from tests.conftest import register
 
 @pytest.fixture
 def emails(monkeypatch):
+    # Ces tests portent sur le parcours d'invitation, pas sur la limite d'utilisateurs.
+    monkeypatch.setattr("app.api.v1.invitations.seat_limit", lambda plan: 99)
     sent: list[dict] = []
     monkeypatch.setattr("app.api.v1.invitations.send_email", lambda **kw: sent.append(kw))
     return sent

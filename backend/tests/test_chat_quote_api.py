@@ -150,7 +150,7 @@ def test_quota_atteint_donne_un_lead(env, monkeypatch):
 
     # Sature le quota de l'offre Essentiel (50 devis ce mois-ci).
     session = TestingSession()
-    for i in range(40):
+    for i in range(50):
         session.add(Quote(
             company_id=company_id,
             reference=f"DEV-QUOTA-{i:04d}",
@@ -188,5 +188,5 @@ def test_quota_atteint_donne_un_lead(env, monkeypatch):
     assert lead is not None and lead.reason == "quota_exceeded"
     # Aucun 11e devis créé.
     quotes = check.scalars(select(Quote).where(Quote.company_id == company_id)).all()
-    assert len(quotes) == 40
+    assert len(quotes) == 50
     check.close()

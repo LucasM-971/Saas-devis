@@ -109,6 +109,8 @@ def test_renvoi_inutile_si_deja_verifie(client, monkeypatch):
 
 def test_plafond_quotidien_d_invitations(client, monkeypatch):
     monkeypatch.setattr(settings, "daily_invitations_per_company", 1)
+    # On teste le plafond quotidien, pas la limite d'utilisateurs de l'offre.
+    monkeypatch.setattr("app.api.v1.invitations.seat_limit", lambda plan: 99)
     headers = register(client)
     r = client.post("/api/v1/invitations", json={"email": "bob@acme.fr"}, headers=headers)
     assert r.status_code == 201, r.text
