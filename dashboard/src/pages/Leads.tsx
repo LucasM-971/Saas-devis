@@ -95,7 +95,6 @@ export default function Leads() {
     <>
       <PageHeader
         title="Prospects"
-        subtitle="Les demandes reçues via votre widget et autres canaux."
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

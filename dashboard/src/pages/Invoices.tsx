@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Download, Mail, Receipt } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { useApi } from '@/hooks/useApi';
+import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -29,6 +30,7 @@ const STATUS_META: Record<InvoiceStatus, { label: string; tone: Tone }> = {
 type Tab = 'devis' | 'factures';
 
 export default function Invoices() {
+  const { activeMembership } = useAuth();
   const quotesApi = useApi<Quote[]>('/api/v1/quotes');
   const invoicesApi = useApi<Invoice[]>('/api/v1/invoices');
   const quotes = useMemo(() => quotesApi.data ?? [], [quotesApi.data]);
@@ -37,6 +39,7 @@ export default function Invoices() {
   const [billing, setBilling] = useState<QuoteBilling | null>(null);
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
   const [sending, setSending] = useState<Invoice | null>(null);
+  const [archiving, setArchiving] = useState<Invoice | null>(null);
   const closeQuote = useCallback(() => setOpenQuoteId(null), []);
 
   const rows = useMemo(() => billingByQuote(quotes, invoices), [quotes, invoices]);
@@ -78,7 +81,6 @@ export default function Invoices() {
     <>
       <PageHeader
         title="Factures"
-        subtitle="Ce que vos devis signés ont déjà facturé, encaissé, et ce qu'il reste à facturer."
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -277,7 +279,7 @@ export default function Invoices() {
                     </td>
                     <td className="px-3 py-3 text-right whitespace-nowrap sm:px-5">
                       <div className="inline-flex gap-2">
-                        <Button
+                        {invoice.documentArchived ? <Button
                           size="sm"
                           variant="secondary"
                           title="Télécharger le PDF"
@@ -286,8 +288,12 @@ export default function Invoices() {
                         >
                           <Download className="size-4" />
                           PDF
-                        </Button>
-                        {invoice.status !== 'annulee' && (
+                        </Button> : activeMembership?.role === 'owner' ? (
+                          <Button size="sm" variant="secondary" onClick={() => setArchiving(invoice)}>
+                            Archiver le PDF original
+                          </Button>
+                        ) : <span className="self-center text-xs text-slate-500">Original à archiver</span>}
+                        {invoice.documentArchived && invoice.status !== 'annulee' && (
                           <Button
                             size="sm"
                             variant="secondary"
@@ -343,8 +349,62 @@ export default function Invoices() {
           }}
         />
       )}
+      {archiving && (
+        <ArchiveInvoiceModal
+          invoice={archiving}
+          onClose={() => setArchiving(null)}
+          onArchived={() => {
+            setArchiving(null);
+            invoicesApi.refetch();
+          }}
+        />
+      )}
       <QuoteByIdModal quoteId={openQuoteId} onClose={closeQuote} />
     </>
+  );
+}
+
+function ArchiveInvoiceModal({
+  invoice, onClose, onArchived,
+}: { invoice: Invoice; onClose: () => void; onArchived: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <Modal open onClose={onClose} title={`Archiver ${invoice.reference}`}>
+      <form className="flex flex-col gap-4" onSubmit={async (event) => {
+        event.preventDefault();
+        if (!file || !password) return;
+        setError(null);
+        setBusy(true);
+        try {
+          await api.upload(`/api/v1/invoices/archive/${invoice.id}`, file, 'file', { password });
+          toast.success('PDF original archivé');
+          onArchived();
+        } catch (e) {
+          setError(userMessage(e));
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <p className="text-sm text-slate-600">
+          Sélectionnez l’exemplaire émis à l’origine et vérifiez sa référence. Ce fichier sera repris
+          à l’identique dans les téléchargements et les envois.
+        </p>
+        <Field label="Exemplaire original (PDF)" htmlFor="invoice-original" required>
+          <Input id="invoice-original" type="file" accept="application/pdf,.pdf" required
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+        </Field>
+        <Field label="Mot de passe" htmlFor="invoice-archive-password" required>
+          <Input id="invoice-archive-password" type="password" autoComplete="current-password"
+            value={password} required onChange={(event) => setPassword(event.target.value)} />
+        </Field>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <Button type="submit" disabled={!file || !password} loading={busy}>Archiver l’original</Button>
+      </form>
+    </Modal>
   );
 }
 
@@ -463,13 +523,18 @@ function SendInvoiceModal({
   onSent: () => void;
 }) {
   const [to, setTo] = useState(invoice.sentTo ?? invoice.clientEmail ?? '');
+  const attempt = useRef<{ to: string; key: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const invalid = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
 
   const submit = async () => {
     setSaving(true);
     try {
-      await api.post<Invoice>(`/api/v1/invoices/${invoice.id}/send`, { to: to.trim() });
+      const email = to.trim();
+      if (attempt.current?.to !== email) attempt.current = { to: email, key: crypto.randomUUID() };
+      await api.post<Invoice>(`/api/v1/invoices/${invoice.id}/send`, { to: email }, {
+        'Idempotency-Key': attempt.current.key,
+      });
       toast.success(`Facture ${invoice.reference} envoyée à ${to.trim()}`);
       onSent();
     } catch (e) {
