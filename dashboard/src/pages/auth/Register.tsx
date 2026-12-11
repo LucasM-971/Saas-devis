@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { useAuth } from '@/hooks/useAuth';
 import { registerSchema, type RegisterValues } from '@/lib/validation/auth';
 import { userMessage } from '@/lib/api';
@@ -19,8 +20,11 @@ export default function Register() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RegisterValues>({ resolver: zodResolver(registerSchema) });
+  const password = watch('password') ?? '';
+  const confirmPassword = watch('confirmPassword') ?? '';
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setApiError('');
@@ -85,6 +89,7 @@ export default function Register() {
           />
         </Field>
 
+        <PasswordChecklist password={password} confirm={confirmPassword} />
         <div>
           <Checkbox
             id="rgpd"

@@ -14,6 +14,7 @@ from app.api.v1.admin import is_superadmin
 from app.api.v1.companies import serialize_company
 from app.config import settings
 from app.core.legal import TERMS_VERSION
+from app.core.password_policy import NewPassword
 from app.core.rate_limit import (
     AUTH_LIMITER,
     VERIFY_EMAIL_LIMITER,
@@ -375,7 +376,8 @@ class ForgotPasswordIn(BaseModel):
 
 class ResetPasswordIn(BaseModel):
     token: str = Field(max_length=64)
-    password: str = Field(min_length=12, max_length=128)
+    # Même règle qu'à l'inscription (8 caractères dont un spécial).
+    password: NewPassword
 
 
 # Demande de réinitialisation : répond toujours 204 (pas d'énumération d'emails).
@@ -400,11 +402,15 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
     db.commit()
 
     reset_url = f"{settings.frontend_url}/reset-password?token={token}"
-    send_email(
-        to=user.email,
-        subject="Réinitialisation de votre mot de passe — Quottra",
-        html=render_template("reset_password.html", reset_url=reset_url),
-    )
+    try:
+        send_email(
+            to=user.email,
+            subject="Réinitialisation de votre mot de passe — Quottra",
+            html=render_template("reset_password.html", reset_url=reset_url),
+        )
+    except (EmailNotConfigured, smtplib.SMTPException, OSError):
+        # Toujours 204 : une erreur ici trahirait l'existence du compte.
+        logger.exception("Envoi de l'e-mail de réinitialisation impossible")
 
 
 @router.post(
@@ -494,8 +500,14 @@ def delete_me(payload: AccountDeleteIn, user: CurrentUser, db: DbSession) -> Non
     for log in db.scalars(select(AuditLog).where(AuditLog.actor_user_id == user.id)):
         if isinstance(log.meta, dict):
             log.meta = {**log.meta, "actor": "Compte supprimé"}
+    # Lus avant la suppression : l'objet est détaché après le commit.
+    email, first_name = user.email, user.first_name
     db.delete(user)
     db.commit()
+    subject, html = notifications.account_deleted_email(
+        first_name=first_name, when=datetime.now(timezone.utc)
+    )
+    notifications.send_in_background(to=email, subject=subject, html=html)
 
 
 # « Se déconnecter de tous les appareils » : révoque tous les jetons émis.
