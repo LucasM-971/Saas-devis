@@ -61,3 +61,13 @@ class Company(IdMixin, TimestampMixin, Base):
     # Médiateur de la consommation (obligatoire en B2C, art. L612-1 code de la conso).
     mediator_name: Mapped[str | None] = mapped_column(String(120))
     mediator_url: Mapped[str | None] = mapped_column(String(255))
+
+    # ── Paiement des factures par les clients (paramétré par l'entreprise) ──
+    # Moyens acceptés, séparés par des virgules (voir app.services.payment_info.PAYMENT_METHODS).
+    payment_methods: Mapped[str | None] = mapped_column(String(80))
+    bank_holder: Mapped[str | None] = mapped_column(String(120))  # titulaire du compte
+    iban: Mapped[str | None] = mapped_column(String(34))
+    bic: Mapped[str | None] = mapped_column(String(11))
+    check_payable_to: Mapped[str | None] = mapped_column(String(120))  # ordre des chèques
+    payment_link_url: Mapped[str | None] = mapped_column(String(255))  # lien de paiement en ligne
+    payment_instructions: Mapped[str | None] = mapped_column(String(255))  # consignes libres

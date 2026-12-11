@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Company, Invoice, Quote
+from app.services.payment_info import payment_lines
 from app.services.quote_pdf import (
     _CSS,
     PdfUnavailable,
@@ -201,6 +202,14 @@ def render_invoice_html(
         operation.append(f"Période d'exécution : {_esc(quote.execution_delay)}")
 
     legal = _payment_mentions(invoice, quote) + _company_mentions(company)
+    pay = payment_lines(company) if invoice.status == "issued" else []
+    payment = (
+        "<div class='block-title'>Règlement</div><div>"
+        + "<br/>".join(_esc(line) for line in pay)
+        + "</div>"
+        if pay
+        else ""
+    )
     notes = (
         f"<div class='block-title'>Notes</div><div>{_esc(invoice.notes)}</div>" if invoice.notes else ""
     )
@@ -239,6 +248,7 @@ def render_invoice_html(
   <div class="block-title">Détail</div>
   {detail}
   <table class="totals">{totals}</table>
+  {payment}
   {notes}
 
   <div class="legal">{"<br/>".join(legal)}</div>

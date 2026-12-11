@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -167,12 +168,21 @@ function ProfileSection() {
   );
 }
 
+const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
+  { id: 'virement', label: 'Virement bancaire' },
+  { id: 'cheque', label: 'Chèque' },
+  { id: 'especes', label: 'Espèces' },
+  { id: 'carte', label: 'Carte bancaire' },
+  { id: 'lien', label: 'Paiement en ligne (lien)' },
+];
+
 function CompanySection() {
   const { activeMembership, refreshSession } = useAuth();
   const {
     register,
     handleSubmit,
     getValues,
+    watch,
     formState: { errors },
   } = useForm<CompanyFormInput, unknown, CompanyValues>({
     resolver: zodResolver(companySchema),
@@ -194,8 +204,16 @@ function CompanySection() {
       insuranceCoverage: activeMembership?.company.insuranceCoverage ?? '',
       mediatorName: activeMembership?.company.mediatorName ?? '',
       mediatorUrl: activeMembership?.company.mediatorUrl ?? '',
+      paymentMethods: activeMembership?.company.paymentMethods ?? [],
+      bankHolder: activeMembership?.company.bankHolder ?? '',
+      iban: activeMembership?.company.iban ?? '',
+      bic: activeMembership?.company.bic ?? '',
+      checkPayableTo: activeMembership?.company.checkPayableTo ?? '',
+      paymentLinkUrl: activeMembership?.company.paymentLinkUrl ?? '',
+      paymentInstructions: activeMembership?.company.paymentInstructions ?? '',
     },
   });
+  const methods = watch('paymentMethods') ?? [];
 
   const { saving, saved, save } = useSave(async () => {
     const v = getValues();
@@ -216,6 +234,13 @@ function CompanySection() {
       insuranceCoverage: v.insuranceCoverage ?? '',
       mediatorName: v.mediatorName ?? '',
       mediatorUrl: v.mediatorUrl ?? '',
+      paymentMethods: v.paymentMethods ?? [],
+      bankHolder: v.bankHolder ?? '',
+      iban: v.iban ?? '',
+      bic: v.bic ?? '',
+      checkPayableTo: v.checkPayableTo ?? '',
+      paymentLinkUrl: v.paymentLinkUrl ?? '',
+      paymentInstructions: v.paymentInstructions ?? '',
     });
     await refreshSession();
   });
@@ -327,6 +352,67 @@ function CompanySection() {
             <Input id="mediatorUrl" placeholder="https://cm2c.net" invalid={!!errors.mediatorUrl} {...register('mediatorUrl')} />
           </Field>
         </div>
+
+        <div className="border-t border-slate-100 pt-4">
+          <p className="text-sm font-semibold text-slate-900">Paiement des factures</p>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Les moyens de paiement cochés et leurs coordonnées apparaissent sur vos factures et
+            dans l'e-mail envoyé au client.
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {PAYMENT_METHOD_OPTIONS.map((m) => (
+            <label
+              key={m.id}
+              className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50"
+            >
+              <input
+                type="checkbox"
+                value={m.id}
+                className="size-4 rounded accent-brand-600"
+                {...register('paymentMethods')}
+              />
+              <span className="text-sm text-slate-700">{m.label}</span>
+            </label>
+          ))}
+        </div>
+        {methods.includes('virement') && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="IBAN" htmlFor="iban" required error={errors.iban?.message} className="sm:col-span-2">
+              <Input id="iban" placeholder="FR76 3000 6000 0112 3456 7890 189" invalid={!!errors.iban} {...register('iban')} />
+            </Field>
+            <Field label="BIC" htmlFor="bic" error={errors.bic?.message}>
+              <Input id="bic" placeholder="AGRIFRPP" invalid={!!errors.bic} {...register('bic')} />
+            </Field>
+            <Field label="Titulaire du compte" htmlFor="bankHolder">
+              <Input id="bankHolder" {...register('bankHolder')} />
+            </Field>
+          </div>
+        )}
+        {methods.includes('cheque') && (
+          <Field label="Ordre des chèques" htmlFor="checkPayableTo" hint="Par défaut : la raison sociale.">
+            <Input id="checkPayableTo" {...register('checkPayableTo')} />
+          </Field>
+        )}
+        {methods.includes('lien') && (
+          <Field
+            label="Lien de paiement en ligne"
+            htmlFor="paymentLinkUrl"
+            required
+            error={errors.paymentLinkUrl?.message}
+            hint="Lien Stripe, SumUp, PayPal… Un bouton « Payer en ligne » est ajouté à l'e-mail."
+          >
+            <Input id="paymentLinkUrl" placeholder="https://buy.stripe.com/…" invalid={!!errors.paymentLinkUrl} {...register('paymentLinkUrl')} />
+          </Field>
+        )}
+        <Field
+          label="Consignes de paiement"
+          htmlFor="paymentInstructions"
+          error={errors.paymentInstructions?.message}
+          hint="Facultatif. Ex. « Merci d'indiquer le numéro de facture en référence du virement. »"
+        >
+          <Input id="paymentInstructions" invalid={!!errors.paymentInstructions} {...register('paymentInstructions')} />
+        </Field>
 
         <SaveRow saved={saved} saving={saving} />
       </form>
