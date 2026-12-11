@@ -155,7 +155,9 @@ jobs:
           IMAGE: ${{ needs.build.outputs.image }}
           GH_USER: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Heredoc non quoté exprès : $DIR, $IMAGE, $GH_TOKEN sont développés côté runner.
         run: |
+          # shellcheck disable=SC2087
           ssh -i ~/.ssh/id_deploy "$TARGET" bash -s <<EOF
           set -euo pipefail
           cd "$DIR"
