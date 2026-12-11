@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, SESSION_EXPIRED_EVENT } from '@/lib/api';
+import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
 import type { Company, Membership, Plan, Role, User } from '@/types';
 import type { TradeId } from '@/lib/trades';
 import { AuthContext, type AuthContextValue, type NewCompanyInput } from './auth-context';
@@ -111,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { access_token } = await api.post<{ access_token: string }>('/api/v1/auth/register', {
         email,
         password,
-        company_name: 'Mon entreprise',
+        company_name: PLACEHOLDER_COMPANY_NAME,
         // Le formulaire bloque sans la case cochée ; le serveur trace version + date.
         accept_terms: true,
       });

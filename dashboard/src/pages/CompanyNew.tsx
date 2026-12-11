@@ -34,7 +34,8 @@ export default function CompanyNew() {
     try {
       // Crée l'espace via l'API et bascule dessus, puis retour au tableau de bord.
       await addCompany(values);
-      navigate('/app');
+      // Nouvel espace sans métier : on enchaîne sur l'onboarding.
+      navigate('/onboarding');
     } catch (e) {
       // Notamment la gate multi-entreprises : réservée à l'offre Entreprise.
       setApiError(userMessage(e));
