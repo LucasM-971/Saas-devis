@@ -9,6 +9,9 @@ assurance décennale, et rappel des acomptes déjà facturés sur une facture de
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.models import Company, Invoice, Quote
 from app.services.quote_pdf import (
     _CSS,
@@ -258,3 +261,21 @@ def render_invoice_pdf(
         string=render_invoice_html(invoice, quote, company, previous, template),
         url_fetcher=_data_only_fetcher(),
     ).write_pdf()
+
+
+# Acomptes non annulés émis avant un solde sur le même devis (rappelés et déduits).
+def previous_deposits(db: Session, invoice: Invoice, quote: Quote | None) -> list[Invoice]:
+    if quote is None or invoice.kind != "final":
+        return []
+    return list(
+        db.scalars(
+            select(Invoice)
+            .where(
+                Invoice.quote_id == quote.id,
+                Invoice.kind == "deposit",
+                Invoice.status != "cancelled",
+                Invoice.id < invoice.id,
+            )
+            .order_by(Invoice.id)
+        ).all()
+    )

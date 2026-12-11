@@ -50,6 +50,8 @@ class Company(IdMixin, TimestampMixin, Base):
     vat_number: Mapped[str | None] = mapped_column(String(30))  # n° TVA intracommunautaire
     # Franchise en base de TVA (art. 293 B du CGI)
     vat_exempt: Mapped[bool] = mapped_column(default=False)
+    # Relances automatiques par e-mail des factures en retard (opt-in).
+    invoice_reminders: Mapped[bool] = mapped_column(default=False)
     # Assurance décennale (obligatoire pour les métiers du bâtiment, loi n° 2014-344).
     insurance_name: Mapped[str | None] = mapped_column(String(120))  # assureur
     insurance_contract: Mapped[str | None] = mapped_column(String(80))  # n° de contrat / police

@@ -17,7 +17,7 @@ from app.email.sender import EmailNotConfigured
 from app.models import Company, Invoice, Quote, User
 from app.services import audit_service
 from app.services.invoice_mailer import send_invoice_email
-from app.services.invoice_pdf import render_invoice_pdf
+from app.services.invoice_pdf import previous_deposits, render_invoice_pdf
 from app.services.permissions import require_verified_email, require_writer
 from app.services.quote_pdf import PdfUnavailable
 from app.services.send_caps import assert_quote_send_cap
@@ -41,6 +41,8 @@ class InvoiceOut(BaseModel):
     clientEmail: str | None = None
     sentAt: str | None = None
     sentTo: str | None = None
+    reminderCount: int = 0
+    lastReminderAt: str | None = None
 
 
 class InvoiceCreate(BaseModel):
@@ -87,6 +89,8 @@ def _serialize(
         clientEmail=client_email,
         sentAt=invoice.sent_at.isoformat() if invoice.sent_at else None,
         sentTo=invoice.sent_to,
+        reminderCount=invoice.reminder_count or 0,
+        lastReminderAt=invoice.last_reminder_at.isoformat() if invoice.last_reminder_at else None,
     )
 
 
@@ -208,22 +212,8 @@ def update_invoice_status(
 
 
 # PDF de la facture, régénéré à la demande depuis la facture et son devis.
-def _build_pdf(db: Session, invoice: Invoice, company: Company, quote: Quote | None) -> bytes:
-    # Sur un solde : acomptes non annulés émis avant lui sur le même devis.
-    previous: list[Invoice] = []
-    if quote is not None and invoice.kind == "final":
-        previous = list(
-            db.scalars(
-                select(Invoice)
-                .where(
-                    Invoice.quote_id == quote.id,
-                    Invoice.kind == "deposit",
-                    Invoice.status != "cancelled",
-                    Invoice.id < invoice.id,
-                )
-                .order_by(Invoice.id)
-            ).all()
-        )
+def build_pdf(db: Session, invoice: Invoice, company: Company, quote: Quote | None) -> bytes:
+    previous = previous_deposits(db, invoice, quote)
     try:
         return render_invoice_pdf(
             invoice, quote, company, previous, template=active_template_config(db, company)
@@ -240,7 +230,7 @@ def invoice_pdf(invoice_id: int, db: DbSession, membership: ActiveMembership) ->
     invoice = _get_invoice(db, invoice_id, membership.company_id)
     company = db.get(Company, membership.company_id)
     quote = db.get(Quote, invoice.quote_id) if invoice.quote_id else None
-    pdf = _build_pdf(db, invoice, company, quote)
+    pdf = build_pdf(db, invoice, company, quote)
     return Response(
         content=pdf,
         media_type="application/pdf",
@@ -268,7 +258,7 @@ def send_invoice(
         )
     company = db.get(Company, membership.company_id)
     assert_quote_send_cap(db, company.id)
-    pdf = _build_pdf(db, invoice, company, quote)
+    pdf = build_pdf(db, invoice, company, quote)
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
         reply_to = company.contact_email or (sender.email if sender else None)

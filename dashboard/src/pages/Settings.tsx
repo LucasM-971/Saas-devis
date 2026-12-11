@@ -188,6 +188,7 @@ function CompanySection() {
       apeCode: activeMembership?.company.apeCode ?? '',
       vatNumber: activeMembership?.company.vatNumber ?? '',
       vatExempt: activeMembership?.company.vatExempt ?? false,
+      invoiceReminders: activeMembership?.company.invoiceReminders ?? false,
       insuranceName: activeMembership?.company.insuranceName ?? '',
       insuranceContract: activeMembership?.company.insuranceContract ?? '',
       insuranceCoverage: activeMembership?.company.insuranceCoverage ?? '',
@@ -209,6 +210,7 @@ function CompanySection() {
       apeCode: v.apeCode ?? '',
       vatNumber: v.vatNumber ?? '',
       vatExempt: Boolean(v.vatExempt),
+      invoiceReminders: Boolean(v.invoiceReminders),
       insuranceName: v.insuranceName ?? '',
       insuranceContract: v.insuranceContract ?? '',
       insuranceCoverage: v.insuranceCoverage ?? '',
@@ -276,6 +278,20 @@ function CompanySection() {
           <span className="text-sm text-slate-700">
             Franchise en base de TVA (auto-entrepreneur) — mention « TVA non applicable, art. 293 B
             du CGI »
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 rounded accent-brand-600"
+            {...register('invoiceReminders')}
+          />
+          <span className="text-sm text-slate-700">
+            Relancer automatiquement les factures en retard
+            <span className="block text-xs text-slate-400">
+              E-mail de rappel au client avec la facture jointe, 3, 10 et 20 jours après
+              l'échéance. Seules les factures avec une échéance sont relancées.
+            </span>
           </span>
         </label>
 

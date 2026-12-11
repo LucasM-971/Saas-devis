@@ -22,6 +22,7 @@ class CompanyDetailOut(BaseModel):
     apeCode: str | None = None
     vatNumber: str | None = None
     vatExempt: bool = False
+    invoiceReminders: bool = False
     insuranceName: str | None = None
     insuranceContract: str | None = None
     insuranceCoverage: str | None = None
@@ -46,6 +47,7 @@ class CompanyUpdateIn(BaseModel):
     apeCode: str | None = Field(default=None, max_length=10)
     vatNumber: str | None = Field(default=None, max_length=30)
     vatExempt: bool | None = None
+    invoiceReminders: bool | None = None
     insuranceName: str | None = Field(default=None, max_length=120)
     insuranceContract: str | None = Field(default=None, max_length=80)
     insuranceCoverage: str | None = Field(default=None, max_length=160)

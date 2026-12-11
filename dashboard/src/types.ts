@@ -43,6 +43,7 @@ export type Company = {
   apeCode?: string; // code APE / NAF
   vatNumber?: string; // n° TVA intracommunautaire
   vatExempt?: boolean; // franchise en base de TVA (art. 293 B du CGI)
+  invoiceReminders?: boolean; // relances auto des factures en retard
   insuranceName?: string; // assureur (décennale)
   insuranceContract?: string; // n° de contrat / police d'assurance
   insuranceCoverage?: string; // couverture géographique de l'assurance
@@ -285,4 +286,6 @@ export type Invoice = {
   clientEmail?: string | null; // e-mail du client sur le devis
   sentAt?: string | null; // dernier envoi par e-mail
   sentTo?: string | null;
+  reminderCount?: number; // relances automatiques envoyées
+  lastReminderAt?: string | null;
 };

@@ -237,6 +237,12 @@ export default function Invoices() {
                           Envoyée le {formatDate(invoice.sentAt)}
                         </p>
                       )}
+                      {!!invoice.reminderCount && invoice.lastReminderAt && (
+                        <p className="text-xs text-amber-600">
+                          {invoice.reminderCount} relance{invoice.reminderCount > 1 ? 's' : ''} ·
+                          dernière le {formatDate(invoice.lastReminderAt)}
+                        </p>
+                      )}
                     </td>
                     <td className="hidden px-3 py-3 text-slate-500 sm:px-5 md:table-cell">
                       {invoice.quoteId ? (

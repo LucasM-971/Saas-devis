@@ -482,6 +482,13 @@ Les durées de conservation sont appliquées par `python -m scripts.purge_donnee
 (règles dans `backend/app/services/retention.py`). À lancer chaque jour, par exemple :
 `0 3 * * * docker compose exec -T backend python -m scripts.purge_donnees`.
 
+### Relances automatiques des factures
+
+`python -m scripts.relancer_factures` relance par e-mail les factures en retard des
+entreprises qui ont activé l'option (Paramètres) : J+3, J+10 et J+20 après l'échéance,
+3 relances au plus. En production, le service compose `relances` le lance chaque jour ;
+le script est idempotent (relancé le même jour, il n'envoie rien de plus).
+
 ## 12. CI/CD et production
 
 ### Workflow Git

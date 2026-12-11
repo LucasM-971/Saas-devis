@@ -14,10 +14,29 @@ def send_invoice_email(
     *,
     to: str,
     reply_to: str | None = None,
+    reminder: bool = False,
 ) -> None:
+    """`reminder` : relance d'une facture échue (ton de rappel, objet « Rappel »)."""
     is_deposit = invoice.kind == "deposit"
+    kind_label = "facture d'acompte" if is_deposit else "facture"
+    reference = html_lib.escape(invoice.reference)
+    amount = _eur(invoice.amount)
+    if reminder:
+        due = invoice.due_on.strftime("%d/%m/%Y") if invoice.due_on else ""
+        intro = (
+            f"Sauf erreur de notre part, votre {kind_label} <strong>{reference}</strong> "
+            f"d'un montant de <strong>{amount}</strong> TTC"
+            + (f", arrivée à échéance le <strong>{due}</strong>," if due else "")
+            + " reste à régler. Vous la trouverez de nouveau en pièce jointe. "
+            "Si le paiement a été effectué entre-temps, merci de ne pas tenir compte de ce message."
+        )
+    else:
+        intro = (
+            f"Veuillez trouver en pièce jointe votre {kind_label} <strong>{reference}</strong>, "
+            f"d'un montant de <strong>{amount}</strong> TTC."
+        )
     due_block = ""
-    if invoice.due_on:
+    if invoice.due_on and not reminder:
         due_block = (
             '<p style="margin:0 0 16px;">Règlement attendu avant le '
             f"<strong>{invoice.due_on.strftime('%d/%m/%Y')}</strong>.</p>"
@@ -32,13 +51,13 @@ def send_invoice_email(
         "invoice_to_client.html",
         company_name=html_lib.escape(company.name),
         client_name=html_lib.escape(invoice.customer_name or "client"),
-        kind_label="facture d'acompte" if is_deposit else "facture",
-        reference=html_lib.escape(invoice.reference),
-        amount=_eur(invoice.amount),
+        intro=intro,
         due_block=due_block,
         notes_block=notes_block,
     )
     title = "Votre facture d'acompte" if is_deposit else "Votre facture"
+    if reminder:
+        title = "Rappel : " + title[0].lower() + title[1:]
     send_email(
         to=to,
         subject=f"{title} {invoice.reference} — {company.name}",

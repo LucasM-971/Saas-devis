@@ -33,4 +33,7 @@ class Invoice(IdMixin, TimestampMixin, Base):
     # Dernier envoi par e-mail au client (None : jamais envoyée).
     sent_at: Mapped[datetime | None]
     sent_to: Mapped[str | None] = mapped_column(String(255))
+    # Relances automatiques déjà envoyées (voir services/invoice_reminders.py).
+    reminder_count: Mapped[int] = mapped_column(default=0)
+    last_reminder_at: Mapped[datetime | None]
     created_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")

@@ -56,6 +56,20 @@ services:
     depends_on:
       - backend
 
+  # Relances automatiques des factures en retard, une fois par jour.
+  # Attend que le backend soit sain : les migrations sont alors appliquées.
+  relances:
+    image: ${BACKEND_IMAGE:-quotra-backend:local}
+    restart: unless-stopped
+    env_file: ./backend/.env.prod
+    environment:
+      ENVIRONMENT: prod
+    entrypoint:
+      ['/bin/sh', '-c', 'while true; do python -m scripts.relancer_factures || echo "relances KO"; sleep 86400; done']
+    depends_on:
+      backend:
+        condition: service_healthy
+
   backup:
     image: mysql:8.4
     restart: unless-stopped
