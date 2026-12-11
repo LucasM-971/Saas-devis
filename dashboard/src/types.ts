@@ -70,6 +70,7 @@ export type PlanInfo = {
   quoteQuota: { used: number; limit: number | null };
   // Paiement Stripe actif côté serveur (sinon changement d'offre simulé).
   onlinePayment: boolean;
+  simulationAvailable?: boolean;
   hasSubscription: boolean;
   // false : essai terminé sans abonnement, l'espace est en lecture seule.
   access: boolean;
@@ -142,6 +143,7 @@ export type Quote = {
   conversationId?: string; // chat qui a généré ce devis (transcription consultable)
   customerDecisionAt?: string | null; // réponse du client via le lien public
   customerRejectionReason?: string | null;
+  publicLinkActive?: boolean;
 };
 
 // Brouillon renvoyé par POST /api/v1/quotes/import (non enregistré).
@@ -300,4 +302,5 @@ export type Invoice = {
   sentTo?: string | null;
   reminderCount?: number; // relances automatiques envoyées
   lastReminderAt?: string | null;
+  documentArchived?: boolean;
 };
