@@ -35,6 +35,7 @@ export type Company = {
   contactPhone?: string; // téléphone de contact
   defaultVatRate?: number; // ex. 0.20
   metier?: TradeId; // métier principal (pilote le catalogue de prestations)
+  customActivity?: string | null;
   metiers?: TradeId[]; // tous les métiers exercés (le premier est le principal)
   plan?: Plan; // offre d'abonnement (gates par offre)
   // ── Mentions légales françaises affichées sur les devis ──────────────────

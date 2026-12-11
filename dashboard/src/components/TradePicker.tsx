@@ -1,20 +1,24 @@
-import { Check } from 'lucide-react';
+import { Check, HelpCircle } from 'lucide-react';
 import { TRADES, type TradeId } from '@/lib/trades';
 import { cn } from '@/lib/cn';
 
+type TradeChoice = TradeId | 'autre';
+
 type Props = {
-  value: TradeId[];
-  onChange: (ids: TradeId[]) => void;
+  value: TradeChoice[];
+  onChange: (ids: TradeChoice[]) => void;
 };
+
+const choices = [...TRADES, { id: 'autre', label: 'Autre', icon: HelpCircle }] as const;
 
 // Choix des métiers (plusieurs possibles ; le premier coché est le principal).
 export function TradePicker({ value, onChange }: Props) {
-  const toggle = (id: TradeId) =>
+  const toggle = (id: TradeChoice) =>
     onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
 
   return (
     <div role="group" aria-label="Métiers" className="grid gap-2 sm:grid-cols-2">
-      {TRADES.map((t) => {
+      {choices.map((t) => {
         const Icon = t.icon;
         const active = value.includes(t.id);
         return (

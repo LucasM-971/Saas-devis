@@ -118,6 +118,26 @@ def test_metier_inconnu_rejete(client):
     assert r.status_code == 422
 
 
+def test_activite_personnalisee_dans_les_parametres_et_la_session(client):
+    headers = register(client)
+    url = "/api/v1/companies/current"
+    assert client.get(url, headers=headers).json()["customActivity"] is None
+
+    r = client.patch(url, json={"metiers": [], "customActivity": "  Couverture, zinguerie  "}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["metiers"] == []
+    assert r.json()["customActivity"] == "Couverture, zinguerie"
+    assert client.get("/api/v1/onboarding", headers=headers).json()["hasMetier"] is True
+    company = client.get("/api/v1/auth/me", headers=headers).json()["memberships"][0]["company"]
+    assert company["customActivity"] == "Couverture, zinguerie"
+
+    r = client.patch(url, json={"metiers": ["menuiserie"]}, headers=headers)
+    assert r.json()["customActivity"] == "Couverture, zinguerie"
+    r = client.patch(url, json={"customActivity": None}, headers=headers)
+    assert r.json()["customActivity"] is None
+    assert r.json()["metiers"] == ["menuiserie"]
+
+
 # ─── Onboarding ───────────────────────────────────────────────────────────────
 
 
