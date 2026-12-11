@@ -72,6 +72,7 @@ from app.services.references import next_quote_reference
 from app.services.vat import applicable_tax_rate
 from app.services.geo import postal_code_for_city, postal_in_areas, postal_in_circles
 from app.services.company_setup import parse_metiers
+from app.services.features import has_feature
 from app.services.widget_kb import kb_from_config
 
 logger = logging.getLogger(__name__)
@@ -292,6 +293,7 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
         privacy_url=f"{app_settings.frontend_url.rstrip('/')}/confidentialite",
         company_public_id=company.public_id,
         company_name=company.name,
+        show_branding=not has_feature(company.plan, "white_label"),
         primary_color=settings.primary_color if settings else "#EA580C",
         greeting_message=settings.greeting_message if settings else None,
         avatar_url=settings.avatar_url if settings else None,

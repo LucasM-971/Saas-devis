@@ -148,7 +148,7 @@ def test_quota_atteint_donne_un_lead(env, monkeypatch):
     TestingSession, client = env
     public_id, item_id, company_id = _seed(TestingSession)
 
-    # Sature le quota de l'offre Essentiel (40 devis ce mois-ci).
+    # Sature le quota de l'offre Essentiel (50 devis ce mois-ci).
     session = TestingSession()
     for i in range(40):
         session.add(Quote(

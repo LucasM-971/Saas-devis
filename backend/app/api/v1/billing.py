@@ -9,7 +9,13 @@ from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.models import Company
 from app.models.company import PLANS
 from app.services import access, audit_service, stripe_billing
-from app.services.features import PLAN_PRICES, monthly_quote_limit, plan_features
+from app.services.features import (
+    PLAN_PRICES,
+    monthly_quote_limit,
+    plan_features,
+    seat_limit,
+    zone_limit,
+)
 from app.services.quota import quote_quota
 
 log = logging.getLogger(__name__)
@@ -83,9 +89,14 @@ def _plan_feature_labels(plan: str) -> list[str]:
     labels = [
         "Devis illimités" if limit is None else f"Jusqu'à {limit} devis / mois",
         "Assistant IA : widget + lien de chat hébergé",
-        "Grille tarifaire et zones d'intervention",
-        "Équipe, rôles et journal d'audit",
+        "Factures et relances automatiques",
+        "Zones d'intervention illimitées"
+        if zone_limit(plan) is None
+        else f"Jusqu'à {zone_limit(plan)} zones d'intervention",
+        "1 utilisateur" if seat_limit(plan) == 1 else f"Jusqu'à {seat_limit(plan)} utilisateurs",
     ]
+    if flags.get("white_label"):
+        labels.append("Widget sans la mention Quottra")
     if flags.get("quote_customization"):
         labels.append("Personnalisation du modèle de devis")
     if flags.get("multi_company"):

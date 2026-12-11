@@ -65,6 +65,8 @@ CATALOG: list[tuple[str, int]] = [
     ("Limite quotidienne d'envois atteinte", 12005),
     ("Abonnement requis", 12006),
     ("Assistant indisponible", 12007),
+    ("Limite d'utilisateurs atteinte", 12008),
+    ("Limite de zones atteinte", 12009),
     # 20xxx entreprises
     ("Entreprise introuvable", 20001),
     ("Métier inconnu", 20002),

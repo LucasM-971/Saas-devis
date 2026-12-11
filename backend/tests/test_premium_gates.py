@@ -24,7 +24,7 @@ def test_plan_par_defaut_essentiel_avec_quota(client):
     body = r.json()
     assert body["plan"] == "essentiel"
     assert body["features"]["quote_customization"] is False
-    assert body["quoteQuota"] == {"used": 0, "limit": 40}
+    assert body["quoteQuota"] == {"used": 0, "limit": 50}
 
 
 def test_passage_pro_debloque_la_personnalisation(client):
@@ -34,7 +34,7 @@ def test_passage_pro_debloque_la_personnalisation(client):
     assert body["plan"] == "pro"
     assert body["features"]["quote_customization"] is True
     assert body["features"]["multi_company"] is False
-    assert body["quoteQuota"]["limit"] == 200
+    assert body["quoteQuota"]["limit"] is None
 
 
 def test_passage_entreprise_debloque_tout(client):
@@ -54,16 +54,16 @@ def test_plan_inconnu_rejete(client):
 # ─── Quota mensuel de devis ───────────────────────────────────────────────────
 
 
-def test_quota_essentiel_bloque_le_41e_devis(client):
+def test_quota_essentiel_bloque_le_51e_devis(client):
     headers = register(client)
-    for _ in range(40):
+    for _ in range(50):
         assert client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers).status_code == 201
     r = client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers)
     assert r.status_code == 403
     assert r.json()["code"] == 12001
     # Le quota est bien reflété par l'API billing.
     quota = client.get("/api/v1/billing/plan", headers=headers).json()["quoteQuota"]
-    assert quota == {"used": 40, "limit": 40}
+    assert quota == {"used": 50, "limit": 50}
 
 
 def test_quota_entreprise_illimite(client):
@@ -146,3 +146,51 @@ def test_changement_de_plan_reserve_au_owner(client, db_sessionmaker):
         headers={**bob_headers, "X-Company-Id": str(alice_company)},
     )
     assert r.status_code == 403
+
+
+# ─── Utilisateurs, zones, marque blanche ──────────────────────────────────────
+
+
+def _invite(client, headers, email):
+    return client.post("/api/v1/invitations", json={"email": email, "role": "member"}, headers=headers)
+
+
+def test_invitation_bloquee_en_essentiel(client):
+    headers = register(client)
+    r = _invite(client, headers, "bob@acme.fr")
+    assert r.status_code == 403
+    assert r.json()["code"] == 12008
+
+
+def test_pro_limite_a_trois_utilisateurs(client):
+    headers = register(client)
+    _set_plan(client, headers, "pro")
+    assert _invite(client, headers, "b@acme.fr").status_code == 201
+    assert _invite(client, headers, "c@acme.fr").status_code == 201
+    r = _invite(client, headers, "d@acme.fr")
+    assert r.status_code == 403 and r.json()["code"] == 12008
+
+
+def _zones(n):
+    return [{"postalCode": f"750{i:02d}"} for i in range(1, n + 1)]
+
+
+def test_essentiel_limite_a_trois_zones(client):
+    headers = register(client)
+    assert client.put("/api/v1/zones", json=_zones(3), headers=headers).status_code == 200
+    r = client.put("/api/v1/zones", json=_zones(4), headers=headers)
+    assert r.status_code == 403 and r.json()["code"] == 12009
+
+
+def test_zones_illimitees_en_pro(client):
+    headers = register(client)
+    _set_plan(client, headers, "pro")
+    assert client.put("/api/v1/zones", json=_zones(10), headers=headers).status_code == 200
+
+
+def test_mention_quottra_retiree_en_pro(client):
+    headers = register(client)
+    public_id = client.get("/api/v1/auth/me", headers=headers).json()["memberships"][0]["company"]["publicId"]
+    assert client.get(f"/api/v1/chat/config/{public_id}").json()["show_branding"] is True
+    _set_plan(client, headers, "pro")
+    assert client.get(f"/api/v1/chat/config/{public_id}").json()["show_branding"] is False

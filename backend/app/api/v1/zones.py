@@ -5,9 +5,10 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, DbSession
-from app.models import ServiceZone
+from app.models import Company, ServiceZone
 from app.services import audit_service
 from app.services.geo import area_label, covered_communes, departement_name, search_areas
+from app.services.features import zone_limit
 from app.services.permissions import require_admin
 
 router = APIRouter(prefix="/api/v1/zones", tags=["zones"])
@@ -105,6 +106,15 @@ def replace_zones(
             continue
         seen.add(code)
         cleaned.append((code, (entry.label or "").strip() or code))
+
+    company = db.get(Company, company_id)
+    limit = zone_limit(company.plan if company else "")
+    total = len(cleaned) + len(circles) + len(areas)
+    if limit is not None and total > limit:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Limite de zones atteinte ({limit} sur votre offre) : passez à l'offre Pro",
+        )
 
     existing = db.scalars(
         select(ServiceZone).where(
