@@ -157,15 +157,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9._/-]+$ && ! "$DEPLOY_PATH" =~ (^|/)\.\.(/|$) ]]
-          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_.-]+$ && "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
-          [[ "$DEPLOY_HOST" != -* && "$GH_USER" =~ ^[a-zA-Z0-9_-]+$ && "$API_URL" == https://* ]]
-          [[ -n "$DEPLOY_SSH_KEY" && -n "$DEPLOY_KNOWN_HOSTS" ]]
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9._/-]+$ && ! "$DEPLOY_PATH" =~ (^|/)\.\.(/|$) ]] \
+            || fail "DEPLOY_PATH invalide : chemin absolu attendu, sans '..' ni caractères spéciaux."
+          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_.-]+$ ]] || fail "DEPLOY_USER vide ou invalide."
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_HOST" != -* ]] \
+            || fail "DEPLOY_HOST vide ou invalide : nom d'hôte ou IPv4 sans port ni utilisateur."
+          [[ "$GH_USER" =~ ^[a-zA-Z0-9_-]+$ ]] || fail "Utilisateur GitHub invalide : $GH_USER."
+          [[ "$API_URL" == https://* ]] \
+            || fail "URL d'API invalide ou absente (variable VITE_API_URL / VITE_STAGING_API_URL) : https:// attendu."
+          [[ -n "$DEPLOY_SSH_KEY" ]] || fail "Secret DEPLOY_SSH_KEY vide."
+          [[ -n "$DEPLOY_KNOWN_HOSTS" ]] || fail "Secret DEPLOY_KNOWN_HOSTS vide."
           umask 077
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh-keygen -F "$DEPLOY_HOST" -f ~/.ssh/known_hosts >/dev/null
+          ssh-keygen -F "$DEPLOY_HOST" -f ~/.ssh/known_hosts >/dev/null \
+            || fail "DEPLOY_KNOWN_HOSTS ne contient aucune clé pour DEPLOY_HOST. Régénère-le avec : ssh-keyscan <DEPLOY_HOST>."
           target="$DEPLOY_USER@$DEPLOY_HOST"
           ssh_cmd=(ssh -i "$HOME/.ssh/id_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           rsync_shell="ssh -i $HOME/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes"
