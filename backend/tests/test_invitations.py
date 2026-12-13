@@ -1,5 +1,7 @@
 """Invitations d'équipe : envoi, acceptation (nouveau / existant), révocation."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from tests.conftest import register
@@ -16,6 +18,16 @@ def emails(monkeypatch):
 
 def _token_from(email: dict) -> str:
     return email["html"].split("token=")[1].split('"')[0]
+
+
+def test_derniere_place_reservee_une_seule_fois(client, emails, monkeypatch):
+    headers = register(client)
+    monkeypatch.setattr("app.api.v1.invitations.seat_limit", lambda plan: 2)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(client.post, "/api/v1/invitations", headers=headers,
+                               json={"email": f"invite{i}@acme.fr"}) for i in range(2)]
+    assert sorted(r.result().status_code for r in results) == [201, 403]
+    assert len(emails) == 1
 
 
 def test_invitation_puis_acceptation_nouveau_compte(client, emails):

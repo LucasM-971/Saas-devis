@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, DbSession
-from app.core.rate_limit import PREVIEW_LIMITER, check_llm_budget, check_rate_limit
+from app.core.rate_limit import PREVIEW_LIMITER, check_rate_limit, llm_capacity
 from app.llm import client as llm
 from app.llm.glossary import glossary_for
 from app.llm.privacy import minimize_history, minimize_text
@@ -82,19 +82,19 @@ def preview_message(
     # Chaque aperçu est un appel IA payant : pas pour les lecteurs, et plafonné.
     require_writer(membership)
     check_rate_limit(PREVIEW_LIMITER, f"user:{membership.user_id}")
-    check_llm_budget(membership.company_id)
     company = db.get(Company, membership.company_id)
     try:
-        return llm.generate_reply(
-            message=minimize_text(payload.message),
-            company_name=company.name if company else "votre entreprise",
-            qas=payload.qas,
-            blocs=payload.blocs,
-            history=minimize_history(payload.history),
-            prix_m2=payload.prix_m2,
-            tarifs_m2=payload.tarifs_m2,
-            glossary=glossary_for(parse_metiers(company.metier if company else None)),
-        )
+        with llm_capacity(db, membership.company_id):
+            return llm.generate_reply(
+                message=minimize_text(payload.message),
+                company_name=company.name if company else "votre entreprise",
+                qas=payload.qas,
+                blocs=payload.blocs,
+                history=minimize_history(payload.history),
+                prix_m2=payload.prix_m2,
+                tarifs_m2=payload.tarifs_m2,
+                glossary=glossary_for(parse_metiers(company.metier if company else None)),
+            )
     except llm.LLMUnavailable as exc:
         # 503 → l'aperçu bascule sur le matching local.
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc

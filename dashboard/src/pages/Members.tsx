@@ -104,6 +104,7 @@ export default function Members() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2 pl-12 sm:pl-0">
+                    {member.status === 'suspended' && <Badge tone="amber">Suspendu</Badge>}
                     {member.status === 'invited' && (
                       <Badge tone="amber">
                         <Mail className="size-3" />

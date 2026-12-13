@@ -40,7 +40,7 @@ Ajouter ton domaine sur Cloudflare puis créer 3 enregistrements **A** vers l'IP
 
 1. Créer un compte Brevo → Expéditeurs & domaines → **Authentifier le domaine**.
 2. Copier les enregistrements DKIM/SPF/DMARC proposés dans Cloudflare DNS.
-3. SMTP & API → générer une clé SMTP → la mettre dans `.env.prod`.
+3. Créer les identifiants SMTP pour l’API et les relances, puis les inscrire dans leurs fichiers respectifs.
 
 ## 5. Déployer
 
@@ -61,6 +61,13 @@ MySQL pour la première fois, provisionner des comptes distincts sur
 | Sauvegarde | `.env.backup.prod` | Lecture et inspection des vues, déclencheurs et routines du schéma |
 | MySQL | `.env.db.prod` | Compte d’initialisation MySQL et nom du schéma |
 | Caddy | `.env.caddy.prod` | Domaine public uniquement |
+
+Si tu modifies `DAILY_QUOTE_EMAILS_PER_COMPANY` (100 par défaut), reporte la même
+valeur dans les fichiers de l’API et des relances. Les deux services partagent
+le compteur MySQL. La clé de signature `SECRET_KEY` reste réservée à l’API.
+La limite d’appels IA simultanés est de 2 par entreprise et de 8 au total par
+défaut. Les répliques de l’API doivent utiliser le même serveur MySQL pour
+partager les verrous et les compteurs.
 
 Générer les secrets : `openssl rand -hex 32`.
 
@@ -128,7 +135,13 @@ variables du dépôt. Configurer les secrets `DEPLOY_HOST`, `DEPLOY_USER`,
 environnements GitHub `production` et `staging`. Cette dernière valeur doit
 contenir une entrée `known_hosts` vérifiée depuis la console du serveur ou
 une autre source de confiance. Restreindre les branches et les validations
-dans chaque environnement GitHub.
+dans chaque environnement GitHub. Les déclenchements manuels sont réservés
+à `main` ou à la branche de destination. Restreindre l’environnement
+`production` à `main` et `prod`, et `staging` à `main` et `staging` si utilisé.
+Le workflow `workflow_run` s’exécute depuis la branche par défaut. Protéger
+`main` par revue et contrôles CI obligatoires et limiter les mises à jour de
+`prod` à la promotion autorisée. Vérifier que la promotion fonctionne après
+activation des règles, avant la prochaine livraison.
 
 Placer les six fichiers de service sous `DEPLOY_PATH/backend` avant la
 première mise à jour par CD. Le lien `current` pointe sur la dernière version

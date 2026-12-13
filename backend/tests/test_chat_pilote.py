@@ -1,6 +1,7 @@
 """Chat public : persistance par tour, idempotence du devis, TVA, session_uid multi-entreprises."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import pytest
@@ -220,6 +221,21 @@ def test_double_appel_renvoie_le_meme_brouillon(env, monkeypatch):
     quotes = check.scalars(select(Quote).where(Quote.company_id == company_id)).all()
     assert len(quotes) == 1  # double-clic ≠ doublon
     check.close()
+
+
+def test_deux_demandes_simultanees_conservent_un_seul_brouillon(env, monkeypatch):
+    TestingSession, client = env
+    public_id, item_id, company_id = _seed(TestingSession)
+    session = client.post("/api/v1/chat/session", json={"company_public_id": public_id}).json()
+    payload = {"company_public_id": public_id, "message": "24 m²", **session}
+    monkeypatch.setattr(extractor, "extract", _fake_extract(item_id, 24))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(client.post, "/api/v1/chat/quote", json=payload) for _ in range(2)]
+    assert [r.result().status_code for r in results] == [200, 200]
+    with TestingSession() as db:
+        quote, = db.scalars(select(Quote).where(Quote.company_id == company_id)).all()
+        assert len(quote.lines) == 1
+        assert {r.result().json()["quote"]["reference"] for r in results} == {quote.reference}
 
 
 def test_demande_enrichie_met_a_jour_le_meme_brouillon(env, monkeypatch):

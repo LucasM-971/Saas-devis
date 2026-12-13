@@ -108,6 +108,7 @@ CATALOG: list[tuple[str, int]] = [
     ("Limite de messages de cette conversation atteinte", 40010),
     ("Résiliez l’abonnement Stripe avant la suppression", 12010),
     ("Le changement d'offre est indisponible", 12011),
+    ("Souscription Stripe en cours", 12012),
     # 31xxx prospects / conversations
     ("Prospect introuvable", 31001),
     ("Prospect déjà converti", 31002),

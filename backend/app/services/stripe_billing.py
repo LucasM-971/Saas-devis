@@ -36,6 +36,15 @@ def simulation_enabled() -> bool:
     return not enabled() and (settings.environment != "prod" or settings.stripe_simulation_enabled)
 
 
+def checkout_pending(company: Company) -> bool:
+    if not enabled() or not company.stripe_customer_id:
+        return False
+    sessions = stripe.checkout.Session.list(
+        customer=company.stripe_customer_id, status="open", api_key=_key()
+    )
+    return any(session.mode == "subscription" for session in sessions.auto_paging_iter())
+
+
 def subscriptions_closed(company: Company) -> bool:
     if not company.stripe_customer_id and not company.stripe_subscription_id:
         return True
@@ -73,7 +82,12 @@ def _ensure_customer(db: Session, company: Company, email: str | None) -> str:
         api_key=_key(),
     )
     company.stripe_customer_id = customer.id
+    # Conserver le lien avec Stripe même si la création de Checkout échoue.
     db.commit()
+    # Le commit a libéré le verrou. La fermeture de l'entreprise utilise le même verrou.
+    current = db.get(Company, company.id, with_for_update=True, populate_existing=True)
+    if current is None or not current.is_active or current.stripe_customer_id != customer.id:
+        raise LookupError("Entreprise indisponible")
     return customer.id
 
 
@@ -253,6 +267,10 @@ def _sync_subscription(db: Session, subscription, deleted: bool, *, commit: bool
     # Ignore les événements d'un ancien abonnement remplacé.
     if company.stripe_subscription_id and company.stripe_subscription_id != subscription["id"]:
         if deleted or subscription.get("status") not in _ACTIVE_STATUSES:
+            return
+        # Un événement retardé ne doit pas remplacer l'abonnement encore en cours.
+        current = _as_dict(stripe.Subscription.retrieve(company.stripe_subscription_id, api_key=_key()))
+        if current.get("status") in _ACTIVE_STATUSES:
             return
     company.stripe_customer_id = company.stripe_customer_id or subscription.get("customer")
     company.subscription_status = None if deleted else subscription.get("status")

@@ -24,7 +24,11 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       (github.ref == 'refs/heads/main' || github.ref == format('refs/heads/{0}', inputs.branch))) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -130,6 +134,15 @@ jobs:
       packages: read
     environment: ${{ needs.verify.outputs.branch == 'prod' && 'production' || 'staging' }}
     steps:
+      - name: Revérifier la branche après la compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.verify.outputs.branch }}
+          SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)
+          [[ "$head" == "$SHA" ]] || { echo "::error::Branche modifiée pendant la compilation."; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.verify.outputs.sha }}
@@ -162,7 +175,7 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9._/-]+$ && ! "$DEPLOY_PATH" =~ (^|/)\.\.(/|$) ]] \
             || fail "DEPLOY_PATH invalide : chemin absolu attendu, sans '..' ni caractères spéciaux."
-          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_.-]+$ ]] || fail "DEPLOY_USER vide ou invalide."
+          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_.-]+$ && "$DEPLOY_USER" != -* ]] || fail "DEPLOY_USER vide ou invalide."
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_HOST" != -* ]] \
             || fail "DEPLOY_HOST vide ou invalide : nom d'hôte ou IPv4 sans port ni utilisateur."
           [[ "$GH_USER" =~ ^[a-zA-Z0-9_-]+(\[bot\])?$ ]] || fail "Utilisateur GitHub invalide : $GH_USER."
@@ -175,7 +188,7 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh-keygen -F "$DEPLOY_HOST" -f ~/.ssh/known_hosts >/dev/null \
-            || fail "DEPLOY_KNOWN_HOSTS ne contient aucune clé pour DEPLOY_HOST. Régénère-le avec : ssh-keyscan <DEPLOY_HOST>."
+            || fail "DEPLOY_KNOWN_HOSTS doit contenir la clé de DEPLOY_HOST vérifiée depuis la console du serveur."
           target="$DEPLOY_USER@$DEPLOY_HOST"
           ssh_cmd=(ssh -i "$HOME/.ssh/id_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           rsync_shell="ssh -i $HOME/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes"

@@ -1,5 +1,5 @@
 # Reverse proxy de prod : HTTPS automatique (Let's Encrypt) géré par Caddy.
-# Variable lue depuis backend/.env.prod : DOMAIN.
+# Variable lue depuis backend/.env.caddy.prod : DOMAIN.
 #   https://{DOMAIN}          → dashboard React (dashboard/dist)
 #   https://api.{DOMAIN}      → backend FastAPI
 #   https://cdn.{DOMAIN}      → widget embarquable (widget/src, modules ES)
@@ -8,7 +8,7 @@
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
-		Referrer-Policy "strict-origin-when-cross-origin"
+		?Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
 }
@@ -35,7 +35,7 @@
 
 	# Fichiers versionnés (hash dans le nom) : cache long. Le reste (index.html et
 	# routes de la SPA) est revalidé : un ancien index.html réclamerait sinon, après un
-	# déploiement, des fichiers que le CD a supprimés (rsync --delete).
+	# déploiement, des fichiers de la version précédente.
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 	@pages not path /assets/* /d /d/* /reset-password /verify-email /accept-invite
@@ -49,6 +49,11 @@
 
 api.{$DOMAIN} {
 	import securite
+	@api path /api/v1/*
+	header @api {
+		>Cache-Control "no-store"
+		>Referrer-Policy "no-referrer"
+	}
 	# Garde-fou global sur la taille des requêtes ; le backend applique ensuite ses
 	# limites par route (2 Mio par défaut, 12 Mio pour les modèles de devis).
 	request_body {

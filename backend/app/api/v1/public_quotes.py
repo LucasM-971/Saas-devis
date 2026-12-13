@@ -78,7 +78,10 @@ class RejectIn(PublicQuoteAccess):
 
 def _load(db: DbSession, request: Request, token: str, *, lock: bool = False) -> Quote:
     check_rate_limit(PUBLIC_QUOTE_LIMITER, _client_ip(request))
-    statement = select(Quote).where(Quote.public_token_hash == quote_links.digest(token))
+    statement = select(Quote).where(
+        Quote.public_token_hash == quote_links.digest(token),
+        Quote.company_id.in_(select(Company.id).where(Company.is_active.is_(True))),
+    )
     quote = db.scalar(statement.with_for_update() if lock else statement)
     if quote is None or quote.sent_pdf is None or not quote_links.is_link_active(
         quote, quote_links.utc_now()

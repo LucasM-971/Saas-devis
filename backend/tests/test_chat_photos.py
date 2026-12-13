@@ -2,6 +2,7 @@
 
 import io
 import uuid
+from zipfile import ZipFile
 
 import pytest
 from PIL import Image
@@ -84,7 +85,12 @@ def test_photo_jointe_puis_visible_par_l_artisan(env):  # noqa: F811
     img = client.get(f"/api/v1/conversations/{conv_id}/photos/{photo_id}", headers=headers)
     assert img.status_code == 200
     assert img.headers["content-type"] == "image/jpeg"
+    assert img.headers["cache-control"] == "no-store"
     assert Image.open(io.BytesIO(img.content)).format == "JPEG"
+    archive = client.get("/api/v1/companies/current/export?archive=true", headers=headers)
+    with ZipFile(io.BytesIO(archive.content)) as bundle:
+        assert bundle.read(f"photos/{photo_id}.jpg") == img.content
+        assert session_uid.encode() not in bundle.read("donnees.json")
 
 
 def test_gps_retire_et_photo_reduite(env):  # noqa: F811

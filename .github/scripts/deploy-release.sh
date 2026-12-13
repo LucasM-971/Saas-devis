@@ -7,7 +7,7 @@ image=$3
 health_url=$4
 
 [[ $root =~ ^/[a-zA-Z0-9._/-]+$ && ! $root =~ (^|/)\.\.(/|$) ]]
-[[ $release == "$root/releases/"* && ${release##*/} =~ ^[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]
+[[ ${release%/*} == "$root/releases" && ${release##*/} =~ ^[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]
 [[ $image =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
 [[ $health_url == https://* ]]
 test -s "$release/dashboard/dist/index.html"

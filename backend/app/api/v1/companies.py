@@ -85,7 +85,7 @@ def update_current_company(
     payload: CompanyUpdateIn, db: DbSession, membership: ActiveMembership, user: CurrentUser
 ) -> CompanyDetailOut:
     require_admin(membership)
-    company = db.get(Company, membership.company_id, with_for_update=True)
+    company = db.get(Company, membership.company_id, with_for_update=True, populate_existing=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
 
@@ -213,6 +213,7 @@ def create_company(
         .where(
             Membership.user_id == current_user.id,
             Membership.role == "owner",
+            Membership.status == "active",
             Company.is_active.is_(True),
         )
     ).all()
@@ -307,14 +308,17 @@ def export_current_company(
         with ZipFile(output, "w") as bundle:
             bundle.writestr("donnees.json", json.dumps(result, ensure_ascii=False, default=str))
             for quote in quotes:
-                for suffix, pdf in (("emis", quote.sent_pdf), ("accepte", quote.accepted_pdf)):
-                    if pdf is not None:
-                        bundle.writestr(f"devis/{quote.id}-{suffix}.pdf", pdf)
+                for suffix, column in (("emis", "sent_pdf"), ("accepte", "accepted_pdf")):
+                    if getattr(quote, column) is not None:
+                        bundle.writestr(f"devis/{quote.id}-{suffix}.pdf", getattr(quote, column))
+                    db.expire(quote, [column])
             for invoice in invoices:
                 if invoice.document_pdf is not None:
                     bundle.writestr(f"factures/{invoice.id}.pdf", invoice.document_pdf)
+                    db.expire(invoice, ["document_pdf"])
             for photo in photos:
                 bundle.writestr(f"photos/{photo.id}.jpg", photo.data)
+                db.expire(photo, ["data"])
         output.seek(0)
     except Exception:
         output.close()
@@ -342,12 +346,15 @@ def delete_current_company(
 ) -> None:
     if membership.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Action réservée aux administrateurs")
-    company = db.get(Company, membership.company_id, with_for_update=True)
+    company = db.get(Company, membership.company_id, with_for_update=True, populate_existing=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
     if payload.confirm.strip() != company.name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Confirmation invalide")
     try:
+        # D'abord les paiements en attente, puis les abonnements éventuellement créés.
+        if stripe_billing.checkout_pending(company):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Souscription Stripe en cours")
         if not stripe_billing.subscriptions_closed(company):
             raise HTTPException(status.HTTP_409_CONFLICT, "Résiliez l’abonnement Stripe avant la suppression")
     except stripe.StripeError as exc:

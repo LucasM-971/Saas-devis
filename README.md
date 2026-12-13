@@ -94,7 +94,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 │   │   ├── services/         logique métier (moteur de prix, TVA, statuts, PDF, e-mail…)
 │   │   ├── llm/              client multi-fournisseur, prompts, extraction structurée
 │   │   ├── email/            envoi (console / SMTP) + templates HTML
-│   │   └── core/             sécurité (JWT, bcrypt), rate limiting
+│   │   └── core/             sécurité (JWT, Argon2id), limites partagées
 │   ├── alembic/versions/     migrations = SEULE source du schéma
 │   ├── scripts/              seed, démo e2e, métriques pilote, sauvegarde MySQL
 │   ├── sql/local-setup.sql   crée les bases devis_ai + devis_ai_test et l'utilisateur
@@ -106,7 +106,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 │   ├── src/embed.js · chat.js · api.js
 │   └── chat-demo.html        page de démo du widget
 ├── docker-compose.yml        dev : db + backend + dashboard (+ seed)
-├── docker-compose.prod.yml   prod pilote : db + backend + backup
+├── docker-compose.prod.yml   API, MySQL, migrations, Caddy, relances et sauvegardes
 ├── .env.prod.example         modèle des secrets de prod
 └── .github/workflows/        ci.yml · cd.yml
 ```
@@ -120,7 +120,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 | Backend    | Python 3.13, FastAPI, SQLAlchemy 2, Alembic, PyMySQL, Pydantic 2              |
 | Base       | MySQL 8.4                                                                      |
 | IA         | Anthropic Claude (défaut), Gemini, Mistral ou Ollama (local) — au choix        |
-| Auth       | JWT (PyJWT) + bcrypt, Bearer uniquement (aucun cookie)                         |
+| Auth       | Argon2id, sessions JWT révocables, cookie HttpOnly ou Bearer |
 | PDF        | WeasyPrint (serveur) · jsPDF (aperçu côté dashboard)                           |
 | Import     | pypdf, python-docx (import d'un devis existant)                                |
 | Dashboard  | React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router 7, react-hook-form + Zod, lucide-react |
@@ -251,13 +251,17 @@ Le backend lit `backend/.env` (jamais commité). Toutes les variables sont optio
 | `DATABASE_URL`           | `mysql+pymysql://devis:devis@localhost:3306/devis_ai` | connexion MySQL |
 | `SECRET_KEY`             | `change-me`                                          | signature des JWT — **refus de démarrer en prod** si faible ou < 32 car. |
 | `ENVIRONMENT`            | `dev`                                                | `dev` ou `prod` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440`                                         | durée de vie du JWT (24 h) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | durée des sessions en minutes |
+| `PRIVILEGED_SESSION_MINUTES` | `30` | durée d’accès à la console plateforme après connexion A2F |
+| `LLM_DAILY_CALLS_PER_COMPANY` / `LLM_DAILY_CALLS_GLOBAL` | `1000` / `5000` | plafonds IA sur 24 h glissantes |
+| `LLM_MAX_CONCURRENT_PER_COMPANY` / `LLM_MAX_CONCURRENT_GLOBAL` | `2` / `8` | appels IA simultanés en mode partagé MySQL |
+| `STRIPE_SIMULATION_ENABLED` | `false` | autorise explicitement la simulation sans Stripe en production |
 | `LLM_PROVIDER`           | `anthropic`                                          | `anthropic`, `gemini`, `mistral` ou `ollama` |
 | `ANTHROPIC_API_KEY`      | —                                                    | clé Claude |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-2.5-flash`                      | Gemini |
 | `MISTRAL_API_KEY` / `MISTRAL_MODEL` | — / `mistral-small-latest`                | Mistral |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `http://host.docker.internal:11434` / `qwen2.5:7b` | LLM local |
-| `FRONTEND_URL`           | `http://localhost:5173`                              | liens dans les e-mails |
+| `FRONTEND_URL`           | `http://localhost:5173`                              | origine exacte du dashboard pour les cookies, CORS et les liens |
 | `RATE_LIMIT_ENABLED`     | `true`                                               | `false` pour couper la limite en local |
 | `TRUST_PROXY_HEADERS`    | `false`                                              | `true` derrière un reverse proxy (lit `X-Forwarded-For`) |
 | `EMAIL_MODE`             | `console`                                            | `console` (log) ou `smtp` (envoi réel) |
@@ -283,7 +287,8 @@ Côté dashboard : `VITE_API_URL` (base de l'API ; vide = même origine via le p
 
 | Domaine        | Tables |
 | -------------- | ------ |
-| Comptes        | `users`, `password_reset_tokens`, `email_verification_tokens` |
+| Comptes        | `users`, `auth_sessions`, `login_challenges`, `password_reset_tokens`, `email_verification_tokens` |
+| Contrôles partagés | `rate_limit_buckets`, `stripe_events` |
 | Multi-tenant   | `companies` (dont `plan` free/premium), `memberships` (rôle), `invitations`, `api_keys` |
 | Tarification   | `services` (prestations), `service_zones` (codes postaux desservis), `price_items` (grille) |
 | Devis          | `quotes`, `quote_lines`, `quote_versions`, `quote_templates` |
@@ -291,25 +296,26 @@ Côté dashboard : `VITE_API_URL` (base de l'API ; vide = même origine via le p
 | Commercial     | `leads` (prospects non chiffrables + raison) |
 | Traçabilité    | `audit_logs` |
 
-Migrations Alembic : `001_schema_initial` → `002_notifications` → `003_mentions_legales` →
-`004_conversations` → `005_envoi_devis`. Nouvelle migration :
-`alembic revision -m "message"` puis `alembic upgrade head`.
+Consulter les migrations avec `alembic history` et vérifier que `alembic heads` renvoie
+une seule révision. La migration 026 archive les documents et la 027 crée les tables
+de sessions, de quotas et d’événements Stripe. En production, utiliser le service
+`migrations` avant de démarrer la nouvelle API.
 
 ### Endpoints (préfixe `/api/v1`)
 
 | Ressource          | Endpoints |
 | ------------------ | --------- |
-| `auth`             | `POST /register` · `POST /login` · `POST /forgot-password` · `POST /reset-password` · `GET/PATCH /me` |
-| `companies`        | `GET/PATCH /current` · `POST ""` (nouvelle entreprise, premium) |
-| `billing`          | `GET /plans` · `GET /plan` · `POST /plan` (changement simulé, Stripe gelé) |
+| `auth`             | `POST /register` · `POST /login` · `POST /login/2fa` · `POST /logout` · `POST /logout-all` · `POST /forgot-password` · `POST /reset-password` · `GET/PATCH /me` |
+| `companies`        | `GET/PATCH/DELETE /current` · `GET /current/export?archive=true` · `POST ""` (nouvelle entreprise, premium) |
+| `billing`          | `GET /plans` · `GET /plan` · `POST /plan` (simulation) · `POST /checkout` · `POST /checkout/confirm` · `POST /portal` · `POST /webhook` |
 | `quotes`           | `GET ""` · `POST ""` · `POST /import` (PDF/DOCX → brouillon) · `POST /sample` · `PATCH /{id}` · `PATCH /{id}/status` · `POST /{id}/send` · `DELETE /{id}` |
 | `quote-templates`  | `GET ""` · `PATCH ""` (logo, couleurs, mise en page canvas) |
 | `pricing`          | `GET/PUT /items` (grille tarifaire) |
 | `zones`            | `GET/PUT ""` (zones d'intervention) |
 | `leads`            | `GET ""` · `POST /{id}/convert` (prospect → devis brouillon) |
 | `members`          | `GET ""` · `PATCH /{id}` · `DELETE /{id}` |
-| `invitations`      | `POST ""` · `DELETE /{id}` · `GET /lookup/{token}` · `POST /accept` |
-| `chat` (public)    | `POST /message` · `POST /quote` · `GET /config/{company_public_id}` |
+| `invitations`      | `POST ""` · `DELETE /{id}` · `POST /lookup` · `POST /accept` |
+| `chat` (public)    | `POST /session` · `POST /message` · `POST /quote` · `POST /photo` · `GET /config/{company_public_id}` |
 | `conversations`    | `GET /{id}` (transcript) |
 | `widget`           | `GET/PUT /settings` · `POST /preview/message` (aperçu authentifié) |
 | `onboarding`       | `GET ""` (checklist de démarrage) |
@@ -379,7 +385,7 @@ Documentation complète et testable : http://localhost:8000/docs (en dev seuleme
 
 ### Organisation du code
 
-- `context/AuthContext.tsx` — session (JWT en mémoire/stockage), utilisateur et entreprise courante.
+- `context/AuthContext.tsx` — utilisateur et entreprise courante. Le navigateur gère le cookie de session.
 - `components/ProtectedRoute.tsx` — redirige vers `/login` si non connecté.
 - `hooks/useApi.ts` — chargement de données avec états loading / erreur.
 - `lib/api.ts` — client HTTP (en-têtes d'auth, gestion d'erreurs).
@@ -442,9 +448,11 @@ confirme son mot de passe existant.
 
 ### Sécurité
 
-- Mots de passe hachés en **bcrypt**, sessions **JWT Bearer** (pas de cookie → pas de CSRF).
-- **CORS ouvert** volontairement (widget sur sites tiers) avec `allow_credentials=False`.
-- **Rate limiting par IP** sur le chat public et l'authentification.
+- **Argon2id** avec migration bcrypt à la connexion. Un ancien mot de passe bcrypt de plus de 72 octets exige une réinitialisation.
+- **Sessions par appareil** dans un cookie HttpOnly, SameSite Strict et Secure en production. L’API vérifie l’origine des écritures par cookie. Le dashboard et son API doivent partager le même site.
+- **CORS** limité au dashboard pour les routes privées. Le chat public accepte les sites tiers sans identifiants.
+- **Quotas** partagés sur MySQL en production. Pour les tester en développement, définir `RATE_LIMIT_STORAGE=mysql`. Les envois et relances réservent leur quota avant chaque tentative SMTP.
+- La fermeture d’une entreprise attend l’expiration des liens de souscription Stripe encore ouverts et la fin des abonnements en cours.
 - **Isolation multi-tenant** : chaque requête est filtrée par l'entreprise courante.
 - Refus de démarrer en prod avec une `SECRET_KEY` faible.
 - Validation stricte des entrées (Pydantic) ; `NaN`/`Infinity` neutralisés dans les erreurs 422.
@@ -478,11 +486,11 @@ npm run build
 
 ---
 
-### Purge RGPD (à planifier)
+### Purge des données
 
-Les durées de conservation sont appliquées par `python -m scripts.purge_donnees`
-(règles dans `backend/app/services/retention.py`). À lancer chaque jour, par exemple :
-`0 3 * * * docker compose exec -T backend python -m scripts.purge_donnees`.
+En production, le service `relances` exécute `python -m scripts.purge_donnees` chaque jour
+avant les relances. Les règles de `backend/app/services/retention.py` couvrent aussi
+les défis A2F, les sessions expirées, les compteurs et les événements Stripe.
 
 ### Relances automatiques des factures
 
@@ -508,22 +516,18 @@ Trois environnements : `dev` → `staging` → `prod`. Chaque changement se fait
 
 ### CD (`.github/workflows/cd.yml`)
 
-Déclenché uniquement si la CI réussit sur `staging` ou `prod` : build et publication de l'image
-sur **GHCR**, puis déploiement par SSH sur le VPS et healthcheck.
-Secrets GitHub par environnement : `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`,
-`DEPLOY_PATH` ; variable optionnelle `HEALTHCHECK_URL`.
+Le CD vérifie le commit cible et sa CI, y compris au déclenchement manuel.
+Il prépare les artefacts versionnés, déploie l’image GHCR par empreinte et contrôle
+la santé de l’API. Configurer les secrets GitHub `DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, `DEPLOY_PATH` et `DEPLOY_KNOWN_HOSTS` par environnement. Les
+variables `VITE_API_URL` et `VITE_STAGING_API_URL` définissent les URL d’API.
 
 ### Déployer à la main (VPS)
 
-```bash
-cp .env.prod.example backend/.env.prod
-```
-
-Remplir les secrets (`SECRET_KEY`, mots de passe MySQL, clé LLM, SMTP…), puis :
-
-```bash
-docker compose -f docker-compose.prod.yml up -d
-```
+Suivre le [guide de déploiement](docs/deploiement-oracle.md). Répartir les blocs
+de `.env.prod.example` dans les six fichiers de service sous `backend/`, créer les
+comptes MySQL dédiés et construire le dashboard. Appliquer les migrations avec le
+compte de migration avant de lancer les services.
 
 - MySQL n'est pas exposé ; l'API écoute sur `127.0.0.1:8000`, derrière un reverse proxy TLS
   (Caddy ou Nginx) avec `TRUST_PROXY_HEADERS=true`.

@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # import) : borne la facture même si les requêtes viennent de milliers d'IP.
     llm_daily_calls_per_company: int = 1000
     llm_daily_calls_global: int = 5000
+    llm_max_concurrent_per_company: int = 2
+    llm_max_concurrent_global: int = 8
     # Plafonds d'e-mails par entreprise sur 24 h glissantes (anti-spam, réputation du domaine).
     daily_quote_emails_per_company: int = 100
     daily_invitations_per_company: int = 20

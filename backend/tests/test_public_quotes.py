@@ -1,11 +1,12 @@
 """Consultation des devis et séparation du document d'origine et de la décision."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import app.api.v1.public_quotes as public_api
 import app.api.v1.quotes as quotes_api
-from app.models import Quote
+from app.models import Company, Quote
 from app.services.quote_links import digest
 from tests.conftest import register
 from tests.test_quote_send import FAKE_PDF, _quote_pret
@@ -59,6 +60,28 @@ def test_jeton_inconnu_404(client, caplog):
     assert client.post(f"{BASE}/view", json={"token": token}).status_code == 404
     assert client.get(f"{BASE}/{token}").status_code == 404
     assert token not in caplog.text
+
+
+def test_lien_suspendu_avec_son_entreprise(client, db_sessionmaker, monkeypatch):
+    _, quote_id, proof = _envoyer(client, monkeypatch)
+    with db_sessionmaker() as db:
+        db.get(Company, db.get(Quote, quote_id).company_id).is_active = False
+        db.commit()
+    for path in ("view", "code", "pdf", "reject"):
+        assert client.post(f"{BASE}/{path}", json=proof).status_code == 404
+
+
+def test_decisions_simultanees_une_seule_confirmation(client, monkeypatch):
+    headers, _, proof = _envoyer(client, monkeypatch)
+    confirmations = []
+    monkeypatch.setattr(public_api, "_notify_artisan", lambda *args, accepted: confirmations.append(accepted))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        yes = pool.submit(client.post, f"{BASE}/accept", json={**proof, "agreed": True})
+        no = pool.submit(client.post, f"{BASE}/reject", json=proof)
+    assert sorted([yes.result().status_code, no.result().status_code]) == [200, 404]
+    saved = client.get("/api/v1/quotes", headers=headers).json()[0]["status"]
+    assert saved == ("accepte" if yes.result().status_code == 200 else "refuse")
+    assert confirmations == [yes.result().status_code == 200]
 
 
 def test_acceptation_exige_la_case(client, monkeypatch):

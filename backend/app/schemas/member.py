@@ -8,7 +8,7 @@ class MemberOut(BaseModel):
     name: str
     email: str
     role: str
-    status: str  # "active" | "invited"
+    status: Literal["active", "suspended", "invited"]
 
 
 class MemberUpdate(BaseModel):

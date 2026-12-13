@@ -146,7 +146,7 @@ def _owner_company(db: DbSession, membership: ActiveMembership) -> Company:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Seul le propriétaire peut changer d'abonnement"
         )
-    company = db.get(Company, membership.company_id, with_for_update=True)
+    company = db.get(Company, membership.company_id, with_for_update=True, populate_existing=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
     return company
@@ -225,7 +225,7 @@ def confirm_checkout(
     payload: CheckoutConfirmIn, db: DbSession, membership: ActiveMembership
 ) -> CheckoutConfirmOut:
     _require_stripe()
-    company = db.get(Company, membership.company_id)
+    company = db.get(Company, membership.company_id, with_for_update=True, populate_existing=True)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
     if payload.sessionId:
