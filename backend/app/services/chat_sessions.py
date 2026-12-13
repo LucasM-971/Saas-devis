@@ -23,7 +23,7 @@ def new_session(public_id: str) -> tuple[str, str]:
 
 
 def valid_session(public_id: str, uid: str, token: str | None) -> bool:
-    if not token:
+    if not token or not token.isascii():
         return False
     try:
         expires_at = int(token.partition(".")[0])

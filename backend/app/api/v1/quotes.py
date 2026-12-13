@@ -6,9 +6,8 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 
 from app.config import settings
-from app.services.features import DEFAULT_PLAN
 from app.core.legal import missing_quote_mentions
-from app.core.rate_limit import IMPORT_LIMITER, check_llm_budget, check_rate_limit
+from app.core.rate_limit import IMPORT_LIMITER, check_rate_limit, llm_capacity
 from app.api.deps import ActiveMembership, DbSession
 from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
@@ -26,7 +25,7 @@ from app.services import audit_service, quote_import, quote_links
 from app.services.permissions import require_verified_email, require_writer
 from app.services.send_caps import reserve_email
 from app.services.pricing_engine import LineInput, compute_quote
-from app.services.quota import quote_quota
+from app.services.quota import quota_for_creation
 from app.services.quote_mailer import send_quote_email
 from app.services.quote_pdf import PdfUnavailable, render_quote_pdf
 from app.services.quote_state_machine import InvalidTransition, assert_transition, can_transition
@@ -153,8 +152,7 @@ def _get_owned_quote(db: DbSession, membership: ActiveMembership, quote_id: int)
 
 # Refuse la création si le quota mensuel de devis est atteint (plan gratuit).
 def _assert_quota(db: DbSession, membership: ActiveMembership) -> None:
-    company = db.get(Company, membership.company_id)
-    quota = quote_quota(db, membership.company_id, company.plan if company else DEFAULT_PLAN)
+    quota = quota_for_creation(db, membership.company_id)
     if quota.exhausted:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -192,6 +190,7 @@ _LOCKED_STATUSES = ("sent", "accepted", "rejected", "expired")
 @router.post("/import", response_model=QuoteDraftOut)
 def import_quote(
     membership: ActiveMembership,
+    db: DbSession,
     file: UploadFile = File(...),
 ) -> QuoteDraftOut:
     require_writer(membership)
@@ -214,8 +213,8 @@ def import_quote(
         ) from exc
     except quote_import.UnsupportedFile as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-    check_llm_budget(membership.company_id)
-    draft = quote_import.parse_draft(extracted)
+    with llm_capacity(db, membership.company_id):
+        draft = quote_import.parse_draft(extracted)
 
     return QuoteDraftOut(
         clientName=draft.client_name,

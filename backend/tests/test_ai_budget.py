@@ -3,13 +3,15 @@
 import uuid
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.config import settings
 from app.core import rate_limit
 from app.core.security import create_access_token
 from app.llm import client as llm
 from app.llm.schemas import ChatResponse
-from app.models import Company, Membership, User
+from app.models import Company, Conversation, Membership, User
 from tests.conftest import register
 
 PREVIEW = "/api/v1/widget/preview/message"
@@ -108,6 +110,49 @@ def test_chat_public_plafonne_par_entreprise(client, db_sessionmaker, monkeypatc
     ]
     assert statuses == [200, 200, 200, 429]
     assert len(fake_reply) == 3
+
+
+def test_places_ia_partagees_et_liberees_apres_erreur(db_sessionmaker, monkeypatch):
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "rate_limit_storage", "mysql")
+    monkeypatch.setattr(settings, "llm_max_concurrent_per_company", 1)
+    monkeypatch.setattr(settings, "llm_max_concurrent_global", 2)
+    monkeypatch.setattr(settings, "llm_daily_calls_global", 3)
+    with db_sessionmaker() as a, db_sessionmaker() as b, db_sessionmaker() as c:
+        with rate_limit.llm_capacity(a, 1):
+            with pytest.raises(HTTPException) as same_company, rate_limit.llm_capacity(b, 1):
+                pytest.fail("Une seule place par entreprise")
+            assert same_company.value.status_code == 429
+            with pytest.raises(RuntimeError, match="panne"), rate_limit.llm_capacity(b, 2):
+                with pytest.raises(HTTPException) as full, rate_limit.llm_capacity(c, 3):
+                    pytest.fail("Deux places globales")
+                assert full.value.status_code == 429
+                raise RuntimeError("panne du fournisseur")
+            # La place est libérée, les deux refus n'ont pas consommé le budget.
+            with rate_limit.llm_capacity(c, 2):
+                pass
+        with pytest.raises(HTTPException) as daily, rate_limit.llm_capacity(a, 4):
+            pytest.fail("Budget quotidien épuisé")
+        assert daily.value.status_code == 429
+
+
+def test_budget_mysql_refuse_sans_persister_et_masque_les_coordonnees(
+    client, db_sessionmaker, monkeypatch, fake_reply
+):
+    public_id = _public_company(db_sessionmaker)
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "rate_limit_storage", "mysql")
+    monkeypatch.setattr(settings, "llm_daily_calls_global", 1)
+    payload = {"company_public_id": public_id, "message": "Projet peinture test@example.fr 06 01 02 03 04"}
+    result = client.post("/api/v1/chat/message", json=payload)
+    assert result.status_code == 200
+    assert "test@example.fr" not in fake_reply[0]["message"]
+    assert "06 01" not in fake_reply[0]["message"]
+    assert client.post("/api/v1/chat/message", json=payload).status_code == 429
+    with db_sessionmaker() as db:
+        conversation, = db.scalars(select(Conversation)).all()
+        assert len(conversation.transcript) == 2
+        assert conversation.transcript[0]["content"] == payload["message"]
 
 
 def test_chat_public_ignore_l_historique_du_navigateur(client, db_sessionmaker, fake_reply):

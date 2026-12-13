@@ -2,6 +2,7 @@
 
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -54,6 +55,61 @@ def test_avec_stripe_changement_simule_refuse(client, stripe_on):
     headers = register(client)
     r = client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers)
     assert r.status_code == 409
+
+
+def test_sans_stripe_prod_ne_simule_pas_par_defaut(client, monkeypatch):
+    headers = register(client)
+    monkeypatch.setattr(settings, "environment", "prod")
+    monkeypatch.setattr(settings, "stripe_simulation_enabled", False)
+    assert not client.get("/api/v1/billing/plan", headers=headers).json()["simulationAvailable"]
+    response = client.post("/api/v1/billing/plan", json={"plan": "pro"}, headers=headers)
+    assert response.status_code == 503 and response.json()["code"] == 12011
+
+
+def test_suppression_attend_fin_du_checkout_et_de_labonnement(client, db_sessionmaker, stripe_on, monkeypatch):
+    headers = register(client)
+    _with_subscription(client, headers, db_sessionmaker)
+    pending = [SimpleNamespace(mode="subscription")]
+    subscriptions = [SimpleNamespace(status="canceled"), SimpleNamespace(status="trialing")]
+
+    def sessions(**params):
+        assert params["customer"] == "cus_1" and params["status"] == "open"
+        return SimpleNamespace(auto_paging_iter=lambda: iter(pending))
+
+    def plans(**params):
+        assert params["customer"] == "cus_1" and params["status"] == "all"
+        return SimpleNamespace(auto_paging_iter=lambda: iter(subscriptions))
+
+    monkeypatch.setattr(stripe_billing.stripe.checkout.Session, "list", sessions)
+    monkeypatch.setattr(stripe_billing.stripe.Subscription, "list", plans)
+
+    def close():
+        return client.request("DELETE", "/api/v1/companies/current", json={"confirm": "Acme"}, headers=headers)
+
+    payment = close()
+    assert payment.status_code == 409 and payment.json()["code"] == 12012
+    pending.clear()
+    active = close()
+    assert active.status_code == 409 and active.json()["code"] == 12010
+    subscriptions[-1].status = "canceled"
+    assert close().status_code == 204
+
+
+def test_evenement_ancien_abonnement_ne_remplace_pas_le_courant(client, db_sessionmaker, stripe_on, monkeypatch):
+    headers = register(client)
+    cid = _company_id(client, headers)
+    _set_company(db_sessionmaker, cid, stripe_subscription_id="sub_current", stripe_customer_id="cus_1",
+                 plan="pro", subscription_status="active")
+    old = _sub(cid, plan="essentiel", sub_id="sub_old")
+    current = _sub(cid, plan="pro", sub_id="sub_current")
+    monkeypatch.setattr(stripe_billing.stripe.Subscription, "retrieve",
+                        lambda sid, **kwargs: current if sid == "sub_current" else old)
+    with db_sessionmaker() as db:
+        stripe_billing.handle_event(db, {
+            "id": "evt_ancien", "type": "customer.subscription.updated", "data": {"object": old}
+        })
+        assert db.get(Company, cid).stripe_subscription_id == "sub_current"
+    assert client.get("/api/v1/billing/plan", headers=headers).json()["plan"] == "pro"
 
 
 def test_checkout_renvoie_url(client, stripe_on, monkeypatch):

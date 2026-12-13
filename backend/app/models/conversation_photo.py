@@ -17,4 +17,4 @@ class ConversationPhoto(IdMixin, CreatedMixin, Base):
     )
     content_type: Mapped[str] = mapped_column(String(30))
     size: Mapped[int]
-    data: Mapped[bytes] = mapped_column(MEDIUMBLOB)
+    data: Mapped[bytes] = mapped_column(MEDIUMBLOB, deferred=True)

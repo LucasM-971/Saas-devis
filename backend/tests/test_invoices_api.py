@@ -1,5 +1,7 @@
 """Factures : émises depuis un devis accepté, plafonnées au total du devis."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 from tests.conftest import register
 
 BODY = {
@@ -124,6 +126,23 @@ def _create(client, headers, quote_id, amount, kind="solde"):
     return client.post(
         "/api/v1/invoices", json={"quoteId": quote_id, "kind": kind, "amount": amount}, headers=headers
     )
+
+
+def test_facturation_et_statuts_concurrents(client):
+    headers = register(client)
+    quote_id = _accepted_or_skip(client, headers)
+    for value in (0.001, "1.235", "Infinity"):
+        assert _create(client, headers, quote_id, value).status_code == 422
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [pool.submit(_create, client, headers, quote_id, 800, "acompte") for _ in range(2)]
+    assert sorted(r.result().status_code for r in requests) == [201, 409]
+    invoice, = client.get("/api/v1/invoices", headers=headers).json()
+    assert invoice["amount"] == 800
+    path = f"/api/v1/invoices/{invoice['id']}/status"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        changes = [pool.submit(client.patch, path, headers=headers, json={"status": state})
+                   for state in ("payee", "annulee")]
+    assert sorted(r.result().status_code for r in changes) == [200, 409]
 
 
 def test_references_sequentielles(client):

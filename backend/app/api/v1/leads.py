@@ -1,13 +1,12 @@
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from app.services.features import DEFAULT_PLAN
 from app.api.deps import ActiveMembership, DbSession
-from app.models import Company, Conversation, Lead, Quote
+from app.models import Conversation, Lead, Quote
 from app.schemas.lead import LeadOut
 from app.services import audit_service
 from app.services.permissions import require_writer
-from app.services.quota import quote_quota
+from app.services.quota import quota_for_creation
 from app.services.references import next_quote_reference
 
 router = APIRouter(prefix="/api/v1/leads", tags=["leads"])
@@ -38,14 +37,15 @@ def list_leads(db: DbSession, membership: ActiveMembership) -> list[LeadOut]:
 @router.post("/{lead_id}/convert", response_model=LeadOut)
 def convert_lead(lead_id: int, db: DbSession, membership: ActiveMembership) -> LeadOut:
     require_writer(membership)
-    lead = db.get(Lead, lead_id)
+    quota = quota_for_creation(db, membership.company_id)
+    lead = db.scalar(select(Lead).where(
+        Lead.id == lead_id, Lead.company_id == membership.company_id
+    ).with_for_update())
     if lead is None or lead.company_id != membership.company_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Prospect introuvable")
     if lead.quote_id is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Prospect déjà converti")
 
-    company = db.get(Company, membership.company_id)
-    quota = quote_quota(db, membership.company_id, company.plan if company else DEFAULT_PLAN)
     if quota.exhausted:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,

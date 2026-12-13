@@ -51,7 +51,7 @@ class InvoiceOut(BaseModel):
 class InvoiceCreate(BaseModel):
     quoteId: str
     kind: Literal["acompte", "solde"] = "solde"
-    amount: float = Field(gt=0)
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False)
     dueOn: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
 
@@ -160,7 +160,7 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
             Invoice.quote_id == quote.id, Invoice.status != "cancelled"
         ).with_for_update()
     ).all()
-    amount = Decimal(str(body.amount)).quantize(Decimal("0.01"))
+    amount = body.amount.quantize(Decimal("0.01"))
     remaining = Decimal(quote.total or 0) - sum(already, Decimal(0))
     if amount > remaining:
         raise HTTPException(

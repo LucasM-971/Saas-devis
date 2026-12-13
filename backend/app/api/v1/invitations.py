@@ -82,24 +82,28 @@ class LookupIn(BaseModel):
 
 
 # Membres + invitations encore valides ne dépassent pas le nombre d'utilisateurs de l'offre.
-def _assert_seat_available(db, company_id: int) -> None:
-    company = db.get(Company, company_id)
-    limit = seat_limit(company.plan if company else "")
+def _assert_seat_available(db, company_id: int) -> Company:
+    # Même ordre de verrouillage pour créer et accepter une invitation.
+    company = db.get(Company, company_id, with_for_update=True, populate_existing=True)
+    if company is None or not company.is_active:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Aucune entreprise active")
+    limit = seat_limit(company.plan)
     members = db.scalar(
-        select(func.count()).select_from(Membership).where(Membership.company_id == company_id)
+        select(func.count()).select_from(Membership).where(Membership.company_id == company_id).with_for_update()
     ) or 0
     pending = db.scalar(
         select(func.count()).select_from(Invitation).where(
             Invitation.company_id == company_id,
             Invitation.status == "pending",
             Invitation.expires_at > _now(),
-        )
+        ).with_for_update()
     ) or 0
     if members + pending >= limit:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             f"Limite d'utilisateurs atteinte ({limit} sur votre offre) : passez à l'offre supérieure",
         )
+    return company
 
 
 # Invite un coéquipier : crée le jeton et envoie l'e-mail d'invitation.
@@ -111,11 +115,12 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Rôle non attribuable")
 
     company_id = membership.company_id
-    _assert_seat_available(db, company_id)
+    company = _assert_seat_available(db, company_id)
     already_member = db.scalar(
         select(Membership.id)
         .join(User, Membership.user_id == User.id)
         .where(Membership.company_id == company_id, User.email == payload.email)
+        .with_for_update()
     )
     if already_member:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette personne fait déjà partie de l'équipe")
@@ -125,7 +130,8 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
             Invitation.company_id == company_id,
             Invitation.email == payload.email,
             Invitation.status == "pending",
-        )
+            Invitation.expires_at > _now(),
+        ).with_for_update()
     )
     if pending:
         raise HTTPException(status.HTTP_409_CONFLICT, "Une invitation est déjà en attente pour cet e-mail")
@@ -141,7 +147,6 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
     )
     db.add(invitation)
 
-    company = db.get(Company, company_id)
     inviter = db.get(User, membership.user_id)
     inviter_name = (
         (" ".join(p for p in [inviter.first_name, inviter.last_name] if p) or inviter.email)
@@ -197,7 +202,7 @@ def revoke(invitation_id: int, db: DbSession, membership: ActiveMembership) -> N
 
 def _get_valid_invitation(db: DbSession, token: str, *, lock: bool = False) -> Invitation:
     statement = select(Invitation).where(Invitation.token_hash == _hash_token(token))
-    invitation = db.scalar(statement.with_for_update() if lock else statement)
+    invitation = db.scalar(statement.with_for_update().execution_options(populate_existing=True) if lock else statement)
     if invitation is None or invitation.status != "pending" or invitation.expires_at < _now():
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -230,12 +235,13 @@ def lookup(payload: LookupIn, db: DbSession) -> LookupOut:
 @router.post("/accept", response_model=TokenOut, dependencies=[_auth_rate_limit])
 def accept(payload: AcceptIn, db: DbSession, request: Request, response: Response) -> TokenOut:
     browser_session_requested(request)
+    candidate = _get_valid_invitation(db, payload.token)
+    company = db.get(Company, candidate.company_id, with_for_update=True)
     invitation = _get_valid_invitation(db, payload.token, lock=True)
-    company = db.get(Company, invitation.company_id)
     if company is None or not company.is_active:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invitation invalide, expirée ou déjà utilisée")
 
-    user = db.scalar(select(User).where(User.email == invitation.email))
+    user = db.scalar(select(User).where(User.email == invitation.email).with_for_update())
     if user is None:
         problem = password_problem(payload.password)
         if problem:
@@ -258,11 +264,13 @@ def accept(payload: AcceptIn, db: DbSession, request: Request, response: Respons
                 status.HTTP_401_UNAUTHORIZED,
                 "Mot de passe incorrect pour ce compte existant.",
             )
+        if user.locked_until and user.locked_until > _now() and not is_demo_account(user):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Compte temporairement bloqué")
 
     existing = db.scalar(
         select(Membership.id).where(
             Membership.user_id == user.id, Membership.company_id == invitation.company_id
-        )
+        ).with_for_update()
     )
     if existing is None:
         db.add(

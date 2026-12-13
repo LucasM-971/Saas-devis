@@ -59,7 +59,7 @@ def get_conversation_photo(
         content=photo.data,
         media_type=photo.content_type,
         headers={
-            "Cache-Control": "private, max-age=3600",
+            "Cache-Control": "no-store",
             "Content-Disposition": f'inline; filename="photo-{photo.id}.jpg"',
         },
     )

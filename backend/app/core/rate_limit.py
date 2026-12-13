@@ -1,11 +1,16 @@
 """Fenêtres glissantes, partagées via MySQL en production."""
 
+import hashlib
 import math
 import threading
 import time
 from collections import defaultdict, deque
+from contextlib import contextmanager
 
 from fastapi import HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.limits_store import reserve
@@ -59,8 +64,7 @@ CHAT_SESSION_LIMITER = SlidingWindowLimiter(300, 24 * 3600, "chat-session")
 AUTH_LIMITER = SlidingWindowLimiter(10, 60, "auth")
 DOCUMENT_WRITE_LIMITER = SlidingWindowLimiter(5, 300, "document-write")
 TWO_FACTOR_EMAIL_LIMITER = SlidingWindowLimiter(5, 600, "two-factor")
-# Photos du chantier : par IP, et plafond par entreprise sur 24 h (la session est
-# choisie par le client, le plafond par conversation ne suffit pas contre un script).
+# Photos du chantier par IP et par entreprise sur 24 h, toutes conversations confondues.
 CHAT_PHOTO_LIMITER = SlidingWindowLimiter(10, 60, "chat-photo")
 CHAT_PHOTO_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(300, 24 * 3600, "photo-company")
 # Appels IA déclenchés depuis le dashboard : par utilisateur connecté.
@@ -113,7 +117,43 @@ def _raise_limit(retry_after: float | None) -> None:
         )
 
 
-# Plafond quotidien d'appels IA de l'entreprise, à vérifier juste avant chaque appel.
+@contextmanager
+def _mysql_slot(connection: Connection, scope: str, capacity: int):
+    """Un verrou par place, sans attente. La déconnexion MySQL libère les verrous."""
+    for index in range(capacity):
+        source = f"quotra:{connection.engine.url.database}:llm:{scope}:{index}"
+        key = hashlib.sha256(source.encode()).hexdigest()
+        if connection.scalar(select(func.get_lock(key, 0))) == 1:
+            try:
+                yield
+            finally:
+                try:
+                    connection.scalar(select(func.release_lock(key)))
+                except Exception:
+                    # Une connexion au statut incertain ne doit pas revenir dans le pool.
+                    connection.invalidate()
+                    raise
+            return
+    _raise_limit(2)
+
+
+@contextmanager
+def llm_capacity(db: Session, company_id: int):
+    """Encadre l'appel fournisseur. Ne pas terminer la transaction dans ce bloc."""
+    if not settings.rate_limit_enabled or not _shared():
+        check_llm_budget(company_id)
+        yield
+        return
+    connection = db.connection()
+    with (
+        _mysql_slot(connection, f"company:{company_id}", settings.llm_max_concurrent_per_company),
+        _mysql_slot(connection, "global", settings.llm_max_concurrent_global),
+    ):
+        check_llm_budget(company_id)
+        yield
+
+
+# Plafond quotidien partagé, réservé après obtention des places disponibles.
 def check_llm_budget(company_id: int) -> None:
     if not settings.rate_limit_enabled:
         return

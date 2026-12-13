@@ -17,7 +17,7 @@ def next_quote_reference(db: Session, company_id: int) -> str:
     refs = db.scalars(
         select(Quote.reference).where(
             Quote.company_id == company_id, Quote.reference.like(f"{prefix}%")
-        )
+        ).with_for_update()
     ).all()
     max_n = max((int(m.group(1)) for r in refs if (m := re.search(r"-(\d+)$", r))), default=0)
     return f"{prefix}{max_n + 1:04d}"

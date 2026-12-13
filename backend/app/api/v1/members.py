@@ -14,7 +14,7 @@ def _member_out(m: Membership, u: User) -> MemberOut:
         name=" ".join(p for p in [u.first_name, u.last_name] if p) or u.email,
         email=u.email,
         role=m.role,
-        status="active" if m.status == "active" else "invited",
+        status=m.status,
     )
 
 

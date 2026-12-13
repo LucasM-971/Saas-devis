@@ -18,8 +18,8 @@ def reserve_email(
     limits = [(f"email:{scope}:{company_id}", limit, _DAY)]
     unique = f"email-retry:{scope}:{company_id}:{idempotency_key}" if idempotency_key else None
     if unique is not None:
-        limits.append((unique, 1, _DAY))
-    result = reserve(*limits)
+        limits.insert(0, (unique, 1, _DAY))
+    result = reserve(*limits, technical_ids=True)
     if result is None:
         return
     if result[0] == unique:

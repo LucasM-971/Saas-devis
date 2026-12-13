@@ -2,6 +2,7 @@ import base64
 import json
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 import jwt
 
 from app.core.security import (
@@ -22,6 +23,16 @@ def test_hash_verify_roundtrip():
     assert h != "motdepasse12!"
     assert verify_password("motdepasse12!", h)
     assert not verify_password("mauvais", h)
+
+
+def test_mot_de_passe_long_aucune_troncature():
+    prefix = "é" * 36
+    stored = hash_password(prefix + "A!")
+    assert stored.startswith("$argon2id$")
+    assert verify_password(prefix + "A!", stored)
+    assert not verify_password(prefix + "B!", stored)
+    old = bcrypt.hashpw(prefix.encode(), bcrypt.gensalt(rounds=4)).decode()
+    assert not verify_password(prefix + "A!", old)
 
 
 def test_token_roundtrip():

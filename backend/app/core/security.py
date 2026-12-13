@@ -25,7 +25,9 @@ def verify_password(password: str, password_hash: str) -> bool:
     try:
         if password_hash.startswith("$argon2"):
             return _PASSWORDS.verify(password_hash, password)
-        return bcrypt.checkpw(password.encode("utf-8")[:72], password_hash.encode("utf-8"))
+        raw = password.encode("utf-8")
+        # Un suffixe ignoré par l'ancien hachage ne peut être confirmé. Utiliser le reset.
+        return len(raw) <= 72 and bcrypt.checkpw(raw, password_hash.encode("utf-8"))
     except (ValueError, InvalidHashError, VerificationError):
         return False
 

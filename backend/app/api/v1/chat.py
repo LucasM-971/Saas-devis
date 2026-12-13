@@ -18,8 +18,8 @@ from app.core.rate_limit import (
     CHAT_PHOTO_LIMITER,
     CHAT_QUOTE_LIMITER,
     CHAT_SESSION_LIMITER,
-    check_llm_budget,
     check_rate_limit,
+    llm_capacity,
     rate_limited,
 )
 from app.llm import client as llm
@@ -63,7 +63,7 @@ from app.services import audit_service, chat_sessions
 from app.services.access import has_access
 from app.services import conversation_flow as flow
 from app.services.pricing_engine import compute_discount
-from app.services.quota import quote_quota
+from app.services.quota import quota_for_creation
 from app.services.quote_builder import (
     BuildResult,
     ExtractedItem,
@@ -223,7 +223,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
     )
     qas, blocs, prix_m2, tarifs_m2 = kb_from_config(settings.config if settings else None)
 
-    # Tour enregistré avant l'appel LLM, sans doublon en cas de réessai
+    # Le tour reste dans la transaction tant que le budget IA n'est pas réservé.
     conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token)
     transcript = conversation.transcript or []
 
@@ -277,21 +277,20 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
             answer=canned, buttons=[], session_uid=conversation.session_uid, session_token=session_token,
         )
 
-    check_llm_budget(company.id)
     try:
-        reply = llm.generate_reply(
-            request_sent=sent,
-            message=minimize_text(payload.message),
-            company_name=company.name,
-            qas=qas,
-            blocs=blocs,
-            # Historique enregistré en base, jamais celui du navigateur : il pourrait
-            # contenir de faux messages « assistant » ou des dizaines de tours inventés.
-            history=minimize_history(_server_history(conversation, payload.message)),
-            prix_m2=prix_m2,
-            tarifs_m2=tarifs_m2,
-            glossary=glossary_for(parse_metiers(company.metier)),
-        )
+        with llm_capacity(db, company.id):
+            reply = llm.generate_reply(
+                request_sent=sent,
+                message=minimize_text(payload.message),
+                company_name=company.name,
+                qas=qas,
+                blocs=blocs,
+                # L'historique du navigateur peut contenir de faux tours.
+                history=minimize_history(_server_history(conversation, payload.message)),
+                prix_m2=prix_m2,
+                tarifs_m2=tarifs_m2,
+                glossary=glossary_for(parse_metiers(company.metier)),
+            )
     except llm.LLMUnavailable as exc:
         db.commit()
         # 503 → le front affiche une erreur avec réessai (page hébergée).
@@ -338,6 +337,9 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
     dependencies=[Depends(rate_limited(CHAT_QUOTE_LIMITER))],
 )
 def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteResponse:
+    # Après attente du verrou de conversation, relire aussi les lignes et versions
+    # du brouillon créées par la demande précédente dans une autre transaction.
+    db.connection(execution_options={"isolation_level": "READ COMMITTED"})
     company = _get_company(db, payload.company_public_id)
     conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token)
     response_session = dict(session_uid=conversation.session_uid, session_token=session_token)
@@ -346,8 +348,10 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     # Un devis engagé ou retouché par l'artisan n'est jamais écrasé
     existing = db.scalar(
         select(Quote)
-        .where(Quote.conversation_id == conversation.id)
+        .where(Quote.company_id == company.id, Quote.conversation_id == conversation.id)
         .order_by(Quote.id.desc())
+        .limit(1)
+        .with_for_update()
     )
     if existing is not None and (existing.status != "draft" or existing.artisan_edited):
         db.commit()
@@ -389,16 +393,16 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
 
     history, message = _extraction_input(conversation, payload)
     email, phone = customer_contacts(history, message)
-    check_llm_budget(company.id)
     try:
-        extraction = extractor.extract(
-            message=minimize_text(message),
-            company_name=company.name,
-            history=minimize_history(history),
-            catalog=catalog,
-            services=service_refs,
-            glossary=glossary_for(parse_metiers(company.metier)),
-        )
+        with llm_capacity(db, company.id):
+            extraction = extractor.extract(
+                message=minimize_text(message),
+                company_name=company.name,
+                history=minimize_history(history),
+                catalog=catalog,
+                services=service_refs,
+                glossary=glossary_for(parse_metiers(company.metier)),
+            )
     except llm.LLMUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
@@ -455,7 +459,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     if (
         result.computation is not None
         and existing is None
-        and quote_quota(db, company.id, company.plan).exhausted
+        and quota_for_creation(db, company.id).exhausted
     ):
         result = BuildResult(computation=None, price_item_ids=(), lead_reason="quota_exceeded")
 
@@ -571,6 +575,7 @@ def chat_photo(
         select(func.count())
         .select_from(ConversationPhoto)
         .where(ConversationPhoto.conversation_id == conversation.id)
+        .with_for_update()
     )
     if (count or 0) >= MAX_PHOTOS_PER_CONVERSATION:
         raise HTTPException(
@@ -629,18 +634,18 @@ def _photo_reply(
     else:
         qas, blocs, prix_m2, tarifs_m2 = kb_from_config(config)
         try:
-            check_llm_budget(company.id)
-            generated = llm.generate_reply(
-                request_sent=_request_sent(db, conversation),
-                message=PHOTO_TURN,
-                company_name=company.name,
-                qas=qas,
-                blocs=blocs,
-                history=minimize_history(_server_history(conversation, PHOTO_TURN)),
-                prix_m2=prix_m2,
-                tarifs_m2=tarifs_m2,
-                glossary=glossary_for(parse_metiers(company.metier)),
-            )
+            with llm_capacity(db, company.id):
+                generated = llm.generate_reply(
+                    request_sent=_request_sent(db, conversation),
+                    message=PHOTO_TURN,
+                    company_name=company.name,
+                    qas=qas,
+                    blocs=blocs,
+                    history=minimize_history(_server_history(conversation, PHOTO_TURN)),
+                    prix_m2=prix_m2,
+                    tarifs_m2=tarifs_m2,
+                    glossary=glossary_for(parse_metiers(company.metier)),
+                )
             answer, buttons = generated.answer, generated.buttons
         except (llm.LLMUnavailable, HTTPException):
             answer, buttons = _PHOTO_THANKS, []
@@ -779,7 +784,10 @@ def _get_or_create_conversation(
         check_rate_limit(CHAT_SESSION_LIMITER, f"company:{company.id}")
         create = insert(Conversation).values(company_id=company.id, session_uid=session_uid, status="open")
         db.execute(create.on_duplicate_key_update(session_uid=create.inserted.session_uid))
-    return db.scalar(statement.with_for_update()), token
+    conversation = db.scalar(statement.with_for_update())
+    if conversation is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Session de chat invalide ou expirée")
+    return conversation, token
 
 
 def _ensure_turn_slots(conversation: Conversation, count: int) -> None:

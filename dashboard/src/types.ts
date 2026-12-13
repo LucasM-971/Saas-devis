@@ -108,7 +108,7 @@ export type TeamMember = {
   name: string;
   email: string;
   role: Role;
-  status: 'active' | 'invited';
+  status: 'active' | 'suspended' | 'invited';
 };
 
 export type QuoteLine = {

@@ -1,6 +1,7 @@
 """Import de devis : parsing heuristique (sans LLM) + endpoint /quotes/import."""
 
 import io
+from zipfile import ZipFile
 
 import pytest
 
@@ -114,6 +115,38 @@ def test_import_txt_renvoie_un_brouillon(client):
     assert body["lines"][0]["unit"] == "m2"
     # camelCase attendu côté front.
     assert "unitPrice" in body["lines"][0]
+
+
+def test_limites_pdf_et_docx_avant_lecture_des_contenus(monkeypatch):
+    from pypdf import PdfWriter
+
+    pdf = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(pdf)
+    monkeypatch.setattr(qi, "MAX_PDF_PAGES", 0)
+    with pytest.raises(qi.UnsupportedFile, match="PDF protégé ou trop volumineux"):
+        qi.extract_text("test.pdf", pdf.getvalue())
+
+    doc = io.BytesIO()
+    with ZipFile(doc, "w") as archive:
+        archive.writestr("document.xml", b"texte")
+    monkeypatch.setattr(qi, "MAX_DOCX_INFLATED_BYTES", 4)
+    with pytest.raises(qi.UnsupportedFile, match="Archive DOCX trop volumineuse"):
+        qi.extract_text("test.docx", doc.getvalue())
+
+
+def test_import_masque_les_coordonnees_avant_appel_ia(monkeypatch):
+    calls = []
+    def fake(**kwargs):
+        calls.append(kwargs["messages"][0]["content"])
+        return {"lines": [{"label": "Peinture", "unit_price": 30}]}
+    monkeypatch.setattr("app.llm.client._structured_call", fake)
+    draft = qi.parse_draft(TABLE_TEXT + "\nAdresse : 1 rue Exemple\nRappeler au 06 01 02 03 04")
+    assert draft.client_name == "Jean Dupont" and draft.client_email == "jean.dupont@example.fr"
+    assert "Peinture" in calls[0]
+    for private in ("Jean Dupont", "jean.dupont@", "1 rue Exemple", "06 01"):
+        assert private not in calls[0]
 
 
 def test_import_docx(client):

@@ -1,4 +1,4 @@
-// Client HTTP de l'API ; ajoute token et entreprise active.
+// Client HTTP de l'API avec cookie de session et entreprise active.
 
 // URL de l'API (https://api.<domaine> en prod, imposée au build par vite.config.ts).
 // Vide = même origine (proxy Vite en dev Docker). Sans variable, seul le dev local
@@ -85,6 +85,7 @@ const MESSAGES: Record<number, string> = {
     'Limite de zones atteinte (code 12009) : votre offre ne permet pas de zone supplémentaire. Supprimez une zone ou passez à une offre supérieure dans Abonnement.',
   12010: 'Résiliez l’abonnement dans le portail Stripe avant de supprimer l’entreprise.',
   12011: 'Le changement d’offre est indisponible pour le moment.',
+  12012: 'Une souscription Stripe est en cours. Attendez l’expiration du lien de paiement avant de supprimer l’entreprise.',
   20003: 'Code postal invalide.',
   21003: "L'entreprise doit garder au moins un propriétaire.",
   21005: "Cette personne fait déjà partie de l'équipe.",
