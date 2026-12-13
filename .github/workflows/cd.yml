@@ -165,7 +165,7 @@ jobs:
           [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_.-]+$ ]] || fail "DEPLOY_USER vide ou invalide."
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_HOST" != -* ]] \
             || fail "DEPLOY_HOST vide ou invalide : nom d'hôte ou IPv4 sans port ni utilisateur."
-          [[ "$GH_USER" =~ ^[a-zA-Z0-9_-]+$ ]] || fail "Utilisateur GitHub invalide : $GH_USER."
+          [[ "$GH_USER" =~ ^[a-zA-Z0-9_-]+(\[bot\])?$ ]] || fail "Utilisateur GitHub invalide : $GH_USER."
           [[ "$API_URL" == https://* ]] \
             || fail "URL d'API invalide ou absente (variable VITE_API_URL / VITE_STAGING_API_URL) : https:// attendu."
           [[ -n "$DEPLOY_SSH_KEY" ]] || fail "Secret DEPLOY_SSH_KEY vide."
@@ -183,6 +183,7 @@ jobs:
           "${ssh_cmd[@]}" "$target" "mkdir -p $release"
           rsync -arR -e "$rsync_shell" ./Caddyfile ./docker-compose.prod.yml \
             ./dashboard/dist/ ./widget/src/ ./backend/scripts/backup_mysql.sh "$target:$release/"
-          printf '%s' "$GH_TOKEN" | "${ssh_cmd[@]}" "$target" "docker login ghcr.io -u $GH_USER --password-stdin"
+          printf -v login_command 'docker login ghcr.io -u %q --password-stdin' "$GH_USER"
+          printf '%s' "$GH_TOKEN" | "${ssh_cmd[@]}" "$target" "$login_command"
           printf -v remote_command 'bash -s -- %q %q %q %q' "${DEPLOY_PATH%/}" "$release" "$IMAGE" "$API_URL"
           "${ssh_cmd[@]}" "$target" "$remote_command" < .github/scripts/deploy-release.sh
