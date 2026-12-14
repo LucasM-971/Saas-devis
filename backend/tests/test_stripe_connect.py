@@ -119,3 +119,24 @@ def test_lien_carte_dans_le_pdf_et_le_snapshot(client, stripe_on, monkeypatch):
                   issued_on=__import__("datetime").date.today(), payment_token=invoice["paymentToken"])
     html = render_invoice_html(inv, None, company)
     assert f"/payer/{invoice['paymentToken']}" in html
+
+
+def test_connect_non_active_sur_la_plateforme(client, stripe_on, monkeypatch):
+    headers = register(client)
+
+    def refuse(**kw):
+        raise stripe_connect.stripe.InvalidRequestError(
+            "You can only create new accounts if you've signed up for Connect, "
+            "which you can learn how to do at https://stripe.com/docs/connect.", None,
+        )
+
+    monkeypatch.setattr(stripe_connect.stripe.Account, "create", refuse)
+    r = client.post("/api/v1/billing/connect/onboard", headers=headers)
+    assert r.status_code == 503 and r.json() == {"code": 12013}
+
+    def other(**kw):
+        raise stripe_connect.stripe.InvalidRequestError("Invalid email", "email")
+
+    monkeypatch.setattr(stripe_connect.stripe.Account, "create", other)
+    r = client.post("/api/v1/billing/connect/onboard", headers=headers)
+    assert r.status_code == 502 and r.json() == {"code": 12014}
