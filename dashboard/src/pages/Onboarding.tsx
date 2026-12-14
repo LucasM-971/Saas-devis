@@ -349,7 +349,7 @@ export default function Onboarding() {
   );
 }
 
-// Étape 2 : zone d'intervention, même éditeur que Réglages > Catalogue.
+// Étape 2 : zone d'intervention, même éditeur que Réglages > Secteur d’action ou lieux.
 function ZoneStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   return (
     <section aria-labelledby="ob-step2">

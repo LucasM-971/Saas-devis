@@ -7,6 +7,7 @@ import {
   Bell,
   Building2,
   Check,
+  MapPin,
   ClipboardList,
   Plus,
   Trash2,
@@ -46,6 +47,7 @@ const TABS: Tab[] = [
   { id: 'profil', label: 'Profil', icon: UserRound },
   { id: 'entreprise', label: 'Entreprise', icon: Building2 },
   { id: 'catalogue', label: 'Catalogue', icon: ClipboardList },
+  { id: 'zone', label: 'Secteur d’action ou lieux', icon: MapPin },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'donnees', label: 'Données', icon: Trash2 },
 ];
@@ -85,14 +87,12 @@ export default function Settings() {
         </div>
       )}
       {tab === 'entreprise' && <CompanySection key={companyKey} />}
-      {tab === 'catalogue' && (
-        <div className="flex flex-col gap-6">
-          <CatalogSection key={companyKey} />
-          <Card key={`z-${companyKey}`}>
-            <CardHeader title="Zone d’intervention" />
-            <ZoneEditor />
-          </Card>
-        </div>
+      {tab === 'catalogue' && <CatalogSection key={companyKey} />}
+      {tab === 'zone' && (
+        <Card key={`z-${companyKey}`}>
+          <CardHeader title="Zone d’intervention" />
+          <ZoneEditor />
+        </Card>
       )}
       {tab === 'notifications' && <NotificationsSection />}
       {tab === 'donnees' && <DataSection key={`d-${companyKey}`} />}
