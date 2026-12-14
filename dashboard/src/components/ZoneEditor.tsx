@@ -71,7 +71,7 @@ function ZoneCoverage({ circles }: { circles: Circle[] }) {
 
 // Zone d'intervention : des points sur la carte avec un rayon, plus des villes, départements,
 // pays ou codes postaux saisis à la main
-// (filtre d'éligibilité du chat). Partagé par Réglages > Catalogue et l'onboarding.
+// (filtre d'éligibilité du chat). Partagé par Réglages > Secteur d’action ou lieux et l'onboarding.
 export type ZoneActions = {
   save: () => Promise<boolean>;
   saving: boolean;
@@ -179,6 +179,7 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
 
       <ZoneMap
         circles={circles}
+        places={places}
         selected={selected}
         onAdd={(c) => {
           updateCircles([...circles, c]);
