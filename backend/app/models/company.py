@@ -4,7 +4,6 @@ from decimal import Decimal
 from sqlalchemy import CHAR, Enum, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.field_crypto import EncryptedString
 from app.database import Base
 from app.models.base import IdMixin, TimestampMixin
 
@@ -73,9 +72,8 @@ class Company(IdMixin, TimestampMixin, Base):
     # Moyens acceptés, séparés par des virgules (voir app.services.payment_info.PAYMENT_METHODS).
     payment_methods: Mapped[str | None] = mapped_column(String(80))
     bank_holder: Mapped[str | None] = mapped_column(String(120))  # titulaire du compte
-    # Chiffrés en base (voir app.core.field_crypto)
-    iban: Mapped[str | None] = mapped_column(EncryptedString())
-    bic: Mapped[str | None] = mapped_column(EncryptedString())
+    iban: Mapped[str | None] = mapped_column(String(34))
+    bic: Mapped[str | None] = mapped_column(String(11))
     check_payable_to: Mapped[str | None] = mapped_column(String(120))  # ordre des chèques
     payment_link_url: Mapped[str | None] = mapped_column(String(255))  # lien de paiement en ligne
     payment_instructions: Mapped[str | None] = mapped_column(String(255))  # consignes libres
