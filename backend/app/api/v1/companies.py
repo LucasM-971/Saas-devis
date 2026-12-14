@@ -42,13 +42,21 @@ from app.services.payment_info import (
     parse_methods,
 )
 from app.services import audit_service, stripe_billing
-from app.services.permissions import require_admin, require_owner_password
+from app.services.permissions import ADMIN_ROLES, require_admin, require_owner_password
 from app.services.slugs import unique_company_slug
 
 router = APIRouter(prefix="/api/v1/companies", tags=["companies"])
 
 
-def serialize_company(company: Company) -> CompanyDetailOut:
+def mask_iban(iban: str | None) -> str | None:
+    if not iban:
+        return iban
+    return f"{iban[:4]} •••• •••• {iban[-4:]}"
+
+
+def serialize_company(company: Company, role: str | None = None) -> CompanyDetailOut:
+    # Coordonnées bancaires complètes réservées au propriétaire et aux admins.
+    reveal = role in ADMIN_ROLES
     return CompanyDetailOut(
         id=str(company.id),
         publicId=company.public_id,
@@ -77,8 +85,8 @@ def serialize_company(company: Company) -> CompanyDetailOut:
         mediatorUrl=company.mediator_url,
         paymentMethods=parse_methods(company.payment_methods),
         bankHolder=company.bank_holder,
-        iban=company.iban,
-        bic=company.bic,
+        iban=company.iban if reveal else mask_iban(company.iban),
+        bic=company.bic if reveal else None,
         checkPayableTo=company.check_payable_to,
         paymentLinkUrl=company.payment_link_url,
         paymentInstructions=company.payment_instructions,
@@ -90,7 +98,7 @@ def get_current_company(db: DbSession, membership: ActiveMembership) -> CompanyD
     company = db.get(Company, membership.company_id)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
-    return serialize_company(company)
+    return serialize_company(company, membership.role)
 
 
 @router.patch("/current", response_model=CompanyDetailOut)
@@ -169,7 +177,7 @@ def update_current_company(
 
     db.commit()
     db.refresh(company)
-    return serialize_company(company)
+    return serialize_company(company, membership.role)
 
 
 def _apply_payment_settings(company: Company, payload: CompanyUpdateIn) -> None:
@@ -258,7 +266,7 @@ def create_company(
         sync_service_with_metier(db, company.id, company.metier)
     db.commit()
     db.refresh(company)
-    return serialize_company(company)
+    return serialize_company(company, "owner")
 
 
 def _export_fields(obj: Any, fields: str) -> dict[str, Any]:
@@ -281,7 +289,7 @@ def export_current_company(
     invoices = db.scalars(select(Invoice).where(Invoice.company_id == cid)).all()
     photos = db.scalars(select(ConversationPhoto).where(ConversationPhoto.company_id == cid)).all()
     result = {
-        "company": serialize_company(company).model_dump(),
+        "company": serialize_company(company, membership.role).model_dump(),
         "members": [
             {"email": u.email, "first_name": u.first_name, "last_name": u.last_name, "role": m.role}
             for m, u in members
