@@ -56,9 +56,9 @@ trap cleanup EXIT
 
 compose "$release" "$image" --profile maintenance config -q
 compose "$release" "$image" pull backend caddy
-compose "$release" "$image" run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+compose "$release" "$image" run -T --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
 compose "$release" "$image" up -d --wait db
-compose "$release" "$image" run --rm --no-deps migrations
+compose "$release" "$image" run -T --rm --no-deps migrations </dev/null
 
 changed=true
 compose "$release" "$image" up -d --wait --no-deps --no-build backend
@@ -69,3 +69,4 @@ curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${health_url%/}/health/
 printf '%s\n' "$image" > "$release/.backend-image"
 ln -s "$release" ".current-${release##*/}"
 mv -Tf ".current-${release##*/}" current
+echo "Version activée : $release"

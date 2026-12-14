@@ -195,8 +195,13 @@ jobs:
           release="${DEPLOY_PATH%/}/releases/$SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           "${ssh_cmd[@]}" "$target" "mkdir -p $release"
           rsync -arR -e "$rsync_shell" ./Caddyfile ./docker-compose.prod.yml \
-            ./dashboard/dist/ ./widget/src/ ./backend/scripts/backup_mysql.sh "$target:$release/"
+            ./dashboard/dist/ ./widget/src/ ./backend/scripts/backup_mysql.sh \
+            ./.github/scripts/deploy-release.sh "$target:$release/"
           printf -v login_command 'docker login ghcr.io -u %q --password-stdin' "$GH_USER"
           printf '%s' "$GH_TOKEN" | "${ssh_cmd[@]}" "$target" "$login_command"
-          printf -v remote_command 'bash -s -- %q %q %q %q' "${DEPLOY_PATH%/}" "$release" "$IMAGE" "$API_URL"
-          "${ssh_cmd[@]}" "$target" "$remote_command" < .github/scripts/deploy-release.sh
+          # Le script est exécuté depuis un fichier du serveur, pas lu sur stdin : une commande
+          # qui lit stdin (docker compose run) avalait sinon la suite du script, et bash
+          # s'arrêtait sans erreur avant les migrations et l'activation de la version.
+          printf -v remote_command 'bash %q %q %q %q %q' "$release/.github/scripts/deploy-release.sh" \
+            "${DEPLOY_PATH%/}" "$release" "$IMAGE" "$API_URL"
+          "${ssh_cmd[@]}" "$target" "$remote_command" < /dev/null
