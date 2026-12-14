@@ -136,3 +136,39 @@ def test_a2f_code_en_attente_invalide_apres_reset_du_mot_de_passe(client, sent):
         "/api/v1/auth/login/2fa",
         json={"challenge_token": login["challenge_token"], "code": old_code},
     ).status_code == 400
+
+
+def test_changement_email_par_code_envoye_a_la_nouvelle_adresse(client, sent):
+    headers = register(client)
+    sent.clear()
+    r = client.post("/api/v1/auth/email/change", headers=headers,
+                    json={"new_email": "bob@acme.fr", "password": "mauvais!"})
+    assert r.status_code == 422
+    r = client.post("/api/v1/auth/email/change", headers=headers,
+                    json={"new_email": "Bob@Acme.fr", "password": "motdepasse12!"})
+    assert r.status_code == 200, r.text
+    challenge = r.json()["challenge_token"]
+    assert sent[-1]["to"] == "bob@acme.fr"
+    code = _code(sent[-1])
+    wrong = "000000" if code != "000000" else "111111"
+    r = client.post("/api/v1/auth/email/confirm", headers=headers,
+                    json={"challenge_token": challenge, "code": wrong})
+    assert r.status_code == 400
+    r = client.post("/api/v1/auth/email/confirm", headers=headers,
+                    json={"challenge_token": challenge, "code": code})
+    assert r.status_code == 204, r.text
+    assert sent[-1]["to"] == "alice@acme.fr"
+    assert "modifiée" in sent[-1]["subject"]
+    # Ancien jeton révoqué ; connexion avec la nouvelle adresse.
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    r = _login(client, email="bob@acme.fr")
+    assert r.status_code == 200, r.text
+    assert _login(client).status_code == 401
+
+
+def test_changement_email_refuse_une_adresse_deja_prise(client, sent):
+    register(client, email="bob@acme.fr", company_name="Bob")
+    headers = register(client)
+    r = client.post("/api/v1/auth/email/change", headers=headers,
+                    json={"new_email": "bob@acme.fr", "password": "motdepasse12!"})
+    assert r.status_code == 409

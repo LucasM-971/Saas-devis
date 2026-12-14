@@ -18,3 +18,5 @@ class LoginChallenge(IdMixin, CreatedMixin, Base):
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
+    # Changement d'adresse : nouvelle adresse à laquelle le code a été envoyé.
+    new_email: Mapped[str | None] = mapped_column(String(255))

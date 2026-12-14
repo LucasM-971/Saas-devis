@@ -218,7 +218,7 @@ def _code_hash(user: User, token: str, code: str) -> str:
 
 
 # Crée un défi A2F et envoie le code par e-mail ; renvoie le jeton du défi.
-def _start_challenge(db: DbSession, user: User, purpose: str) -> str:
+def _start_challenge(db: DbSession, user: User, purpose: str, new_email: str | None = None) -> str:
     check_rate_limit(TWO_FACTOR_EMAIL_LIMITER, f"user:{user.id}:{purpose}")
     token = secrets.token_urlsafe(32)
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -229,12 +229,13 @@ def _start_challenge(db: DbSession, user: User, purpose: str) -> str:
             code_hash=_code_hash(user, token, code),
             purpose=purpose,
             expires_at=_now() + TWO_FACTOR_TTL,
+            new_email=new_email,
         )
     )
     subject, html = notifications.two_factor_code_email(
         first_name=user.first_name, code=code, purpose=purpose
     )
-    if not notifications.safe_send(to=user.email, subject=subject, html=html):
+    if not notifications.safe_send(to=new_email or user.email, subject=subject, html=html):
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Envoi du code impossible pour le moment, réessayez dans quelques minutes.",
@@ -413,6 +414,63 @@ def two_factor_disable(
         first_name=current_user.first_name, enabled=False
     )
     notifications.send_in_background(to=current_user.email, subject=subject, html=html)
+
+
+class EmailChangeIn(BaseModel):
+    new_email: EmailStr = Field(max_length=255)
+    password: str
+
+
+def _email_taken(db: DbSession, email: str, user_id: int) -> bool:
+    return db.scalar(select(User.id).where(User.email == email, User.id != user_id)) is not None
+
+
+# Changement d'adresse, étape 1 : mot de passe vérifié, code envoyé à la NOUVELLE adresse.
+@router.post("/email/change", response_model=ChallengeOut, dependencies=[_auth_rate_limit])
+def email_change_request(payload: EmailChangeIn, current_user: CurrentUser, db: DbSession) -> ChallengeOut:
+    if is_demo_account(current_user):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Indisponible pour le compte de démonstration.")
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Mot de passe incorrect")
+    new_email = payload.new_email.strip().lower()
+    if new_email == current_user.email.lower():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "C’est déjà votre adresse actuelle.")
+    if _email_taken(db, new_email, current_user.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette adresse est déjà utilisée par un autre compte.")
+    return ChallengeOut(
+        challenge_token=_start_challenge(db, current_user, "change_email", new_email=new_email)
+    )
+
+
+# Changement d'adresse, étape 2 : le code reçu prouve la possession de la nouvelle boîte.
+@router.post("/email/confirm", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_auth_rate_limit])
+def email_change_confirm(
+    payload: TwoFactorCodeIn, current_user: CurrentUser, db: DbSession, request: Request, response: Response,
+) -> None:
+    browser = browser_session_requested(request)
+    entry = db.scalar(
+        select(LoginChallenge).where(LoginChallenge.token_hash == _hash_token(payload.challenge_token))
+    )
+    new_email = entry.new_email if entry else None
+    user = _consume_challenge(
+        db, payload.challenge_token, payload.code, "change_email", user_id=current_user.id
+    )
+    if not new_email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code expiré ou devenu invalide.")
+    if _email_taken(db, new_email, user.id):
+        db.commit()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette adresse est déjà utilisée par un autre compte.")
+    old_email, first_name = user.email, user.first_name
+    user.email = new_email
+    user.email_verified_at = _now()
+    # Les autres défis en attente (envoyés à l'ancienne adresse) deviennent caducs.
+    revoke_all(db, user)
+    if browser:
+        open_session(db, user, request, response, mfa=user.two_factor_enabled)
+    else:
+        db.commit()
+    subject, html = notifications.email_changed_email(first_name=first_name, new_email=new_email)
+    notifications.send_in_background(to=old_email, subject=subject, html=html)
 
 
 class ForgotPasswordIn(BaseModel):
