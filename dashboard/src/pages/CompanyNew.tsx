@@ -42,7 +42,7 @@ export default function CompanyNew() {
   };
 
   // Accès direct par URL sans l'offre Entreprise : renvoi vers l'abonnement.
-  if (!canAddCompany) return <Navigate to="/app/subscription" replace />;
+  if (!canAddCompany) return <Navigate to="/dashboard/subscription" replace />;
 
   return (
     <div className="mx-auto max-w-xl">

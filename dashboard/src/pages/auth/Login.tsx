@@ -33,7 +33,7 @@ export default function Login() {
         resetField('password');
         setChallenge(next);
       } else {
-        navigate('/app');
+        navigate('/dashboard');
       }
     } catch (e) {
       setApiError(userMessage(e));

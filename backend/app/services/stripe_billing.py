@@ -108,7 +108,7 @@ def return_base(origin: str | None) -> str:
 
 
 def _return_url(status: str, origin: str | None = None) -> str:
-    return f"{return_base(origin)}/app/subscription?checkout={status}"
+    return f"{return_base(origin)}/dashboard/subscription?checkout={status}"
 
 
 def _remaining_trial_days(company: Company) -> int:

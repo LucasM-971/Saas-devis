@@ -47,7 +47,7 @@ export function PipelinePanel({ quotes }: { quotes: Quote[] }) {
         {rows.map((r) => (
           <li key={r.status}>
             <Link
-              to={`/app/quotes?status=${r.status}`}
+              to={`/dashboard/quotes?status=${r.status}`}
               className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm transition-colors hover:bg-slate-50"
             >
               <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[r.status]}`} />

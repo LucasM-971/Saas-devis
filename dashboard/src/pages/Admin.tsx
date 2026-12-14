@@ -153,7 +153,7 @@ export default function Admin() {
 
   const pager = usePagination(companies, 10, `${filter}|${search}`);
 
-  if (forbidden) return <Navigate to="/app" replace />;
+  if (forbidden) return <Navigate to="/dashboard" replace />;
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!data) return <LoadingState />;
 

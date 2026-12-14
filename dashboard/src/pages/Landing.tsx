@@ -295,7 +295,7 @@ function Header() {
 
           <div className="hidden items-center justify-end gap-6 md:flex">
             {isAuthenticated ? (
-              <Link to="/app" className={cn(btnDark, 'h-9 px-4 text-sm')}>
+              <Link to="/dashboard" className={cn(btnDark, 'h-9 px-4 text-sm')}>
                 Mon espace
               </Link>
             ) : (
@@ -346,7 +346,7 @@ function Header() {
               ))}
               <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-4">
                 {isAuthenticated ? (
-                  <Link to="/app" className={cn(btnDark, 'col-span-2 h-12 text-base')}>
+                  <Link to="/dashboard" className={cn(btnDark, 'col-span-2 h-12 text-base')}>
                     Mon espace
                   </Link>
                 ) : (
@@ -1069,7 +1069,7 @@ function Pricing() {
                 </div>
 
                 <Link
-                  to={isAuthenticated ? '/app/subscription' : '/register'}
+                  to={isAuthenticated ? '/dashboard/subscription' : '/register'}
                   className={cn('mt-6 w-full', btnSize, plan.featured ? btnPrimary : btnSecondary)}
                 >
                   {isAuthenticated

@@ -17,7 +17,7 @@ export function DevBypassButton() {
     setError(false);
     try {
       await loginAsDev();
-      navigate('/app');
+      navigate('/dashboard');
     } catch {
       setError(true);
       setLoading(false);

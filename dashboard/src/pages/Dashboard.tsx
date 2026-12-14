@@ -52,9 +52,9 @@ export default function Dashboard() {
 
   const priority =
     stats.pretAValider > 0
-      ? { cta: `Valider ${stats.pretAValider} devis`, to: '/app/quotes?status=pret' }
+      ? { cta: `Valider ${stats.pretAValider} devis`, to: '/dashboard/quotes?status=pret' }
       : stats.demandesEnAttente > 0
-        ? { cta: `Traiter ${stats.demandesEnAttente} demandes`, to: '/app/quotes?status=en_attente' }
+        ? { cta: `Traiter ${stats.demandesEnAttente} demandes`, to: '/dashboard/quotes?status=en_attente' }
         : { cta: '', to: '' };
 
   return (
@@ -79,22 +79,22 @@ export default function Dashboard() {
         <StatCard
           label="Demandes en attente"
           value={String(stats.demandesEnAttente)}
-          to="/app/quotes?status=en_attente"
+          to="/dashboard/quotes?status=en_attente"
         />
         <StatCard
           label="À valider"
           value={String(stats.pretAValider)}
-          to="/app/quotes?status=pret"
+          to="/dashboard/quotes?status=pret"
         />
         <StatCard
           label="En cours TTC"
           value={formatCurrency(stats.montantPotentiel)}
-          to="/app/quotes"
+          to="/dashboard/quotes"
         />
         <StatCard
           label="Acceptés"
           value={formatPercent(stats.tauxCompletion)}
-          to="/app/quotes"
+          to="/dashboard/quotes"
         />
       </div>
 
@@ -104,7 +104,7 @@ export default function Dashboard() {
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
           <h2 className="text-base font-medium text-slate-900">Derniers devis</h2>
           <Link
-            to="/app/quotes"
+            to="/dashboard/quotes"
             className="group flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700"
           >
             Voir tout

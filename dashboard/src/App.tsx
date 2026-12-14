@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import * as Sentry from '@sentry/react';
 import { AuthProvider } from '@/context/AuthContext';
 import { PageTransition } from '@/components/PageTransition';
@@ -35,7 +35,7 @@ import Maintenance from '@/pages/Maintenance';
 import { Cgu, Confidentialite, MentionsLegales } from '@/pages/legal/LegalPages';
 
 // Mode maintenance : VITE_MAINTENANCE_MODE=true au build → toutes les routes affichent la page de maintenance.
-// Nomme les transactions Sentry d'après la route (/app/quotes) plutôt que l'URL brute.
+// Nomme les transactions Sentry d'après la route (/dashboard/quotes) plutôt que l'URL brute.
 const SentryRoutes = Sentry.withSentryReactRouterV7Routing(Routes);
 
 const MAINTENANCE_MODE = import.meta.env.VITE_MAINTENANCE_MODE === 'true';
@@ -66,11 +66,14 @@ export default function App() {
             <Route path="/accept-invite" element={<AcceptInvite />} />
           </Route>
 
+          {/* Anciennes URL /app/... → /dashboard/... (liens d'e-mails déjà envoyés, favoris) */}
+          <Route path="/app/*" element={<LegacyAppRedirect />} />
+
           {/* Espace applicatif protégé */}
           <Route element={<ProtectedRoute />}>
             {/* Onboarding post-inscription : plein écran, hors chrome dashboard */}
             <Route path="/onboarding" element={<Onboarding />} />
-            <Route path="/app" element={<DashboardLayout />}>
+            <Route path="/dashboard" element={<DashboardLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="companies/new" element={<CompanyNew />} />
               <Route path="quotes" element={<Quotes />} />
@@ -117,4 +120,9 @@ export default function App() {
       <Toaster />
     </AuthProvider>
   );
+}
+
+function LegacyAppRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={pathname.replace(/^\/app/, '/dashboard') + search + hash} replace />;
 }

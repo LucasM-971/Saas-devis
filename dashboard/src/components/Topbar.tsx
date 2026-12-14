@@ -70,7 +70,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
               className="text-brand-600 hover:bg-brand-50"
               onClick={() => {
                 close();
-                navigate(canAddCompany ? '/app/companies/new' : '/app/subscription');
+                navigate(canAddCompany ? '/dashboard/companies/new' : '/dashboard/subscription');
               }}
             >
               {canAddCompany ? <Plus className="size-4" /> : <Lock className="size-4" />}
@@ -103,7 +103,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
           data-tour="new-quote"
           size="sm"
           className="hidden sm:inline-flex"
-          onClick={() => navigate('/app/quotes?new=1')}
+          onClick={() => navigate('/dashboard/quotes?new=1')}
         >
           <Plus className="size-4" />
           Nouveau devis
@@ -112,7 +112,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
           data-tour="new-quote"
           size="sm"
           className="sm:hidden"
-          onClick={() => navigate('/app/quotes?new=1')}
+          onClick={() => navigate('/dashboard/quotes?new=1')}
           aria-label="Nouveau devis"
         >
           <Plus className="size-4" />
@@ -139,7 +139,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
               <DropdownItem
                 onClick={() => {
                   close();
-                  navigate('/app/settings');
+                  navigate('/dashboard/settings');
                 }}
               >
                 <UserRound className="size-4" />

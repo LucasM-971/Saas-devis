@@ -217,7 +217,7 @@ def activity_email(
                 f"<strong>{html.escape(target)}</strong>."
             ),
         ],
-        cta=_button(f"{settings.frontend_url}/app/audit", "Voir le journal d'activité"),
+        cta=_button(f"{settings.frontend_url}/dashboard/audit", "Voir le journal d'activité"),
         footer="Vous recevez cet e-mail car les notifications du journal d'activité sont "
         "activées dans Réglages › Notifications.",
     )

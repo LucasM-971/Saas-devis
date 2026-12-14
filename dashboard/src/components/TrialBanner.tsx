@@ -12,7 +12,7 @@ export function TrialBanner() {
   const { data: plan } = useApi<PlanInfo>('/api/v1/billing/plan');
   // Fermeture valable jusqu'au prochain rechargement de la page (pas de stockage).
   const [dismissed, setDismissed] = useState(false);
-  const onSubscriptionPage = useLocation().pathname.startsWith('/app/subscription');
+  const onSubscriptionPage = useLocation().pathname.startsWith('/dashboard/subscription');
 
   if (!plan || !plan.onlinePayment || dismissed) return null;
 
@@ -44,7 +44,7 @@ export function TrialBanner() {
       </p>
       {!onSubscriptionPage && (
         <Link
-          to="/app/subscription"
+          to="/dashboard/subscription"
           className={buttonClasses(expired ? 'primary' : 'secondary', 'sm')}
         >
           Choisir une offre

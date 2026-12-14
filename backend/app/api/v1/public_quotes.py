@@ -133,7 +133,7 @@ def _notify_artisan(quote: Quote, company: Company, accepted: bool) -> None:
     body = _render(
         f"Devis {quote.reference} {'accepté' if accepted else 'refusé'}",
         paragraphs,
-        cta=_button(f"{settings.frontend_url.rstrip('/')}/app/quotes", "Voir mes devis"),
+        cta=_button(f"{settings.frontend_url.rstrip('/')}/dashboard/quotes", "Voir mes devis"),
     )
     send_in_background(
         to=company.contact_email,

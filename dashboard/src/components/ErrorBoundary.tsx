@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
             >
               Recharger la page
             </button>
-            <a href="/app" className={buttonClasses('secondary', 'md')}>
+            <a href="/dashboard" className={buttonClasses('secondary', 'md')}>
               Retour au tableau de bord
             </a>
           </div>

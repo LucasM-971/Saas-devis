@@ -43,14 +43,14 @@ export type TourStep = {
 // Textes volontairement courts : une idée par bulle.
 const TOUR_STEPS: TourStep[] = [
   {
-    route: '/app',
+    route: '/dashboard',
     section: 'Bienvenue',
     icon: Sparkles,
     title: 'On fait le tour ?',
     body: 'Une minute pour découvrir votre espace, page par page.',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'nav',
     section: 'Accueil',
     icon: PanelLeft,
@@ -58,7 +58,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Toutes vos sections, au même endroit.',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'stats',
     section: 'Accueil',
     icon: Gauge,
@@ -66,7 +66,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Cliquez sur une carte pour voir les devis concernés.',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'recent-quotes',
     section: 'Accueil',
     icon: FileText,
@@ -74,7 +74,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Ouvrez-en un d’un clic, sans quitter l’accueil.',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'pipeline',
     section: 'Accueil',
     icon: ChartBar,
@@ -82,7 +82,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Le montant de vos devis à chaque étape.',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'company-switcher',
     section: 'Accueil',
     icon: Building2,
@@ -90,7 +90,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Basculez entre vos entreprises (offre Entreprise).',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'new-quote',
     section: 'Accueil',
     icon: Plus,
@@ -98,15 +98,15 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Créez un devis à la main, depuis n’importe où.',
   },
   {
-    route: '/app/quotes',
-    target: 'nav-/app/quotes',
+    route: '/dashboard/quotes',
+    target: 'nav-/dashboard/quotes',
     section: 'Devis',
     icon: FileText,
     title: 'Vos devis',
     body: 'Chaque demande client devient un brouillon chiffré.',
   },
   {
-    route: '/app/quotes',
+    route: '/dashboard/quotes',
     target: 'quotes-list',
     section: 'Devis',
     icon: ListFilter,
@@ -114,7 +114,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Relisez, ajustez, validez, envoyez.',
   },
   {
-    route: '/app/quote-template',
+    route: '/dashboard/quote-template',
     target: 'main',
     section: 'Personnaliser',
     icon: Palette,
@@ -122,7 +122,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Logo, couleurs et mentions de vos devis PDF.',
   },
   {
-    route: '/app/leads',
+    route: '/dashboard/leads',
     target: 'leads-list',
     section: 'Prospects',
     icon: Users,
@@ -130,7 +130,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Les demandes non chiffrées, avec la raison.',
   },
   {
-    route: '/app/members',
+    route: '/dashboard/members',
     target: 'members-list',
     section: 'Membres',
     icon: UserCog,
@@ -138,7 +138,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Qui a accès à l’espace, et avec quel rôle.',
   },
   {
-    route: '/app/members',
+    route: '/dashboard/members',
     target: 'page-action',
     section: 'Membres',
     icon: UserPlus,
@@ -146,7 +146,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Ajoutez un collègue par e-mail.',
   },
   {
-    route: '/app/audit',
+    route: '/dashboard/audit',
     target: 'audit-filters',
     section: 'Journal',
     icon: ScrollText,
@@ -154,7 +154,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Qui a fait quoi, et quand.',
   },
   {
-    route: '/app/chat',
+    route: '/dashboard/chat',
     target: 'chat-tabs',
     section: 'Chat AI',
     icon: Bot,
@@ -162,7 +162,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Sa base de connaissances, et un chat pour le tester.',
   },
   {
-    route: '/app/chat',
+    route: '/dashboard/chat',
     target: 'page-action',
     section: 'Chat AI',
     icon: Share2,
@@ -170,7 +170,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Le widget pour votre site, ou un lien direct.',
   },
   {
-    route: '/app/subscription',
+    route: '/dashboard/subscription',
     target: 'plans',
     section: 'Abonnement',
     icon: CreditCard,
@@ -178,7 +178,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Quotas, facturation, changement d’offre.',
   },
   {
-    route: '/app/settings',
+    route: '/dashboard/settings',
     target: 'settings-tabs',
     section: 'Réglages',
     icon: Settings,
@@ -186,7 +186,7 @@ const TOUR_STEPS: TourStep[] = [
     body: 'Profil, entreprise, catalogue et prix.',
   },
   {
-    route: '/app',
+    route: '/dashboard',
     target: 'help',
     section: 'Terminé',
     icon: PartyPopper,

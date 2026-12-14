@@ -78,7 +78,7 @@ export default function AcceptInvite() {
       setPassword('');
       const next = await handleLoginResponse(response);
       if (next) setChallenge(next);
-      else navigate('/app');
+      else navigate('/dashboard');
     } catch (e) {
       setError(userMessage(e));
     } finally {
