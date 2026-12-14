@@ -104,7 +104,7 @@ def _user_out(db: DbSession, user: User, request: Request) -> UserOut:
             Company.is_active.is_(True) | (Membership.role == "owner"),
         )
     ).all()
-    memberships = [MembershipOut(company=serialize_company(c), role=m.role) for m, c in rows]
+    memberships = [MembershipOut(company=serialize_company(c, m.role), role=m.role) for m, c in rows]
     return UserOut(
         id=user.id,
         email=user.email,

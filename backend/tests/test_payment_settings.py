@@ -71,3 +71,36 @@ def test_un_admin_ne_change_pas_les_moyens_de_paiement(client, db_sessionmaker):
     assert client.patch(url, headers=headers, json={
         "paymentMethods": ["lien"], "paymentPassword": "motdepasse12!",
     }).status_code == 403
+
+
+def test_iban_chiffre_en_base_et_masque_pour_les_non_admins(client, db_sessionmaker):
+    from sqlalchemy import select, text
+
+    from app.models import Membership
+
+    headers = register(client)
+    url = "/api/v1/companies/current"
+    r = client.patch(url, headers=headers, json={
+        "paymentMethods": ["virement"], "iban": IBAN, "bic": "AGRIFRPP",
+        "paymentPassword": "motdepasse12!",
+    })
+    assert r.status_code == 200 and r.json()["iban"] == IBAN
+
+    with db_sessionmaker() as db:
+        raw_iban, raw_bic = db.execute(text("SELECT iban, bic FROM companies")).one()
+        assert raw_iban.startswith("enc1:") and IBAN not in raw_iban
+        assert raw_bic.startswith("enc1:") and "AGRIFRPP" not in raw_bic
+        db.scalar(select(Membership)).role = "member"
+        db.commit()
+
+    body = client.get(url, headers=headers).json()
+    assert body["iban"] == "FR76 •••• •••• 0189" and body["bic"] is None
+
+
+def test_chiffrement_relit_le_clair_herite():
+    from app.core.field_crypto import decrypt_value, encrypt_value
+
+    assert decrypt_value(IBAN) == IBAN
+    token = encrypt_value(IBAN)
+    assert token != encrypt_value(IBAN)  # IV aléatoire
+    assert decrypt_value(token) == IBAN and encrypt_value(token) == token

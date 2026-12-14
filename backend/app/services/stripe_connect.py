@@ -61,6 +61,13 @@ def card_payment_url(company: Company, invoice: Invoice) -> str | None:
     return pay_url(invoice)
 
 
+def connect_not_enabled(exc: Exception) -> bool:
+    """Erreur Stripe levée quand la plateforme n'a pas (encore) activé Connect."""
+    message = (getattr(exc, "user_message", None) or str(exc)).lower()
+    return "connect" in message and ("signed up" in message or "platform-profile" in message
+                                     or "review the responsibilities" in message)
+
+
 # ─── Onboarding ──────────────────────────────────────────────────────────────
 
 def onboarding_url(db: Session, company: Company, email: str | None) -> str:

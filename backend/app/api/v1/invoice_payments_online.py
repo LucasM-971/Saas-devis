@@ -60,9 +60,14 @@ def onboard(db: DbSession, membership: ActiveMembership, user: CurrentUser) -> U
     company = _owner(db, membership)
     try:
         url = stripe_connect.onboarding_url(db, company, user.email)
-    except stripe.StripeError:
+    except stripe.StripeError as exc:
         log.exception("Stripe Connect : échec de l'onboarding (entreprise %s)", company.id)
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Stripe indisponible") from None
+        if stripe_connect.connect_not_enabled(exc):
+            # Connect pas encore activé sur le compte Stripe de la plateforme.
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "Stripe Connect n'est pas activé sur la plateforme"
+            ) from None
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Stripe a refusé l'inscription") from None
     audit_service.record(
         db, company_id=company.id, type_="quote", actor_user_id=user.id,
         action="a ouvert l'inscription Stripe pour le paiement par carte", target=company.name,
@@ -164,4 +169,4 @@ def public_checkout(token: str, request: Request, db: DbSession) -> UrlOut:
         return UrlOut(url=stripe_connect.checkout_url(invoice, company, due))
     except stripe.StripeError:
         log.exception("Stripe Connect : échec du paiement (facture %s)", invoice.id)
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Paiement indisponible") from None
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Paiement par carte momentanément indisponible") from None
