@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Download, Mail, Receipt } from 'lucide-react';
+import { Download, FileSpreadsheet, Link2, Mail, Receipt } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
+import { RecurringInvoices } from '@/components/RecurringInvoices';
+import type { ConnectStatus } from '@/components/StripeConnectSettings';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterPills } from '@/components/FilterPills';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
@@ -19,8 +21,11 @@ import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { formatCurrency, formatDate } from '@/lib/format';
 import {
+  aging,
   amountDue,
+  averagePaymentDelay,
   billingByQuote,
+  monthlyCollections,
   isOverdue,
   netAmount,
   paidAmount,
@@ -41,12 +46,14 @@ const KIND_LABEL: Record<InvoiceKind, string> = {
   avoir: 'Avoir',
 };
 
-type Tab = 'devis' | 'factures';
+type Tab = 'devis' | 'factures' | 'recurrentes';
 
 export default function Invoices() {
   const { activeMembership } = useAuth();
   const quotesApi = useApi<Quote[]>('/api/v1/quotes');
   const invoicesApi = useApi<Invoice[]>('/api/v1/invoices');
+  const connectApi = useApi<ConnectStatus>('/api/v1/billing/connect');
+  const cardPayment = !!connectApi.data?.ready;
   const quotes = useMemo(() => quotesApi.data ?? [], [quotesApi.data]);
   const invoices = useMemo(() => invoicesApi.data ?? [], [invoicesApi.data]);
   const [tab, setTab] = useState<Tab>('devis');
@@ -56,6 +63,7 @@ export default function Invoices() {
   const [archiving, setArchiving] = useState<Invoice | null>(null);
   const [crediting, setCrediting] = useState<Invoice | null>(null);
   const [collecting, setCollecting] = useState<Invoice | null>(null);
+  const [exporting, setExporting] = useState(false);
   const closeQuote = useCallback(() => setOpenQuoteId(null), []);
 
   const rows = useMemo(() => billingByQuote(quotes, invoices), [quotes, invoices]);
@@ -85,6 +93,12 @@ export default function Invoices() {
     <>
       <PageHeader
         title="Factures"
+        action={
+          <Button variant="secondary" onClick={() => setExporting(true)}>
+            <FileSpreadsheet className="size-4" />
+            Export comptable
+          </Button>
+        }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -106,6 +120,8 @@ export default function Invoices() {
         <StatCard label="Reste à facturer" value={formatCurrency(summary.toInvoice)} />
       </div>
 
+      <Treasury invoices={invoices} />
+
       <Card className="mt-6" padded={false}>
         <div className="border-b border-slate-100 p-3 sm:p-4">
           <FilterPills
@@ -115,11 +131,14 @@ export default function Invoices() {
             options={[
               { id: 'devis', label: 'Par devis', count: rows.length },
               { id: 'factures', label: 'Toutes les factures', count: invoices.length },
+              { id: 'recurrentes', label: 'Récurrentes' },
             ]}
           />
         </div>
 
-        {tab === 'devis' ? (
+        {tab === 'recurrentes' ? (
+          <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
+        ) : tab === 'devis' ? (
           rows.length === 0 ? (
             <EmptyState
               icon={Receipt}
@@ -252,6 +271,18 @@ export default function Invoices() {
                           Envoyée le {formatDate(invoice.sentAt)}
                         </p>
                       )}
+                      {invoice.recurringId && (
+                        <p className="text-xs text-slate-400">Facture récurrente</p>
+                      )}
+                      {invoice.latePenalty && (
+                        <p
+                          className="text-xs text-rose-600"
+                          title={`Taux ${invoice.latePenalty.rate.toFixed(2)} % l'an. Client professionnel : + ${formatCurrency(invoice.latePenalty.recoveryFee)} d'indemnité forfaitaire.`}
+                        >
+                          {invoice.latePenalty.days} j de retard · pénalités{' '}
+                          {formatCurrency(invoice.latePenalty.interest)}
+                        </p>
+                      )}
                       {!!invoice.reminderCount && invoice.lastReminderAt && (
                         <p className="text-xs text-amber-600">
                           {invoice.reminderCount} relance{invoice.reminderCount > 1 ? 's' : ''} ·
@@ -327,6 +358,25 @@ export default function Invoices() {
                           >
                             <Mail className="size-4" />
                             {invoice.sentAt ? 'Renvoyer' : 'Envoyer'}
+                          </Button>
+                        )}
+                        {cardPayment && invoice.status === 'emise' && invoice.paymentToken && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Copier le lien de paiement par carte à envoyer au client"
+                            aria-label={`Copier le lien de paiement de ${invoice.reference}`}
+                            onClick={async () => {
+                              const url = `${window.location.origin}/payer/${invoice.paymentToken}`;
+                              try {
+                                await navigator.clipboard.writeText(url);
+                                toast.success('Lien de paiement copié');
+                              } catch {
+                                window.prompt('Lien de paiement par carte', url);
+                              }
+                            }}
+                          >
+                            <Link2 className="size-4" />
                           </Button>
                         )}
                         {invoice.kind !== 'avoir' &&
@@ -408,8 +458,125 @@ export default function Invoices() {
           }}
         />
       )}
+      {exporting && <ExportModal onClose={() => setExporting(false)} />}
       <QuoteByIdModal quoteId={openQuoteId} onClose={closeQuote} />
     </>
+  );
+}
+
+const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
+
+// Trésorerie : balance âgée du reste dû, délai moyen de paiement, encaissements mensuels.
+function Treasury({ invoices }: { invoices: Invoice[] }) {
+  const buckets = useMemo(() => aging(invoices), [invoices]);
+  const delay = useMemo(() => averagePaymentDelay(invoices), [invoices]);
+  const months = useMemo(() => monthlyCollections(invoices), [invoices]);
+  const max = Math.max(...months.map((m) => m.amount), 1);
+  const rows: { label: string; value: number; tone: string }[] = [
+    { label: 'Non échu', value: buckets.notDue, tone: 'bg-slate-300' },
+    { label: '1 à 30 j de retard', value: buckets.d0_30, tone: 'bg-amber-400' },
+    { label: '31 à 60 j', value: buckets.d31_60, tone: 'bg-orange-500' },
+    { label: 'Plus de 60 j', value: buckets.d60plus, tone: 'bg-rose-600' },
+  ];
+  const total = rows.reduce((s, r) => s + r.value, 0);
+  if (invoices.length === 0) return null;
+
+  return (
+    <Card className="mt-3">
+      <div className="grid gap-6 md:grid-cols-2">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Reste à encaisser par ancienneté</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Délai moyen de paiement : {delay == null ? '—' : `${delay} jour${delay > 1 ? 's' : ''}`}
+          </p>
+          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
+            {total > 0 &&
+              rows.map((r) => (
+                <div key={r.label} className={r.tone} style={{ width: `${(r.value / total) * 100}%` }} />
+              ))}
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+            {rows.map((r) => (
+              <div key={r.label} className="flex items-center justify-between gap-2">
+                <dt className="flex items-center gap-2 text-slate-500">
+                  <span className={`size-2 rounded-full ${r.tone}`} />
+                  {r.label}
+                </dt>
+                <dd className="font-medium tabular-nums text-slate-900">{formatCurrency(r.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Encaissements sur 12 mois</p>
+          <div className="mt-3 flex h-28 items-end gap-1.5">
+            {months.map((m) => (
+              <div
+                key={m.month}
+                className="flex flex-1 flex-col items-center gap-1"
+                title={`${m.month} : ${formatCurrency(m.amount)}`}
+              >
+                <div
+                  className="bg-brand-500 w-full rounded-t"
+                  style={{ height: `${Math.max(m.amount > 0 ? 3 : 0, (m.amount / max) * 96)}px` }}
+                />
+                <span className="text-[10px] text-slate-400">
+                  {MONTH.format(new Date(`${m.month}-01T00:00:00`)).replace('.', '')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ExportModal({ onClose }: { onClose: () => void }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [start, setStart] = useState(`${today.slice(0, 4)}-01-01`);
+  const [end, setEnd] = useState(today);
+  const [busy, setBusy] = useState<'csv' | 'fec' | null>(null);
+
+  const run = async (format: 'csv' | 'fec') => {
+    setBusy(format);
+    try {
+      const name = format === 'csv' ? `factures-${start}-${end}.csv` : `FEC-ventes-${end}.txt`;
+      await api.download(`/api/v1/invoices/export?format=${format}&start=${start}&end=${end}`, name);
+      onClose();
+    } catch (e) {
+      toast.error(userMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Export comptable">
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Du">
+            <Input type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} />
+          </Field>
+          <Field label="Au">
+            <Input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
+          </Field>
+        </div>
+        <p className="text-xs text-slate-500">
+          CSV : une ligne par facture et avoir (HT, TVA, TTC, encaissé), à ouvrir dans un tableur.
+          FEC : journal des ventes et des encaissements au format des écritures comptables, à
+          transmettre à votre expert-comptable.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" disabled={!!busy || !start || !end} onClick={() => run('csv')}>
+            {busy === 'csv' ? 'Export…' : 'Télécharger le CSV'}
+          </Button>
+          <Button disabled={!!busy || !start || !end} onClick={() => run('fec')}>
+            {busy === 'fec' ? 'Export…' : 'Télécharger le FEC'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

@@ -46,6 +46,7 @@ export type Company = {
   vatNumber?: string; // n° TVA intracommunautaire
   vatExempt?: boolean; // franchise en base de TVA (art. 293 B du CGI)
   invoiceReminders?: boolean; // relances auto des factures en retard
+  reminderPenalties?: boolean; // pénalités de retard chiffrées dans les relances
   insuranceName?: string; // assureur (décennale)
   insuranceContract?: string; // n° de contrat / police d'assurance
   insuranceCoverage?: string; // couverture géographique de l'assurance
@@ -295,6 +296,32 @@ export type InvoicePayment = {
   note?: string | null;
 };
 
+export type LatePenalty = {
+  days: number;
+  rate: number; // % annuel
+  interest: number;
+  recoveryFee: number; // client professionnel uniquement
+};
+
+export type RecurringFrequency = 'mensuelle' | 'trimestrielle' | 'annuelle';
+
+// Modèle de facture émise automatiquement (contrat d'entretien, abonnement…).
+export type RecurringInvoice = {
+  id: string;
+  label: string;
+  clientName: string;
+  clientEmail?: string | null;
+  clientAddress?: string | null;
+  amount: number; // TTC par échéance
+  frequency: RecurringFrequency;
+  nextOn: string; // ISO
+  endOn?: string | null;
+  dueDays: number;
+  autoSend: boolean;
+  active: boolean;
+  notes?: string | null;
+};
+
 // Facture émise depuis un devis accepté (montants TTC).
 export type Invoice = {
   id: string;
@@ -309,6 +336,12 @@ export type Invoice = {
   creditedInvoiceReference?: string | null;
   creditedAmount?: number; // facture : total des avoirs émis sur elle
   paidAmount?: number; // total encaissé (partiel ou complet)
+  amountDue?: number; // reste dû (net des avoirs et encaissements)
+  partiallyPaid?: boolean;
+  latePenalty?: LatePenalty | null; // pénalités de retard calculées à ce jour
+  customerAddress?: string | null; // facture sans devis (récurrente)
+  recurringId?: string | null;
+  paymentToken?: string | null; // lien public de paiement par carte
   payments?: InvoicePayment[];
   issuedOn: string; // ISO
   dueOn?: string | null;

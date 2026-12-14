@@ -12,6 +12,7 @@ from app.api.v1 import (
     contact,
     conversations,
     invitations,
+    invoice_payments_online,
     invoices,
     leads,
     members,
@@ -20,6 +21,7 @@ from app.api.v1 import (
     public_quotes,
     quote_templates,
     quotes,
+    recurring_invoices,
     stats,
     widget,
     zones,
@@ -96,6 +98,9 @@ app.include_router(billing.router)
 app.include_router(quotes.router)
 app.include_router(public_quotes.router)
 app.include_router(invoices.router)
+app.include_router(recurring_invoices.router)
+app.include_router(invoice_payments_online.router)
+app.include_router(invoice_payments_online.public_router)
 app.include_router(pricing.router)
 app.include_router(zones.router)
 app.include_router(onboarding.router)

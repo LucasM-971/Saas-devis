@@ -17,8 +17,9 @@ from sqlalchemy.orm import Session
 
 from app.email.sender import EmailNotConfigured
 from app.models import Company, Invoice, InvoicePayment
-from app.services import audit_service
+from app.services import audit_service, stripe_connect
 from app.services.invoice_mailer import send_invoice_email
+from app.services.late_penalties import late_penalty
 from app.services.send_caps import reserve_email
 
 log = logging.getLogger("relances")
@@ -101,9 +102,12 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
                 report.skipped_cap.append(company.id)
             continue
         try:
+            stripe_connect.refresh_payment_link(company, invoice)
+            due = _amount_due(db, invoice)
             send_invoice_email(
                 invoice, to=to, reply_to=snapshot["reply_to"], reminder=True,
-                amount_due=_amount_due(db, invoice),
+                amount_due=due,
+                penalty=late_penalty(due, invoice.due_on, today) if company.reminder_penalties else None,
             )
         except EmailNotConfigured:
             log.error("SMTP non configuré : relances interrompues")

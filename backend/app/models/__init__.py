@@ -6,6 +6,7 @@ from app.models.conversation_photo import ConversationPhoto
 from app.models.invitation import Invitation
 from app.models.invoice import Invoice
 from app.models.invoice_payment import InvoicePayment
+from app.models.recurring_invoice import RecurringInvoice
 from app.models.lead import Lead
 from app.models.login_challenge import LoginChallenge
 from app.models.membership import Membership
@@ -30,6 +31,7 @@ __all__ = [
     "Invitation",
     "Invoice",
     "InvoicePayment",
+    "RecurringInvoice",
     "Lead",
     "LoginChallenge",
     "Membership",

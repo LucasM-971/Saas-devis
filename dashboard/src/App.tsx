@@ -10,6 +10,7 @@ import Landing from '@/pages/Landing';
 import DemoEntry from '@/pages/DemoEntry';
 import HostedChat from '@/pages/HostedChat';
 import QuoteResponse from '@/pages/QuoteResponse';
+import InvoicePay from '@/pages/InvoicePay';
 import Login from '@/pages/auth/Login';
 import Register from '@/pages/auth/Register';
 import ForgotPassword from '@/pages/auth/ForgotPassword';
@@ -93,6 +94,7 @@ export default function App() {
           {/* Chat hébergé — lien partageable donné aux clients (sans site web) */}
           <Route path="/c/:publicId" element={<HostedChat />} />
           <Route path="/d/:token?" element={<QuoteResponse />} />
+          <Route path="/payer/:token" element={<InvoicePay />} />
           <Route path="/mentions-legales" element={<MentionsLegales />} />
           <Route path="/confidentialite" element={<Confidentialite />} />
           <Route path="/cgu" element={<Cgu />} />

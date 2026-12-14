@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StripeConnectSettings } from '@/components/StripeConnectSettings';
 import type { PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -86,7 +87,12 @@ export default function Settings() {
           <TwoFactorSettings />
         </div>
       )}
-      {tab === 'entreprise' && <CompanySection key={companyKey} />}
+      {tab === 'entreprise' && (
+        <div className="flex flex-col gap-6">
+          <CompanySection key={companyKey} />
+          <StripeConnectSettings key={`s-${companyKey}`} />
+        </div>
+      )}
       {tab === 'catalogue' && <CatalogSection key={companyKey} />}
       {tab === 'zone' && (
         <Card key={`z-${companyKey}`}>
@@ -210,6 +216,7 @@ function CompanySection() {
       vatNumber: activeMembership?.company.vatNumber ?? '',
       vatExempt: activeMembership?.company.vatExempt ?? false,
       invoiceReminders: activeMembership?.company.invoiceReminders ?? false,
+      reminderPenalties: activeMembership?.company.reminderPenalties ?? false,
       insuranceName: activeMembership?.company.insuranceName ?? '',
       insuranceContract: activeMembership?.company.insuranceContract ?? '',
       insuranceCoverage: activeMembership?.company.insuranceCoverage ?? '',
@@ -259,6 +266,7 @@ function CompanySection() {
       vatNumber: v.vatNumber ?? '',
       vatExempt: Boolean(v.vatExempt),
       invoiceReminders: Boolean(v.invoiceReminders),
+      reminderPenalties: Boolean(v.reminderPenalties),
       insuranceName: v.insuranceName ?? '',
       insuranceContract: v.insuranceContract ?? '',
       insuranceCoverage: v.insuranceCoverage ?? '',
@@ -341,6 +349,21 @@ function CompanySection() {
             <span className="block text-xs text-slate-400">
               E-mail de rappel au client avec la facture jointe, 3, 10 et 20 jours après
               l'échéance. Seules les factures avec une échéance sont relancées.
+            </span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 rounded accent-brand-600"
+            {...register('reminderPenalties')}
+          />
+          <span className="text-sm text-slate-700">
+            Chiffrer les pénalités de retard dans les relances
+            <span className="block text-xs text-slate-400">
+              Montant des intérêts à ce jour (taux BCE + 10 points) et rappel de l'indemnité de
+              40 €. Ces pénalités s'appliquent aux clients professionnels : à activer si vous
+              travaillez surtout pour des entreprises.
             </span>
           </span>
         </label>

@@ -55,6 +55,11 @@ class Company(IdMixin, TimestampMixin, Base):
     vat_exempt: Mapped[bool] = mapped_column(default=False)
     # Relances automatiques par e-mail des factures en retard (opt-in).
     invoice_reminders: Mapped[bool] = mapped_column(default=False)
+    # Relances : chiffrer les pénalités de retard (C. com. L441-10) dans l'e-mail.
+    reminder_penalties: Mapped[bool] = mapped_column(default=False)
+    # Paiement des factures par carte : compte Stripe Connect (Express) de l'artisan.
+    stripe_connect_account_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    stripe_connect_ready: Mapped[bool] = mapped_column(default=False)  # paiements activés
     # Assurance décennale (obligatoire pour les métiers du bâtiment, loi n° 2014-344).
     insurance_name: Mapped[str | None] = mapped_column(String(120))  # assureur
     insurance_contract: Mapped[str | None] = mapped_column(String(80))  # n° de contrat / police
