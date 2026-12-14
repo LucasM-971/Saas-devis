@@ -280,8 +280,20 @@ export type AuditEntry = {
   createdAt: string;
 };
 
-export type InvoiceKind = 'acompte' | 'solde';
+// avoir : pièce qui corrige (annule tout ou partie) une facture émise.
+export type InvoiceKind = 'acompte' | 'solde' | 'avoir';
 export type InvoiceStatus = 'emise' | 'payee' | 'annulee';
+
+export type InvoicePaymentMethod = 'virement' | 'cheque' | 'especes' | 'carte' | 'autre';
+
+// Encaissement (partiel ou total) d'une facture.
+export type InvoicePayment = {
+  id: string;
+  amount: number;
+  paidOn: string; // ISO
+  method: InvoicePaymentMethod;
+  note?: string | null;
+};
 
 // Facture émise depuis un devis accepté (montants TTC).
 export type Invoice = {
@@ -292,7 +304,12 @@ export type Invoice = {
   clientName: string;
   kind: InvoiceKind;
   status: InvoiceStatus;
-  amount: number;
+  amount: number; // positif, y compris pour un avoir
+  creditedInvoiceId?: string | null; // avoir : facture corrigée
+  creditedInvoiceReference?: string | null;
+  creditedAmount?: number; // facture : total des avoirs émis sur elle
+  paidAmount?: number; // total encaissé (partiel ou complet)
+  payments?: InvoicePayment[];
   issuedOn: string; // ISO
   dueOn?: string | null;
   paidOn?: string | null;

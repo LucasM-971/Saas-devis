@@ -44,7 +44,7 @@ def test_acompte_puis_solde_et_paiement(client):
     assert r.status_code == 200
     assert r.json()["paidOn"]
     # Une facture payée est figée.
-    r = client.patch(f"/api/v1/invoices/{acompte['id']}/status", json={"status": "annulee"}, headers=headers)
+    r = client.patch(f"/api/v1/invoices/{acompte['id']}/status", json={"status": "emise"}, headers=headers)
     assert r.status_code == 409
 
     assert len(client.get("/api/v1/invoices", headers=headers).json()) == 2
@@ -138,11 +138,12 @@ def test_facturation_et_statuts_concurrents(client):
     assert sorted(r.result().status_code for r in requests) == [201, 409]
     invoice, = client.get("/api/v1/invoices", headers=headers).json()
     assert invoice["amount"] == 800
-    path = f"/api/v1/invoices/{invoice['id']}/status"
+    # Deux avoirs totaux simultanés : un seul passe.
+    path = f"/api/v1/invoices/{invoice['id']}/credit-note"
     with ThreadPoolExecutor(max_workers=2) as pool:
-        changes = [pool.submit(client.patch, path, headers=headers, json={"status": state})
-                   for state in ("payee", "annulee")]
-    assert sorted(r.result().status_code for r in changes) == [200, 409]
+        changes = [pool.submit(client.post, path, headers=headers, json={"reason": "Doublon"})
+                   for _ in range(2)]
+    assert sorted(r.result().status_code for r in changes) == [201, 409]
 
 
 def test_references_sequentielles(client):
@@ -158,20 +159,72 @@ def test_references_sequentielles(client):
     assert a["quoteReference"] and a["clientName"] == "Client Facture"
 
 
-def test_annulation_libere_le_reste_a_facturer(client):
+def test_avoir_total_annule_et_libere_le_reste_a_facturer(client):
     headers = register(client)
     quote_id = _accepted_or_skip(client, headers)
     inv = _create(client, headers, quote_id, 1200).json()
     assert _create(client, headers, quote_id, 1).status_code == 409
 
+    # L'annulation directe n'existe plus : il faut un avoir.
     r = client.patch(f"/api/v1/invoices/{inv['id']}/status", json={"status": "annulee"}, headers=headers)
-    assert r.status_code == 200
-    assert r.json()["status"] == "annulee"
-    assert r.json()["paidOn"] is None
-    # Une facture annulée est figée et ne compte plus dans le facturé.
+    assert r.status_code == 422
+    r = client.post(f"/api/v1/invoices/{inv['id']}/credit-note", json={"reason": "Erreur"}, headers=headers)
+    assert r.status_code == 201
+    avoir = r.json()
+    assert avoir["reference"].startswith("AV-")
+    assert avoir["kind"] == "avoir"
+    assert avoir["amount"] == 1200
+    assert avoir["creditedInvoiceReference"] == inv["reference"]
+    assert avoir["documentArchived"]
+
+    invoices = {i["id"]: i for i in client.get("/api/v1/invoices", headers=headers).json()}
+    assert invoices[inv["id"]]["status"] == "annulee"
+    assert invoices[inv["id"]]["creditedAmount"] == 1200
+    # Facture compensée : figée, plus d'avoir possible, ne compte plus dans le facturé.
     r = client.patch(f"/api/v1/invoices/{inv['id']}/status", json={"status": "payee"}, headers=headers)
     assert r.status_code == 409
+    r = client.post(f"/api/v1/invoices/{inv['id']}/credit-note", json={"reason": "Encore"}, headers=headers)
+    assert r.status_code == 409
+    # Un avoir ne se paie pas et ne se corrige pas.
+    r = client.patch(f"/api/v1/invoices/{avoir['id']}/status", json={"status": "payee"}, headers=headers)
+    assert r.status_code == 409
+    r = client.post(f"/api/v1/invoices/{avoir['id']}/credit-note", json={"reason": "Non"}, headers=headers)
+    assert r.status_code == 409
     assert _create(client, headers, quote_id, 1200).status_code == 201
+
+
+def test_avoir_partiel(client):
+    headers = register(client)
+    quote_id = _accepted_or_skip(client, headers)
+    inv = _create(client, headers, quote_id, 1200).json()
+
+    url = f"/api/v1/invoices/{inv['id']}/credit-note"
+    assert client.post(url, json={"reason": "Remise", "amount": 1300}, headers=headers).status_code == 409
+    assert client.post(url, json={"reason": "x"}, headers=headers).status_code == 422
+    r = client.post(url, json={"reason": "Remise", "amount": 200}, headers=headers)
+    assert r.status_code == 201
+    # La facture reste due ; l'avoir libère 200 € à refacturer, pas plus.
+    invoices = {i["id"]: i for i in client.get("/api/v1/invoices", headers=headers).json()}
+    assert invoices[inv["id"]]["status"] == "emise"
+    assert invoices[inv["id"]]["creditedAmount"] == 200
+    assert _create(client, headers, quote_id, 201).status_code == 409
+    assert _create(client, headers, quote_id, 200).status_code == 201
+    # Le solde de l'avoir est plafonné au reste de la facture.
+    assert client.post(url, json={"reason": "Reste", "amount": 1001}, headers=headers).status_code == 409
+    r = client.post(url, json={"reason": "Reste"}, headers=headers)
+    assert r.status_code == 201 and r.json()["amount"] == 1000
+
+
+def test_avoir_sur_facture_payee(client):
+    headers = register(client)
+    quote_id = _accepted_or_skip(client, headers)
+    inv = _create(client, headers, quote_id, 1200).json()
+    client.patch(f"/api/v1/invoices/{inv['id']}/status", json={"status": "payee"}, headers=headers)
+    r = client.post(f"/api/v1/invoices/{inv['id']}/credit-note", json={"reason": "Remboursement"}, headers=headers)
+    assert r.status_code == 201
+    # Payée puis remboursée : elle reste payée, l'avoir porte le remboursement.
+    invoices = {i["id"]: i for i in client.get("/api/v1/invoices", headers=headers).json()}
+    assert invoices[inv["id"]]["status"] == "payee"
 
 
 def test_transition_vers_emise_refusee(client):
@@ -361,6 +414,58 @@ def test_envoi_facture_refus(client, db_sessionmaker, monkeypatch):
     assert r.status_code == 404
 
     # Facture annulée.
-    client.patch(f"/api/v1/invoices/{invoice['id']}/status", json={"status": "annulee"}, headers=headers)
+    client.post(f"/api/v1/invoices/{invoice['id']}/credit-note", json={"reason": "Erreur"}, headers=headers)
     r = client.post(f"/api/v1/invoices/{invoice['id']}/send", json={"to": "x@example.fr"}, headers=headers)
     assert r.status_code == 409
+
+
+def test_encaissements_partiels(client):
+    headers = register(client)
+    quote_id = _accepted_or_skip(client, headers)
+    inv = _create(client, headers, quote_id, 1200).json()
+    url = f"/api/v1/invoices/{inv['id']}/payments"
+
+    r = client.post(url, json={"amount": 500, "method": "cheque", "note": "Chèque n° 12"}, headers=headers)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["status"] == "emise"
+    assert body["paidAmount"] == 500
+    assert body["payments"][0]["method"] == "cheque"
+    # Pas plus que le reste dû, pas de date future.
+    assert client.post(url, json={"amount": 701}, headers=headers).status_code == 409
+    assert client.post(url, json={"amount": 10, "paidOn": "2999-01-01"}, headers=headers).status_code == 422
+
+    # Le reste dû solde la facture.
+    r = client.post(url, json={}, headers=headers)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["status"] == "payee" and body["paidAmount"] == 1200 and body["paidOn"]
+    assert client.post(url, json={"amount": 1}, headers=headers).status_code == 409
+
+    # Supprimer un encaissement erroné rend la facture de nouveau due.
+    r = client.delete(f"{url}/{body['payments'][1]['id']}", headers=headers)
+    assert r.status_code == 200
+    assert r.json()["status"] == "emise" and r.json()["paidOn"] is None
+    other = register(client, email="autre-paiement@example.com")
+    assert client.delete(f"{url}/{body['payments'][0]['id']}", headers=other).status_code == 404
+
+
+def test_encaissement_et_avoir(client):
+    headers = register(client)
+    quote_id = _accepted_or_skip(client, headers)
+    inv = _create(client, headers, quote_id, 1200).json()
+    url = f"/api/v1/invoices/{inv['id']}/payments"
+    client.post(url, json={"amount": 1000}, headers=headers)
+    # Avoir sur le reste : facture soldée (encaissé + avoir = montant).
+    r = client.post(f"/api/v1/invoices/{inv['id']}/credit-note", json={"reason": "Geste", "amount": 200}, headers=headers)
+    assert r.status_code == 201
+    invoices = {i["id"]: i for i in client.get("/api/v1/invoices", headers=headers).json()}
+    assert invoices[inv["id"]]["status"] == "payee"
+    assert invoices[inv["id"]]["paidAmount"] == 1000
+
+    # Marquer payée encaisse tout le reste dû.
+    inv2 = _create(client, headers, quote_id, 200).json()
+    client.post(f"/api/v1/invoices/{inv2['id']}/payments", json={"amount": 50}, headers=headers)
+    r = client.patch(f"/api/v1/invoices/{inv2['id']}/status", json={"status": "payee"}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["paidAmount"] == 200 and len(r.json()["payments"]) == 2

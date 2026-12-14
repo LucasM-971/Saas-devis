@@ -1,6 +1,7 @@
 """E-mail d'envoi de la facture : message court + PDF joint."""
 
 import html as html_lib
+from decimal import Decimal
 
 from app.email.sender import render_template, send_email
 from app.models import Invoice
@@ -13,6 +14,7 @@ def send_invoice_email(
     to: str,
     reply_to: str | None = None,
     reminder: bool = False,
+    amount_due: Decimal | None = None,
 ) -> None:
     """`reminder` : relance d'une facture échue (ton de rappel, objet « Rappel »)."""
     snapshot = invoice.document_snapshot
@@ -21,7 +23,8 @@ def send_invoice_email(
         raise ValueError("Facture sans exemplaire archivé")
     company_name = snapshot["company_name"]
     is_deposit = invoice.kind == "deposit"
-    kind_label = "facture d'acompte" if is_deposit else "facture"
+    is_credit = invoice.kind == "credit"
+    kind_label = "avoir" if is_credit else ("facture d'acompte" if is_deposit else "facture")
     reference = html_lib.escape(invoice.reference)
     amount = _eur(invoice.amount)
     if reminder:
@@ -30,8 +33,18 @@ def send_invoice_email(
             f"Sauf erreur de notre part, votre {kind_label} <strong>{reference}</strong> "
             f"d'un montant de <strong>{amount}</strong> TTC"
             + (f", arrivée à échéance le <strong>{due}</strong>," if due else "")
-            + " reste à régler. Vous la trouverez de nouveau en pièce jointe. "
+            + (
+                f" reste à régler, pour un solde de <strong>{_eur(amount_due)}</strong>."
+                if amount_due is not None and amount_due < invoice.amount
+                else " reste à régler."
+            )
+            + " Vous la trouverez de nouveau en pièce jointe. "
             "Si le paiement a été effectué entre-temps, merci de ne pas tenir compte de ce message."
+        )
+    elif is_credit:
+        intro = (
+            f"Veuillez trouver en pièce jointe votre avoir <strong>{reference}</strong>, "
+            f"d'un montant de <strong>{amount}</strong> TTC, qui vient en déduction de votre facture."
         )
     else:
         payment_status = (
@@ -48,14 +61,14 @@ def send_invoice_email(
             f"<strong>{invoice.due_on.strftime('%d/%m/%Y')}</strong>.</p>"
         )
     payment_block = ""
-    lines = snapshot["payment_lines"] if invoice.status == "issued" else []
+    lines = snapshot["payment_lines"] if invoice.status == "issued" and not is_credit else []
     if lines:
         items = "".join(f'<li style="margin:0 0 4px;">{html_lib.escape(line)}</li>' for line in lines)
         payment_block = (
             '<p style="margin:0 0 6px;font-weight:bold;">Comment régler</p>'
             f'<ul style="margin:0 0 16px;padding-left:18px;color:#334155;font-size:14px;">{items}</ul>'
         )
-    url = snapshot["payment_link"] if invoice.status == "issued" else None
+    url = snapshot["payment_link"] if invoice.status == "issued" and not is_credit else None
     if url:
         payment_block += (
             f'<p style="margin:0 0 16px;"><a href="{html_lib.escape(url, quote=True)}" '
@@ -77,13 +90,13 @@ def send_invoice_email(
         payment_block=payment_block,
         notes_block=notes_block,
     )
-    title = "Votre facture d'acompte" if is_deposit else "Votre facture"
+    title = "Votre avoir" if is_credit else ("Votre facture d'acompte" if is_deposit else "Votre facture")
     if reminder:
         title = "Rappel : " + title[0].lower() + title[1:]
     send_email(
         to=to,
         subject=f"{title} {invoice.reference} — {company_name}",
         html=html,
-        attachments=[(f"facture-{invoice.reference}.pdf", pdf, "application/pdf")],
+        attachments=[(f"{'avoir' if is_credit else 'facture'}-{invoice.reference}.pdf", pdf, "application/pdf")],
         reply_to=reply_to,
     )

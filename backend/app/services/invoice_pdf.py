@@ -136,6 +136,7 @@ def render_invoice_html(
     company: Company,
     previous: list[Invoice] | None = None,
     template: dict | None = None,
+    credited: Invoice | None = None,
 ) -> str:
     """`previous` : acomptes non annulés émis avant cette facture sur le même devis.
     `template` : modèle de devis actif (couleur, logo, papier à en-tête, pied de page)."""
@@ -144,14 +145,37 @@ def render_invoice_html(
     logo_center, logo_left, logo_right, footer_html = _template_chrome(template)
     vat = invoice_vat(invoice, quote, company)
     is_deposit = invoice.kind == "deposit"
-    title = "Facture d'acompte" if is_deposit else "Facture"
+    is_credit = invoice.kind == "credit"
+    title = "Avoir" if is_credit else ("Facture d'acompte" if is_deposit else "Facture")
     quote_ref = (
         f"devis {_esc(quote.reference)} du {quote.created_at.strftime('%d/%m/%Y')}"
         if quote is not None and quote.created_at
         else (f"devis {_esc(quote.reference)}" if quote is not None else "")
     )
 
-    if is_deposit or quote is None:
+    if is_credit:
+        target = (
+            f"facture {_esc(credited.reference)} du {credited.issued_on.strftime('%d/%m/%Y')}"
+            if credited is not None
+            else "facture d'origine"
+        )
+        full = credited is not None and Decimal(invoice.amount) == Decimal(credited.amount)
+        label = f"{'Annulation' if full else 'Avoir partiel'} de la {target}"
+        ht = sum((v.base for v in vat), Decimal(0)) if vat else Decimal(invoice.amount)
+        detail = f"""
+  <table class="lines">
+    <tr><th>Désignation</th><th class="num">Montant HT</th></tr>
+    <tr><td>{label}</td><td class="num">{_eur(ht)}</td></tr>
+  </table>"""
+        if credited is not None:
+            detail += (
+                f"<div class='muted' style='margin-top:6px'>Montant de la facture d'origine : "
+                f"{_eur(credited.amount)} TTC</div>"
+            )
+        totals = _totals(invoice, vat, company, "Total de l'avoir").replace(
+            "Net à payer", "Montant de l'avoir"
+        )
+    elif is_deposit or quote is None:
         pct = (
             f" de {_fmt_qty(_q(Decimal(invoice.amount) * 100 / Decimal(quote.total)))} %"
             if quote is not None and quote.total
@@ -201,8 +225,17 @@ def render_invoice_html(
     if quote is not None and quote.execution_delay:
         operation.append(f"Période d'exécution : {_esc(quote.execution_delay)}")
 
-    legal = _payment_mentions(invoice, quote) + _company_mentions(company)
-    pay = payment_lines(company) if invoice.status == "issued" else []
+    legal = (
+        [
+            (
+                "Avoir venant en déduction de la facture d'origine : montant à déduire d'un "
+                "prochain règlement ou à rembourser."
+            )
+        ]
+        if is_credit
+        else _payment_mentions(invoice, quote)
+    ) + _company_mentions(company)
+    pay = payment_lines(company) if invoice.status == "issued" and not is_credit else []
     payment = (
         "<div class='block-title'>Règlement</div><div>"
         + "<br/>".join(_esc(line) for line in pay)
@@ -211,7 +244,7 @@ def render_invoice_html(
         else ""
     )
     notes = (
-        f"<div class='block-title'>Notes</div><div>{_esc(invoice.notes)}</div>" if invoice.notes else ""
+        f"<div class='block-title'>{'Motif' if is_credit else 'Notes'}</div><div>{_esc(invoice.notes)}</div>" if invoice.notes else ""
     )
     status = "<div class='muted'>Acquittée le " + invoice.paid_on.strftime("%d/%m/%Y") + "</div>" \
         if invoice.status == "paid" and invoice.paid_on else ""
@@ -239,7 +272,7 @@ def render_invoice_html(
     </div>
   </div>
 
-  <div class="block-title">Facturé à</div>
+  <div class="block-title">{"Client" if is_credit else "Facturé à"}</div>
   <div>{_client_block(invoice, quote)}</div>
 
   <div class="block-title">Opération</div>
@@ -262,13 +295,14 @@ def render_invoice_pdf(
     company: Company,
     previous: list[Invoice] | None = None,
     template: dict | None = None,
+    credited: Invoice | None = None,
 ) -> bytes:
     try:
         from weasyprint import HTML
     except Exception as exc:
         raise PdfUnavailable(str(exc)) from exc
     return HTML(
-        string=render_invoice_html(invoice, quote, company, previous, template),
+        string=render_invoice_html(invoice, quote, company, previous, template, credited),
         url_fetcher=_data_only_fetcher(),
     ).write_pdf()
 

@@ -12,7 +12,18 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.deps import ActiveMembership, CurrentUser, DbSession
-from app.models import AuditLog, Company, Conversation, ConversationPhoto, Invoice, Lead, Membership, Quote, User
+from app.models import (
+    AuditLog,
+    Company,
+    Conversation,
+    ConversationPhoto,
+    Invoice,
+    InvoicePayment,
+    Lead,
+    Membership,
+    Quote,
+    User,
+)
 from app.schemas.company import CompanyCreateIn, CompanyDetailOut, CompanyUpdateIn
 from app.services.company_setup import (
     is_known_metier,
@@ -290,9 +301,13 @@ def export_current_company(
             for q in quotes
         ],
         "invoices": [
-            _export_fields(x, "id quote_id reference customer_name kind status amount issued_on due_on "
+            _export_fields(x, "id quote_id credited_invoice_id reference customer_name kind status amount issued_on due_on "
                            "paid_on notes sent_at sent_to reminder_count last_reminder_at")
             for x in invoices
+        ],
+        "invoice_payments": [
+            _export_fields(x, "id invoice_id amount paid_on method note created_at")
+            for x in db.scalars(select(InvoicePayment).where(InvoicePayment.company_id == cid))
         ],
         "photos": [_export_fields(x, "id conversation_id content_type size created_at") for x in photos],
         "audit_logs": [
