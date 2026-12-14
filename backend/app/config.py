@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # E-mails : "console" (dev, affiche dans les logs) ou "smtp" (production).
     email_mode: str = "console"
     email_from: str = "Quottra <no-reply@quottra.fr>"
+    # Destinataire des messages du formulaire de contact du dashboard.
+    support_email: str = "support@quottra.fr"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
