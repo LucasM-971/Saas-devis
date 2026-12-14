@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billingByQuote, isOverdue, summarize } from '@/lib/invoices';
+import { amountDue, billingByQuote, isOverdue, netAmount, paidAmount, summarize } from '@/lib/invoices';
 import type { Invoice, Quote } from '@/types';
 
 const quote = (id: string, status: Quote['status']): Quote => ({
@@ -76,5 +76,49 @@ describe('facturation', () => {
     const [row] = billingByQuote([quote('1', 'accepte')], list);
     expect(row.invoiced).toBe(0.3);
     expect(row.remaining).toBe(1199.7);
+  });
+});
+
+describe('avoirs', () => {
+  const quotes = [quote('1', 'accepte')];
+  const invoices = [
+    inv({ id: 'a', quoteId: '1', kind: 'solde', amount: 1200, creditedAmount: 200 }),
+    inv({ id: 'b', quoteId: '1', kind: 'avoir', amount: 200, creditedInvoiceId: 'a' }),
+    inv({ id: 'c', quoteId: '1', kind: 'acompte', amount: 300, status: 'annulee', creditedAmount: 300 }),
+    inv({ id: 'd', quoteId: '1', kind: 'avoir', amount: 300, creditedInvoiceId: 'c', dueOn: '2020-01-01' }),
+  ];
+
+  it('déduit les avoirs du facturé et du reste à facturer', () => {
+    const [row] = billingByQuote(quotes, invoices);
+    expect(row.invoiced).toBe(1000);
+    expect(row.remaining).toBe(200);
+    expect(summarize([row], invoices).invoiced).toBe(1000);
+  });
+
+  it("un avoir n'est jamais en retard ni compensable", () => {
+    expect(isOverdue(invoices[3], '2026-01-01')).toBe(false);
+    expect(netAmount(invoices[1])).toBe(0);
+    expect(netAmount(invoices[2])).toBe(0);
+  });
+});
+
+describe('encaissements partiels', () => {
+  const quotes = [quote('1', 'accepte')];
+  const partial = inv({ quoteId: '1', kind: 'solde', amount: 1200, creditedAmount: 200, paidAmount: 300, dueOn: '2026-01-10' });
+  const legacy = inv({ quoteId: '1', kind: 'acompte', amount: 100, status: 'payee' });
+
+  it('calcule encaissé et reste dû', () => {
+    expect(paidAmount(partial)).toBe(300);
+    expect(amountDue(partial)).toBe(700);
+    expect(paidAmount(legacy)).toBe(100);
+    expect(amountDue(legacy)).toBe(0);
+  });
+
+  it('le retard et le restant portent sur le reste dû', () => {
+    const [row] = billingByQuote(quotes, [partial, legacy]);
+    const s = summarize([row], [partial, legacy], '2026-02-01');
+    expect(s.paid).toBe(400);
+    expect(s.outstanding).toBe(700);
+    expect(s.overdue).toBe(700);
   });
 });

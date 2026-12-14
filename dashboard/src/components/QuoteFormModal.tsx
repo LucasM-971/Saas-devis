@@ -782,12 +782,18 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
                 </div>
               </>
             )}
-            <div className="flex justify-between text-slate-500">
-              <span>TVA ({formatPercent(vatRate)})</span>
-              <span className="font-medium text-slate-700 tabular-nums">
-                {formatCurrency(totals.vat)}
-              </span>
-            </div>
+            {/* Un taux par ligne de TVA ; la base n'est utile que si plusieurs taux coexistent. */}
+            {(totals.vatBreakdown.length ? totals.vatBreakdown : [{ rate: vatRate, base: 0, amount: 0 }]).map((b) => (
+              <div key={b.rate} className="flex justify-between text-slate-500">
+                <span>
+                  TVA {formatPercent(b.rate)}
+                  {totals.vatBreakdown.length > 1 && <> sur {formatCurrency(b.base)}</>}
+                </span>
+                <span className="font-medium text-slate-700 tabular-nums">
+                  {formatCurrency(b.amount)}
+                </span>
+              </div>
+            ))}
             <div className="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-slate-900">
               <span>Total TTC</span>
               <span className="tabular-nums">{formatCurrency(totals.total)}</span>

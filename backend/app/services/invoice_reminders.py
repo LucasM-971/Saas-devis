@@ -9,13 +9,14 @@ n'envoie rien de plus.
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.email.sender import EmailNotConfigured
-from app.models import Company, Invoice
+from app.models import Company, Invoice, InvoicePayment
 from app.services import audit_service
 from app.services.invoice_mailer import send_invoice_email
 from app.services.send_caps import reserve_email
@@ -49,6 +50,21 @@ def is_due_for_reminder(invoice: Invoice, today: date, now: datetime) -> bool:
     return invoice.last_reminder_at is None or now - invoice.last_reminder_at >= MIN_GAP
 
 
+# Reste dû : montant moins avoirs et encaissements partiels.
+def _amount_due(db: Session, invoice: Invoice) -> Decimal:
+    credited = db.scalar(
+        select(func.coalesce(func.sum(Invoice.amount), 0)).where(
+            Invoice.credited_invoice_id == invoice.id, Invoice.kind == "credit"
+        )
+    )
+    paid = db.scalar(
+        select(func.coalesce(func.sum(InvoicePayment.amount), 0)).where(
+            InvoicePayment.invoice_id == invoice.id
+        )
+    )
+    return Decimal(invoice.amount) - Decimal(credited) - Decimal(paid)
+
+
 def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport:
     today = today or date.today()
     now = _now()
@@ -60,6 +76,7 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
             Company.invoice_reminders.is_(True),
             Company.is_active.is_(True),
             Invoice.status == "issued",
+            Invoice.kind != "credit",
             Invoice.due_on.is_not(None),
             Invoice.due_on < today,
         )
@@ -84,7 +101,10 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
                 report.skipped_cap.append(company.id)
             continue
         try:
-            send_invoice_email(invoice, to=to, reply_to=snapshot["reply_to"], reminder=True)
+            send_invoice_email(
+                invoice, to=to, reply_to=snapshot["reply_to"], reminder=True,
+                amount_due=_amount_due(db, invoice),
+            )
         except EmailNotConfigured:
             log.error("SMTP non configuré : relances interrompues")
             break

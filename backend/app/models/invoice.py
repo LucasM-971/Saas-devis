@@ -8,9 +8,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 from app.models.base import IdMixin, TimestampMixin, fk_column
 
-# deposit = acompte, final = solde / facture totale.
-INVOICE_KINDS = ("deposit", "final")
-# Une facture émise ne se supprime pas : on l'annule (pièce comptable).
+# deposit = acompte, final = solde / facture totale, credit = avoir sur une facture.
+INVOICE_KINDS = ("deposit", "final", "credit")
+# Une facture émise ne se supprime ni ne s'annule directement : on émet un avoir.
+# "cancelled" = facture entièrement compensée par avoir (ou annulée avant les avoirs).
 INVOICE_STATUSES = ("issued", "paid", "cancelled")
 
 
@@ -21,6 +22,10 @@ class Invoice(IdMixin, TimestampMixin, Base):
 
     company_id: Mapped[int] = fk_column("companies.id", nullable=False, ondelete="CASCADE")
     quote_id: Mapped[int | None] = fk_column("quotes.id", nullable=True, ondelete="SET NULL")
+    # Avoir : facture qu'il corrige (montant positif, déduit de cette facture).
+    credited_invoice_id: Mapped[int | None] = fk_column(
+        "invoices.id", nullable=True, ondelete="SET NULL"
+    )
     reference: Mapped[str] = mapped_column(String(40))
     # Copie du nom client : la facture reste lisible si le devis est supprimé.
     customer_name: Mapped[str | None] = mapped_column(String(200))

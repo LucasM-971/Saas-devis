@@ -18,13 +18,27 @@ import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { formatCurrency, formatDate } from '@/lib/format';
-import { billingByQuote, isOverdue, summarize, type QuoteBilling } from '@/lib/invoices';
-import type { Invoice, InvoiceKind, InvoiceStatus, Quote } from '@/types';
+import {
+  amountDue,
+  billingByQuote,
+  isOverdue,
+  netAmount,
+  paidAmount,
+  summarize,
+  type QuoteBilling,
+} from '@/lib/invoices';
+import type { Invoice, InvoiceKind, InvoiceStatus, PaymentMethod, Quote } from '@/types';
 
 const STATUS_META: Record<InvoiceStatus, { label: string; tone: Tone }> = {
   emise: { label: 'À encaisser', tone: 'amber' },
   payee: { label: 'Payée', tone: 'green' },
   annulee: { label: 'Annulée', tone: 'slate' },
+};
+
+const KIND_LABEL: Record<InvoiceKind, string> = {
+  acompte: 'Acompte',
+  solde: 'Solde',
+  avoir: 'Avoir',
 };
 
 type Tab = 'devis' | 'factures';
@@ -40,6 +54,8 @@ export default function Invoices() {
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
   const [sending, setSending] = useState<Invoice | null>(null);
   const [archiving, setArchiving] = useState<Invoice | null>(null);
+  const [crediting, setCrediting] = useState<Invoice | null>(null);
+  const [collecting, setCollecting] = useState<Invoice | null>(null);
   const closeQuote = useCallback(() => setOpenQuoteId(null), []);
 
   const rows = useMemo(() => billingByQuote(quotes, invoices), [quotes, invoices]);
@@ -48,18 +64,6 @@ export default function Invoices() {
   const refetch = () => {
     quotesApi.refetch();
     invoicesApi.refetch();
-  };
-
-  const setStatus = async (invoice: Invoice, status: InvoiceStatus) => {
-    if (status === 'annulee' && !window.confirm(`Annuler la facture ${invoice.reference} ?`))
-      return;
-    try {
-      await api.patch(`/api/v1/invoices/${invoice.id}/status`, { status });
-      toast.success(status === 'payee' ? 'Paiement enregistré' : 'Facture annulée');
-      invoicesApi.refetch();
-    } catch (e) {
-      toast.error(userMessage(e));
-    }
   };
 
   const downloadPdf = async (invoice: Invoice) => {
@@ -232,8 +236,17 @@ export default function Invoices() {
                     <td className="px-3 py-3 sm:px-5">
                       <p className="font-medium text-slate-700">{invoice.reference}</p>
                       <p className="text-xs text-slate-400">
-                        {invoice.kind === 'acompte' ? 'Acompte' : 'Solde'} · {invoice.clientName}
+                        {KIND_LABEL[invoice.kind]}
+                        {invoice.kind === 'avoir' && invoice.creditedInvoiceReference
+                          ? ` sur ${invoice.creditedInvoiceReference}`
+                          : ''}{' '}
+                        · {invoice.clientName}
                       </p>
+                      {invoice.kind !== 'avoir' && !!invoice.creditedAmount && (
+                        <p className="text-xs text-slate-400">
+                          Avoirs : −{formatCurrency(invoice.creditedAmount)}
+                        </p>
+                      )}
                       {invoice.sentAt && (
                         <p className="text-xs text-slate-400" title={invoice.sentTo ?? undefined}>
                           Envoyée le {formatDate(invoice.sentAt)}
@@ -266,10 +279,22 @@ export default function Invoices() {
                       {invoice.dueOn ? formatDate(invoice.dueOn) : '—'}
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums sm:px-5">
+                      {invoice.kind === 'avoir' ? '−' : ''}
                       {formatCurrency(invoice.amount)}
+                      {invoice.status === 'emise' && paidAmount(invoice) > 0 && (
+                        <p className="text-xs text-slate-400">
+                          Reste {formatCurrency(amountDue(invoice))}
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-3 sm:px-5">
-                      {isOverdue(invoice) ? (
+                      {invoice.kind === 'avoir' ? (
+                        <Badge tone="slate">Avoir</Badge>
+                      ) : invoice.status === 'emise' && paidAmount(invoice) > 0 ? (
+                        <Badge tone={isOverdue(invoice) ? 'rose' : 'amber'}>
+                          Payée en partie{isOverdue(invoice) ? ' · en retard' : ''}
+                        </Badge>
+                      ) : isOverdue(invoice) ? (
                         <Badge tone="rose">En retard</Badge>
                       ) : (
                         <Badge tone={STATUS_META[invoice.status].tone}>
@@ -304,19 +329,25 @@ export default function Invoices() {
                             {invoice.sentAt ? 'Renvoyer' : 'Envoyer'}
                           </Button>
                         )}
-                        {invoice.status === 'emise' && (
-                          <>
-                            <Button size="sm" onClick={() => setStatus(invoice, 'payee')}>
-                              Marquer payée
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setStatus(invoice, 'annulee')}
-                            >
-                              Annuler
-                            </Button>
-                          </>
+                        {invoice.kind !== 'avoir' &&
+                          (invoice.status === 'emise' || !!invoice.payments?.length) && (
+                          <Button
+                            size="sm"
+                            variant={invoice.status === 'emise' ? 'primary' : 'secondary'}
+                            onClick={() => setCollecting(invoice)}
+                          >
+                            {invoice.status === 'emise' ? 'Encaisser' : 'Encaissements'}
+                          </Button>
+                        )}
+                        {invoice.documentArchived && netAmount(invoice) > 0 && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Annuler tout ou partie de la facture par un avoir"
+                            onClick={() => setCrediting(invoice)}
+                          >
+                            Faire un avoir
+                          </Button>
                         )}
                       </div>
                     </td>
@@ -346,6 +377,24 @@ export default function Invoices() {
           onSent={() => {
             setSending(null);
             invoicesApi.refetch();
+          }}
+        />
+      )}
+      {collecting && (
+        <PaymentModal
+          // L'objet suit la liste rechargée (ajout ou suppression d'un encaissement).
+          invoice={invoices.find((i) => i.id === collecting.id) ?? collecting}
+          onClose={() => setCollecting(null)}
+          onChanged={() => invoicesApi.refetch()}
+        />
+      )}
+      {crediting && (
+        <CreditNoteModal
+          invoice={crediting}
+          onClose={() => setCrediting(null)}
+          onCreated={() => {
+            setCrediting(null);
+            refetch();
           }}
         />
       )}
@@ -535,7 +584,7 @@ function SendInvoiceModal({
       await api.post<Invoice>(`/api/v1/invoices/${invoice.id}/send`, { to: email }, {
         'Idempotency-Key': attempt.current.key,
       });
-      toast.success(`Facture ${invoice.reference} envoyée à ${to.trim()}`);
+      toast.success(`${invoice.kind === 'avoir' ? 'Avoir' : 'Facture'} ${invoice.reference} envoyé${invoice.kind === 'avoir' ? '' : 'e'} à ${to.trim()}`);
       onSent();
     } catch (e) {
       toast.error(userMessage(e));
@@ -562,7 +611,7 @@ function SendInvoiceModal({
       }
     >
       <p className="text-sm text-slate-500">
-        La facture ({formatCurrency(invoice.amount)}) part en PDF joint. Le client peut vous
+        {invoice.kind === 'avoir' ? "L'avoir" : 'La facture'} ({formatCurrency(invoice.amount)}) part en PDF joint. Le client peut vous
         répondre directement.
         {invoice.sentAt && <> Dernier envoi le {formatDate(invoice.sentAt)}.</>}
       </p>
@@ -577,6 +626,246 @@ function SendInvoiceModal({
           />
         </Field>
       </div>
+    </Modal>
+  );
+}
+
+// Avoir total (par défaut) ou partiel : seule façon d'annuler une facture émise.
+function CreditNoteModal({
+  invoice,
+  onClose,
+  onCreated,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const max = netAmount(invoice);
+  const [amount, setAmount] = useState(String(max));
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const value = Number(amount.replace(',', '.'));
+  const invalidAmount = !(value > 0 && value <= max && Math.abs(Math.round(value * 100) - value * 100) < 1e-6);
+  const invalid = invalidAmount || reason.trim().length < 3;
+  const full = value === max && max === invoice.amount;
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const note = await api.post<Invoice>(`/api/v1/invoices/${invoice.id}/credit-note`, {
+        amount: value,
+        reason: reason.trim(),
+      });
+      toast.success(`Avoir ${note.reference} émis`);
+      onCreated();
+    } catch (e) {
+      toast.error(userMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      size="md"
+      onClose={onClose}
+      title={`Avoir sur ${invoice.reference}`}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button loading={saving} disabled={invalid} onClick={submit}>
+            Émettre l'avoir
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-sm text-slate-500">
+        Une facture émise ne se supprime pas : l'avoir la compense, avec son propre numéro et son
+        PDF. {full ? 'Pour le montant total, la facture passe en « Annulée ».' : ''}
+      </p>
+      <div className="mt-4 space-y-4">
+        <Field label={`Montant TTC (max ${formatCurrency(max)})`} htmlFor="credit-amount" required>
+          <Input
+            id="credit-amount"
+            inputMode="decimal"
+            value={amount}
+            invalid={!!amount && invalidAmount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </Field>
+        <Field label="Motif" htmlFor="credit-reason" required>
+          <Input
+            id="credit-reason"
+            value={reason}
+            maxLength={500}
+            placeholder="Erreur de montant, remise commerciale, travaux non réalisés…"
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+const METHOD_LABEL: Record<PaymentMethod, string> = {
+  virement: 'Virement',
+  cheque: 'Chèque',
+  especes: 'Espèces',
+  carte: 'Carte',
+  autre: 'Autre',
+};
+
+// Encaissements d'une facture : historique, suppression d'une saisie erronée, et saisie
+// d'un encaissement partiel ou du reste dû.
+function PaymentModal({
+  invoice,
+  onClose,
+  onChanged,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const due = amountDue(invoice);
+  const today = new Date().toISOString().slice(0, 10);
+  const [amount, setAmount] = useState(String(due));
+  const [paidOn, setPaidOn] = useState(today);
+  const [method, setMethod] = useState<PaymentMethod>('virement');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const value = Number(amount.replace(',', '.'));
+  const invalid =
+    !(value > 0 && value <= due && Math.abs(Math.round(value * 100) - value * 100) < 1e-6) ||
+    !paidOn || paidOn > today || paidOn < invoice.issuedOn;
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const updated = await api.post<Invoice>(`/api/v1/invoices/${invoice.id}/payments`, {
+        amount: value,
+        paidOn,
+        method,
+        note: note.trim() || null,
+      });
+      toast.success(updated.status === 'payee' ? 'Facture soldée' : 'Encaissement enregistré');
+      onChanged();
+      if (updated.status === 'payee') onClose();
+      else {
+        setAmount(String(amountDue(updated)));
+        setNote('');
+      }
+    } catch (e) {
+      toast.error(userMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (paymentId: string) => {
+    if (!window.confirm('Supprimer cet encaissement ?')) return;
+    try {
+      await api.delete(`/api/v1/invoices/${invoice.id}/payments/${paymentId}`);
+      toast.success('Encaissement supprimé');
+      onChanged();
+    } catch (e) {
+      toast.error(userMessage(e));
+    }
+  };
+
+  return (
+    <Modal
+      open
+      size="md"
+      onClose={onClose}
+      title={`Encaissements · ${invoice.reference}`}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Fermer
+          </Button>
+          {due > 0 && (
+            <Button loading={saving} disabled={invalid} onClick={submit}>
+              Enregistrer
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <p className="text-sm text-slate-500">
+        Facture {formatCurrency(netAmount(invoice))} TTC · encaissé{' '}
+        {formatCurrency(paidAmount(invoice))} · reste dû{' '}
+        <strong className="text-slate-700">{formatCurrency(due)}</strong>
+      </p>
+      {!!invoice.payments?.length && (
+        <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+          {invoice.payments.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="text-slate-600">
+                {formatDate(p.paidOn)} · {METHOD_LABEL[p.method]}
+                {p.note && <span className="text-slate-400"> · {p.note}</span>}
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="tabular-nums">{formatCurrency(p.amount)}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Supprimer l'encaissement du ${formatDate(p.paidOn)}`}
+                  onClick={() => remove(p.id)}
+                >
+                  Supprimer
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {due > 0 && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="Montant TTC" htmlFor="pay-amount" required>
+            <Input
+              id="pay-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </Field>
+          <Field label="Date" htmlFor="pay-date" required>
+            <Input
+              id="pay-date"
+              type="date"
+              value={paidOn}
+              min={invoice.issuedOn}
+              max={today}
+              onChange={(e) => setPaidOn(e.target.value)}
+            />
+          </Field>
+          <Field label="Moyen" htmlFor="pay-method">
+            <Select
+              id="pay-method"
+              value={method}
+              onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+            >
+              {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+                <option key={m} value={m}>
+                  {METHOD_LABEL[m]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Référence (facultatif)" htmlFor="pay-note">
+            <Input
+              id="pay-note"
+              value={note}
+              maxLength={255}
+              placeholder="N° de chèque, libellé du virement…"
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+        </div>
+      )}
     </Modal>
   );
 }
