@@ -21,4 +21,6 @@ class InvoicePayment(IdMixin, TimestampMixin, Base):
     paid_on: Mapped[date]
     method: Mapped[str] = mapped_column(Enum(*PAYMENT_METHODS), default="transfer")
     note: Mapped[str | None] = mapped_column(String(255))
+    # Paiement par carte en ligne : PaymentIntent Stripe (sur le compte Connect).
+    stripe_payment_intent: Mapped[str | None] = mapped_column(String(255), unique=True)
     created_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { amountDue, billingByQuote, isOverdue, netAmount, paidAmount, summarize } from '@/lib/invoices';
+import {
+  aging,
+  amountDue,
+  averagePaymentDelay,
+  billingByQuote,
+  isOverdue,
+  monthlyCollections,
+  netAmount,
+  paidAmount,
+  summarize,
+} from '@/lib/invoices';
 import type { Invoice, Quote } from '@/types';
 
 const quote = (id: string, status: Quote['status']): Quote => ({
@@ -120,5 +130,52 @@ describe('encaissements partiels', () => {
     expect(s.paid).toBe(400);
     expect(s.outstanding).toBe(700);
     expect(s.overdue).toBe(700);
+  });
+});
+
+describe('trésorerie', () => {
+  const today = '2026-06-30';
+
+  it('ventile le reste dû par ancienneté du retard', () => {
+    const result = aging(
+      [
+        inv({ amount: 100, dueOn: '2026-07-10' }),
+        inv({ amount: 200, dueOn: '2026-06-20' }),
+        inv({ amount: 300, dueOn: '2026-05-15', paidAmount: 100 }),
+        inv({ amount: 400, dueOn: '2026-01-01' }),
+        inv({ amount: 999, status: 'payee', dueOn: '2026-01-01' }),
+        inv({ amount: 50 }),
+      ],
+      today,
+    );
+    expect(result).toEqual({ notDue: 150, d0_30: 200, d31_60: 200, d60plus: 400 });
+  });
+
+  it('calcule le délai moyen de paiement pondéré', () => {
+    expect(averagePaymentDelay([])).toBeNull();
+    expect(
+      averagePaymentDelay([
+        inv({ amount: 100, status: 'payee', issuedOn: '2026-01-01', paidOn: '2026-01-11' }),
+        inv({ amount: 300, status: 'payee', issuedOn: '2026-01-01', paidOn: '2026-01-31' }),
+      ]),
+    ).toBe(25);
+  });
+
+  it('cumule les encaissements par mois', () => {
+    const months = monthlyCollections(
+      [
+        inv({
+          payments: [
+            { id: 'a', amount: 100, paidOn: '2026-06-02', method: 'virement' },
+            { id: 'b', amount: 50, paidOn: '2026-06-20', method: 'cheque' },
+            { id: 'c', amount: 70, paidOn: '2025-01-01', method: 'cheque' },
+          ],
+        }),
+      ],
+      today,
+    );
+    expect(months).toHaveLength(12);
+    expect(months[11]).toEqual({ month: '2026-06', amount: 150 });
+    expect(months[0].month).toBe('2025-07');
   });
 });

@@ -29,6 +29,13 @@ class Invoice(IdMixin, TimestampMixin, Base):
     reference: Mapped[str] = mapped_column(String(40))
     # Copie du nom client : la facture reste lisible si le devis est supprimé.
     customer_name: Mapped[str | None] = mapped_column(String(200))
+    # Facture sans devis (récurrente) : adresse du client reprise sur le PDF.
+    customer_address: Mapped[str | None] = mapped_column(String(255))
+    # Jeton du lien public de paiement par carte (/payer/<jeton>).
+    payment_token: Mapped[str | None] = mapped_column(String(64), unique=True)
+    recurring_id: Mapped[int | None] = fk_column(
+        "recurring_invoices.id", nullable=True, ondelete="SET NULL"
+    )
     kind: Mapped[str] = mapped_column(Enum(*INVOICE_KINDS), default="final")
     status: Mapped[str] = mapped_column(Enum(*INVOICE_STATUSES), default="issued")
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # TTC

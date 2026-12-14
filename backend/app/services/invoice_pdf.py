@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Company, Invoice, Quote
+from app.services import facturx, stripe_connect
 from app.services.payment_info import payment_lines
 from app.services.quote_pdf import (
     _CSS,
@@ -70,6 +71,8 @@ def invoice_vat(invoice: Invoice, quote: Quote | None, company: Company) -> list
 
 def _client_block(invoice: Invoice, quote: Quote | None) -> str:
     bits = [_esc(invoice.customer_name or "Client")]
+    if quote is None and invoice.customer_address:
+        bits.append(_esc(invoice.customer_address))
     if quote is not None:
         if quote.customer_address:
             bits.append(_esc(quote.customer_address))
@@ -236,6 +239,9 @@ def render_invoice_html(
         else _payment_mentions(invoice, quote)
     ) + _company_mentions(company)
     pay = payment_lines(company) if invoice.status == "issued" and not is_credit else []
+    card_url = stripe_connect.card_payment_url(company, invoice) if invoice.status == "issued" else None
+    if card_url:
+        pay = [f"Carte bancaire en ligne : {card_url}", *pay]
     payment = (
         "<div class='block-title'>Règlement</div><div>"
         + "<br/>".join(_esc(line) for line in pay)
@@ -297,14 +303,27 @@ def render_invoice_pdf(
     template: dict | None = None,
     credited: Invoice | None = None,
 ) -> bytes:
+    """PDF/A-3 Factur-X : le XML de la facture (profil EN 16931) est joint au PDF."""
     try:
-        from weasyprint import HTML
+        from weasyprint import HTML, Attachment
     except Exception as exc:
         raise PdfUnavailable(str(exc)) from exc
-    return HTML(
+    xml = facturx.build_xml(
+        invoice, quote, company, invoice_vat(invoice, quote, company), credited=credited
+    )
+    document = HTML(
         string=render_invoice_html(invoice, quote, company, previous, template, credited),
         url_fetcher=_data_only_fetcher(),
-    ).write_pdf()
+    ).render()
+    document.metadata.title = f"{invoice.reference} — {company.name}"
+    document.metadata.xmp_metadata.append(facturx.XMP)
+    return document.write_pdf(
+        pdf_variant="pdf/a-3b",
+        attachments=[Attachment(
+            string=xml, name=facturx.FILENAME, description="Factur-X",
+            relationship="Alternative",
+        )],
+    )
 
 
 # Acomptes non annulés émis avant un solde sur le même devis (rappelés et déduits).

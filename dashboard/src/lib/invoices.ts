@@ -78,3 +78,56 @@ export function summarize(rows: QuoteBilling[], invoices: Invoice[], today?: str
     toInvoice: sum((r) => r.remaining),
   };
 }
+
+const DAY = 86_400_000;
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / DAY);
+
+// Balance âgée : reste dû des factures échues, par ancienneté du retard.
+export type Aging = { notDue: number; d0_30: number; d31_60: number; d60plus: number };
+
+export function aging(invoices: Invoice[], today = new Date().toISOString().slice(0, 10)): Aging {
+  const result: Aging = { notDue: 0, d0_30: 0, d31_60: 0, d60plus: 0 };
+  for (const invoice of invoices) {
+    const due = amountDue(invoice);
+    if (due <= 0 || invoice.kind === 'avoir') continue;
+    const late = invoice.dueOn ? daysBetween(invoice.dueOn, today) : 0;
+    const bucket: keyof Aging =
+      late <= 0 ? 'notDue' : late <= 30 ? 'd0_30' : late <= 60 ? 'd31_60' : 'd60plus';
+    result[bucket] = round2(result[bucket] + due);
+  }
+  return result;
+}
+
+// Délai moyen de paiement (jours entre émission et dernier encaissement), pondéré par
+// le montant, sur les factures soldées. null sans facture payée avec date d'encaissement.
+export function averagePaymentDelay(invoices: Invoice[]): number | null {
+  let weighted = 0;
+  let total = 0;
+  for (const invoice of invoices) {
+    if (invoice.kind === 'avoir' || invoice.status !== 'payee' || !invoice.paidOn) continue;
+    const amount = paidAmount(invoice);
+    weighted += Math.max(0, daysBetween(invoice.issuedOn, invoice.paidOn)) * amount;
+    total += amount;
+  }
+  return total > 0 ? Math.round(weighted / total) : null;
+}
+
+// Encaissements des 12 derniers mois (clé AAAA-MM), du plus ancien au plus récent.
+export function monthlyCollections(
+  invoices: Invoice[], today = new Date().toISOString().slice(0, 10),
+): { month: string; amount: number }[] {
+  const [y, m] = today.split('-').map(Number);
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 12 + i, 1));
+    return d.toISOString().slice(0, 7);
+  });
+  const sums = new Map(months.map((k) => [k, 0]));
+  for (const invoice of invoices) {
+    for (const p of invoice.payments ?? []) {
+      const key = p.paidOn.slice(0, 7);
+      if (sums.has(key)) sums.set(key, round2(sums.get(key)! + p.amount));
+    }
+  }
+  return months.map((month) => ({ month, amount: sums.get(month)! }));
+}

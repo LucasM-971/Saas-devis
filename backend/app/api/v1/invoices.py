@@ -24,9 +24,10 @@ from app.api.deps import ActiveMembership, CurrentUser, DbSession
 from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
 from app.models import Company, Invoice, InvoicePayment, Quote, User
-from app.services import audit_service
+from app.services import audit_service, invoice_export, stripe_connect
 from app.services.invoice_mailer import send_invoice_email
 from app.services.invoice_pdf import previous_deposits, render_invoice_pdf
+from app.services.late_penalties import late_penalty
 from app.services.payment_info import online_payment_url, payment_lines
 from app.services.permissions import (
     require_owner_password,
@@ -48,6 +49,13 @@ class PaymentOut(BaseModel):
     note: str | None = None
 
 
+class LatePenaltyOut(BaseModel):
+    days: int
+    rate: float  # % annuel (taux BCE + 10 points)
+    interest: float
+    recoveryFee: float  # client professionnel uniquement
+
+
 class InvoiceOut(BaseModel):
     id: str
     reference: str
@@ -63,6 +71,11 @@ class InvoiceOut(BaseModel):
     creditedAmount: float = 0
     # Encaissements (partiels ou total) ; reste dû = amount − creditedAmount − paidAmount.
     paidAmount: float = 0
+    amountDue: float = 0
+    # Émise avec au moins un encaissement, mais pas encore soldée.
+    partiallyPaid: bool = False
+    # Pénalités de retard calculées à ce jour (facture échue et non soldée).
+    latePenalty: LatePenaltyOut | None = None
     payments: list[PaymentOut] = []
     issuedOn: str
     dueOn: str | None = None
@@ -74,6 +87,9 @@ class InvoiceOut(BaseModel):
     reminderCount: int = 0
     lastReminderAt: str | None = None
     documentArchived: bool
+    customerAddress: str | None = None
+    recurringId: str | None = None
+    paymentToken: str | None = None  # lien public /payer/<jeton>
 
 
 class InvoiceCreate(BaseModel):
@@ -124,6 +140,12 @@ def _serialize(
     payments: list[InvoicePayment] | None = None,
 ) -> InvoiceOut:
     payments = payments or []
+    paid = sum((p.amount for p in payments), Decimal(0))
+    due = (
+        max(Decimal(0), Decimal(invoice.amount) - Decimal(credited_amount or 0) - paid)
+        if invoice.kind != "credit" and invoice.status == "issued" else Decimal(0)
+    )
+    penalty = late_penalty(due, invoice.due_on)
     return InvoiceOut(
         id=str(invoice.id),
         reference=invoice.reference,
@@ -136,7 +158,13 @@ def _serialize(
         creditedInvoiceId=str(invoice.credited_invoice_id) if invoice.credited_invoice_id else None,
         creditedInvoiceReference=credited_ref,
         creditedAmount=float(credited_amount or 0),
-        paidAmount=float(sum((p.amount for p in payments), Decimal(0))),
+        paidAmount=float(paid),
+        amountDue=float(due),
+        partiallyPaid=invoice.status == "issued" and paid > 0 and due > 0,
+        latePenalty=LatePenaltyOut(
+            days=penalty.days, rate=float(penalty.rate), interest=float(penalty.interest),
+            recoveryFee=float(penalty.recovery_fee),
+        ) if penalty else None,
         payments=[
             PaymentOut(
                 id=str(p.id), amount=float(p.amount), paidOn=p.paid_on.isoformat(),
@@ -154,6 +182,9 @@ def _serialize(
         reminderCount=invoice.reminder_count or 0,
         lastReminderAt=invoice.last_reminder_at.isoformat() if invoice.last_reminder_at else None,
         documentArchived=invoice.document_snapshot is not None,
+        customerAddress=invoice.customer_address,
+        recurringId=str(invoice.recurring_id) if invoice.recurring_id else None,
+        paymentToken=invoice.payment_token if invoice.kind != "credit" else None,
     )
 
 
@@ -254,6 +285,31 @@ def list_invoices(db: DbSession, membership: ActiveMembership) -> list[InvoiceOu
     ]
 
 
+# Export comptable des factures émises sur la période (et des encaissements pour le FEC).
+@router.get("/export")
+def export_invoices(
+    db: DbSession, membership: ActiveMembership,
+    format: Literal["csv", "fec"] = "csv",
+    start: date | None = None, end: date | None = None,
+) -> Response:
+    today = date.today()
+    start = start or date(today.year, 1, 1)
+    end = end or today
+    if start > end:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Période invalide")
+    company = db.get(Company, membership.company_id)
+    if format == "fec":
+        content = invoice_export.export_fec(db, company, start, end).encode("utf-8")
+        filename, media = invoice_export.fec_filename(company, end), "text/plain; charset=utf-8"
+    else:
+        content = invoice_export.export_csv(db, company, start, end).encode("utf-8")
+        filename, media = f"factures-{start.isoformat()}-{end.isoformat()}.csv", "text/csv; charset=utf-8"
+    return Response(
+        content=content, media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+    )
+
+
 @router.post("", response_model=InvoiceOut, status_code=status.HTTP_201_CREATED)
 def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembership) -> InvoiceOut:
     require_writer(membership)
@@ -296,6 +352,7 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
         issued_on=date.today(),
         due_on=body.dueOn,
         notes=body.notes,
+        payment_token=stripe_connect.new_token(),
         created_by=membership.user_id,
     )
     db.add(invoice)
@@ -306,7 +363,7 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
         "client_email": quote.customer_email,
         "reply_to": company.contact_email,
         "payment_lines": payment_lines(company),
-        "payment_link": online_payment_url(company),
+        "payment_link": stripe_connect.card_payment_url(company, invoice) or online_payment_url(company),
     }
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
@@ -574,6 +631,7 @@ def send_invoice(
             "Aucun e-mail client : renseignez l'adresse du destinataire.",
         )
     company = db.get(Company, membership.company_id)
+    stripe_connect.refresh_payment_link(company, invoice)
     reserve_email(company.id, idempotency_key=f"invoice:{invoice.id}:{idempotency_key}" if idempotency_key else None)
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.

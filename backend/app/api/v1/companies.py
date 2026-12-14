@@ -22,6 +22,7 @@ from app.models import (
     Lead,
     Membership,
     Quote,
+    RecurringInvoice,
     User,
 )
 from app.schemas.company import CompanyCreateIn, CompanyDetailOut, CompanyUpdateIn
@@ -68,6 +69,7 @@ def serialize_company(company: Company) -> CompanyDetailOut:
         vatNumber=company.vat_number,
         vatExempt=company.vat_exempt,
         invoiceReminders=company.invoice_reminders,
+        reminderPenalties=company.reminder_penalties,
         insuranceName=company.insurance_name,
         insuranceContract=company.insurance_contract,
         insuranceCoverage=company.insurance_coverage,
@@ -162,6 +164,8 @@ def update_current_company(
         company.vat_exempt = payload.vatExempt
     if payload.invoiceReminders is not None:
         company.invoice_reminders = payload.invoiceReminders
+    if payload.reminderPenalties is not None:
+        company.reminder_penalties = payload.reminderPenalties
 
     db.commit()
     db.refresh(company)
@@ -301,13 +305,18 @@ def export_current_company(
             for q in quotes
         ],
         "invoices": [
-            _export_fields(x, "id quote_id credited_invoice_id reference customer_name kind status amount issued_on due_on "
+            _export_fields(x, "id quote_id credited_invoice_id recurring_id reference customer_name customer_address kind status amount issued_on due_on "
                            "paid_on notes sent_at sent_to reminder_count last_reminder_at")
             for x in invoices
         ],
         "invoice_payments": [
             _export_fields(x, "id invoice_id amount paid_on method note created_at")
             for x in db.scalars(select(InvoicePayment).where(InvoicePayment.company_id == cid))
+        ],
+        "recurring_invoices": [
+            _export_fields(x, "id label customer_name customer_email customer_address amount frequency "
+                           "next_on end_on due_days auto_send active notes created_at")
+            for x in db.scalars(select(RecurringInvoice).where(RecurringInvoice.company_id == cid))
         ],
         "photos": [_export_fields(x, "id conversation_id content_type size created_at") for x in photos],
         "audit_logs": [

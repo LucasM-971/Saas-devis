@@ -75,7 +75,7 @@ services:
     environment:
       EMAIL_MODE: smtp
     entrypoint:
-      ['/bin/sh', '-c', 'while true; do python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.relancer_factures || echo "relances KO"; sleep 86400; done']
+      ['/bin/sh', '-c', 'while true; do python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.factures_recurrentes || echo "recurrentes KO"; python -m scripts.relancer_factures || echo "relances KO"; sleep 86400; done']
     depends_on:
       backend:
         condition: service_healthy

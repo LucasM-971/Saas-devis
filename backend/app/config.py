@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     secret_key: str = "change-me"
     # "dev" ou "prod" ; en prod, les comptes seedés à privilèges ont un mot de passe aléatoire
     environment: str = "dev"
+    # Taux de refinancement BCE (en %) servant aux pénalités de retard des factures
+    # (C. com. L441-10 : taux BCE + 10 points). À mettre à jour chaque semestre.
+    ecb_refi_rate: float = 2.15
     access_token_expire_minutes: int = 60
     privileged_session_minutes: int = 30
     # Fournisseur LLM : "anthropic" (défaut), "gemini", "mistral" ou "ollama" (local).
@@ -58,6 +61,10 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_simulation_enabled: bool = False
+    # Stripe Connect (paiement des factures par carte) : secret du webhook « Connect »
+    # et commission de la plateforme en % du montant payé (0 : aucune).
+    stripe_connect_webhook_secret: str = ""
+    stripe_connect_fee_percent: float = 0.0
     # Calcul de la TVA par Stripe Tax (à activer une fois Stripe Tax configuré).
     stripe_automatic_tax: bool = False
 

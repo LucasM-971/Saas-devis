@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from app.email.sender import render_template, send_email
 from app.models import Invoice
+from app.services.late_penalties import LatePenalty
 from app.services.quote_mailer import _eur
 
 
@@ -15,6 +16,7 @@ def send_invoice_email(
     reply_to: str | None = None,
     reminder: bool = False,
     amount_due: Decimal | None = None,
+    penalty: LatePenalty | None = None,
 ) -> None:
     """`reminder` : relance d'une facture échue (ton de rappel, objet « Rappel »)."""
     snapshot = invoice.document_snapshot
@@ -53,6 +55,14 @@ def send_invoice_email(
         intro = (
             f"Veuillez trouver en pièce jointe votre {kind_label} <strong>{reference}</strong>, "
             f"d'un montant de <strong>{amount}</strong> TTC.{payment_status}"
+        )
+    if reminder and penalty is not None:
+        intro += (
+            f"<br/><br/>Retard de {penalty.days} jour{'s' if penalty.days > 1 else ''} : "
+            f"pénalités de retard exigibles à ce jour de <strong>{_eur(penalty.interest)}</strong> "
+            f"(taux de {penalty.rate:.2f} % l'an, C. com. art. L441-10). Client professionnel : "
+            f"indemnité forfaitaire pour frais de recouvrement de {_eur(penalty.recovery_fee)} "
+            "(art. D441-5)."
         )
     due_block = ""
     if invoice.due_on and not reminder:
