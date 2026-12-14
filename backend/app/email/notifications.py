@@ -148,11 +148,10 @@ def login_alert_email(
 # --- Double authentification -------------------------------------------------
 
 def two_factor_code_email(*, first_name: str | None, code: str, purpose: str) -> tuple[str, str]:
-    intro = (
-        "Voici votre code de connexion :"
-        if purpose == "login"
-        else "Voici le code pour activer la double authentification :"
-    )
+    intro = {
+        "login": "Voici votre code de connexion :",
+        "change_email": "Voici le code pour confirmer votre nouvelle adresse e-mail :",
+    }.get(purpose, "Voici le code pour activer la double authentification :")
     code_html = (
         '<p style="margin:0 0 16px;font-size:28px;font-weight:bold;letter-spacing:6px;'
         f'font-family:Menlo,Consolas,monospace;">{html.escape(code)}</p>'
@@ -185,6 +184,24 @@ def two_factor_status_email(*, first_name: str | None, enabled: bool) -> tuple[s
         ],
     )
     return f"Double authentification {state} — Quottra", body
+
+
+def email_changed_email(*, first_name: str | None, new_email: str) -> tuple[str, str]:
+    body = _render(
+        "Adresse e-mail modifiée",
+        [
+            _greeting(first_name),
+            _P.format(
+                "L'adresse e-mail de connexion de votre compte Quottra a été remplacée par "
+                f"<strong>{html.escape(new_email)}</strong>. Cette adresse ne recevra plus nos e-mails."
+            ),
+            _P.format(
+                f'<span style="{_MUTED}">Si vous n\'êtes pas à l\'origine de ce changement, '
+                "contactez-nous immédiatement.</span>"
+            ),
+        ],
+    )
+    return "Adresse e-mail modifiée — Quottra", body
 
 
 # --- Journal d'activité -----------------------------------------------------

@@ -19,6 +19,7 @@ import type { Tab } from '@/components/Tabs';
 import { CustomActivityField } from '@/components/CustomActivityField';
 import { TradePicker } from '@/components/TradePicker';
 import { TwoFactorSettings } from '@/components/TwoFactorSettings';
+import { EmailChangeSettings } from '@/components/EmailChangeSettings';
 import { ZoneEditor } from '@/components/ZoneEditor';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -59,7 +60,7 @@ export default function Settings() {
   const requested = params.get('tab');
   const tab = TABS.some((t) => t.id === requested) ? (requested as string) : 'profil';
   const setTab = (id: string) => setParams(id === 'profil' ? {} : { tab: id }, { replace: true });
-  const { activeMembership } = useAuth();
+  const { activeMembership, user } = useAuth();
   // Remonte les sections liées à l'entreprise quand on change d'espace actif.
   const companyKey = activeMembership?.company.id ?? 'none';
 
@@ -78,7 +79,8 @@ export default function Settings() {
 
       {tab === 'profil' && (
         <div className="flex flex-col gap-6">
-          <ProfileSection />
+          <ProfileSection key={user?.email} />
+          <EmailChangeSettings />
           <TwoFactorSettings />
         </div>
       )}
@@ -165,7 +167,7 @@ function ProfileSection() {
           htmlFor="email"
           required
           error={errors.email?.message}
-          hint="L'email de connexion ne peut pas être modifié pour le moment."
+          hint="Pour la modifier, utilisez la section « Adresse e-mail » ci-dessous."
         >
           <Input id="email" type="email" disabled invalid={!!errors.email} {...register('email')} />
         </Field>
