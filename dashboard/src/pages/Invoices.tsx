@@ -27,7 +27,7 @@ import {
   summarize,
   type QuoteBilling,
 } from '@/lib/invoices';
-import type { Invoice, InvoiceKind, InvoiceStatus, PaymentMethod, Quote } from '@/types';
+import type { Invoice, InvoiceKind, InvoiceStatus, InvoicePaymentMethod, Quote } from '@/types';
 
 const STATUS_META: Record<InvoiceStatus, { label: string; tone: Tone }> = {
   emise: { label: 'À encaisser', tone: 'amber' },
@@ -710,7 +710,7 @@ function CreditNoteModal({
   );
 }
 
-const METHOD_LABEL: Record<PaymentMethod, string> = {
+const METHOD_LABEL: Record<InvoicePaymentMethod, string> = {
   virement: 'Virement',
   cheque: 'Chèque',
   especes: 'Espèces',
@@ -733,7 +733,7 @@ function PaymentModal({
   const today = new Date().toISOString().slice(0, 10);
   const [amount, setAmount] = useState(String(due));
   const [paidOn, setPaidOn] = useState(today);
-  const [method, setMethod] = useState<PaymentMethod>('virement');
+  const [method, setMethod] = useState<InvoicePaymentMethod>('virement');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const value = Number(amount.replace(',', '.'));
@@ -846,9 +846,9 @@ function PaymentModal({
             <Select
               id="pay-method"
               value={method}
-              onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+              onChange={(e) => setMethod(e.target.value as InvoicePaymentMethod)}
             >
-              {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+              {(Object.keys(METHOD_LABEL) as InvoicePaymentMethod[]).map((m) => (
                 <option key={m} value={m}>
                   {METHOD_LABEL[m]}
                 </option>

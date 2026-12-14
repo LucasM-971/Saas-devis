@@ -284,14 +284,14 @@ export type AuditEntry = {
 export type InvoiceKind = 'acompte' | 'solde' | 'avoir';
 export type InvoiceStatus = 'emise' | 'payee' | 'annulee';
 
-export type PaymentMethod = 'virement' | 'cheque' | 'especes' | 'carte' | 'autre';
+export type InvoicePaymentMethod = 'virement' | 'cheque' | 'especes' | 'carte' | 'autre';
 
 // Encaissement (partiel ou total) d'une facture.
 export type InvoicePayment = {
   id: string;
   amount: number;
   paidOn: string; // ISO
-  method: PaymentMethod;
+  method: InvoicePaymentMethod;
   note?: string | null;
 };
 
