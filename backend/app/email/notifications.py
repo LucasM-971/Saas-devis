@@ -24,10 +24,10 @@ _MUTED = "color:#64748b;font-size:13px;"
 
 def _button(url: str, label: str) -> str:
     return (
-        '<p style="margin:0 0 8px;"><a href="{}" style="display:inline-block;background:#ea580c;'
+        f'<p style="margin:0 0 8px;"><a href="{html.escape(url, quote=True)}" style="display:inline-block;background:#ea580c;'
         'color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:bold;">'
-        "{}</a></p>"
-    ).format(html.escape(url, quote=True), html.escape(label))
+        f"{html.escape(label)}</a></p>"
+    )
 
 
 def _render(title: str, paragraphs: list[str], *, cta: str = "", footer: str = "") -> str:
