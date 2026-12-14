@@ -161,7 +161,7 @@ export function PlanManager() {
     : null;
 
   const currentIndex = PLANS.indexOf(current);
-  const yearly = online && interval === 'yearly';
+  const yearly = interval === 'yearly';
 
   return (
     <div className="flex flex-col gap-6">
@@ -237,7 +237,7 @@ export function PlanManager() {
         <h2 className="text-base font-semibold text-slate-900">
           {firstSubscription ? 'Choisissez votre offre' : "Changer d'offre"}
         </h2>
-        {online && (
+        {
           <div
             role="radiogroup"
             aria-label="Facturation"
@@ -261,7 +261,7 @@ export function PlanManager() {
               </button>
             ))}
           </div>
-        )}
+        }
       </div>
 
       {/* Mobile : offres empilées ; ≥ md : 3 colonnes de largeur égale. */}
