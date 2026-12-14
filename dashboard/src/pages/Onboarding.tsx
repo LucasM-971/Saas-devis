@@ -128,7 +128,7 @@ export default function Onboarding() {
     try {
       await api.patch('/api/v1/companies/current', payload);
       await refreshSession();
-      navigate('/app');
+      navigate('/dashboard');
     } catch (e) {
       setError(userMessage(e));
     }

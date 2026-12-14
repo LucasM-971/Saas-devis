@@ -20,7 +20,7 @@ export function LoginCodeForm({ challenge, onBack }: { challenge: string; onBack
     setError('');
     try {
       await verifyLoginCode(challenge, code);
-      navigate('/app');
+      navigate('/dashboard');
     } catch (e) {
       setError(userMessage(e));
     } finally {

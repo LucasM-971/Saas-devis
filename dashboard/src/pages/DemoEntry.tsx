@@ -14,7 +14,7 @@ export default function DemoEntry() {
   useEffect(() => {
     let cancelled = false;
     loginAsDemo()
-      .then(() => !cancelled && navigate('/app', { replace: true }))
+      .then(() => !cancelled && navigate('/dashboard', { replace: true }))
       .catch((e) => !cancelled && setError(userMessage(e)));
     return () => {
       cancelled = true;

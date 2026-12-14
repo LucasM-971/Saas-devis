@@ -351,7 +351,7 @@ export function QuoteTemplateEditor() {
               {!hasLegalInfo && (
                 <p className="text-xs text-slate-500">
                   À compléter dans{' '}
-                  <Link to="/app/settings?tab=entreprise" className="font-medium text-slate-700 underline">
+                  <Link to="/dashboard/settings?tab=entreprise" className="font-medium text-slate-700 underline">
                     Réglages › Entreprise
                   </Link>
                 </p>
@@ -439,7 +439,7 @@ export function QuoteTemplateEditor() {
           <p className="mt-2 text-sm text-slate-500">
             Ajoutez votre logo, vos couleurs et votre propre mise en page sur les devis envoyés à vos clients.
           </p>
-          <Link to="/app/subscription" className={buttonClasses('primary', 'md', 'mt-5 w-full')}>
+          <Link to="/dashboard/subscription" className={buttonClasses('primary', 'md', 'mt-5 w-full')}>
             Changer votre abonnement
           </Link>
         </div>

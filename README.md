@@ -372,16 +372,16 @@ Documentation complète et testable : http://localhost:8000/docs (en dev seuleme
 | `/c/:publicId`         | **Chat hébergé** — lien à donner aux clients sans site web | public |
 | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/accept-invite` | Authentification | public |
 | `/onboarding`          | Activation guidée (métier, zone) en plein écran | connecté |
-| `/app`                 | Accueil : stats, pipeline, checklist de démarrage | connecté |
-| `/app/quotes`          | Liste + éditeur de devis (lignes, remise, conditions, signature, PDF, envoi, import) | connecté |
-| `/app/quote-template`  | Modèle de devis (canvas, logo, couleurs — premium) | connecté |
-| `/app/leads`           | Prospects non chiffrés + conversion en devis | connecté |
-| `/app/chat`            | Configuration et aperçu du chatbot (apparence, FAQ, blocs) | connecté |
-| `/app/members`         | Équipe et invitations | connecté |
-| `/app/audit`           | Journal d'activité | connecté |
-| `/app/subscription`    | Abonnement free / premium | connecté |
-| `/app/settings`        | Fiche entreprise, grille, zones, notifications, profil | connecté |
-| `/app/companies/new`   | Nouvel espace entreprise (premium) | connecté |
+| `/dashboard`                 | Accueil : stats, pipeline, checklist de démarrage | connecté |
+| `/dashboard/quotes`          | Liste + éditeur de devis (lignes, remise, conditions, signature, PDF, envoi, import) | connecté |
+| `/dashboard/quote-template`  | Modèle de devis (canvas, logo, couleurs — premium) | connecté |
+| `/dashboard/leads`           | Prospects non chiffrés + conversion en devis | connecté |
+| `/dashboard/chat`            | Configuration et aperçu du chatbot (apparence, FAQ, blocs) | connecté |
+| `/dashboard/members`         | Équipe et invitations | connecté |
+| `/dashboard/audit`           | Journal d'activité | connecté |
+| `/dashboard/subscription`    | Abonnement free / premium | connecté |
+| `/dashboard/settings`        | Fiche entreprise, grille, zones, notifications, profil | connecté |
+| `/dashboard/companies/new`   | Nouvel espace entreprise (premium) | connecté |
 
 ### Organisation du code
 

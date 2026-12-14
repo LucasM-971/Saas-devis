@@ -16,7 +16,7 @@ export default function DashboardLayout() {
 
   // Visite guidée lancée automatiquement à la première arrivée sur l'accueil.
   useEffect(() => {
-    if (pathname !== '/app' || !user) return;
+    if (pathname !== '/dashboard' || !user) return;
     try {
       if (localStorage.getItem(tourKey)) return;
     } catch {
@@ -42,7 +42,7 @@ export default function DashboardLayout() {
       return false;
     }
   });
-  const noScroll = pathname.startsWith('/app/quote-template');
+  const noScroll = pathname.startsWith('/dashboard/quote-template');
 
   // Menu mobile ouvert : Échap le ferme, passage en ≥lg aussi.
   useEffect(() => {

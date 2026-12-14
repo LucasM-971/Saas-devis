@@ -34,7 +34,7 @@ export default function VerifyEmail() {
       });
   }, [token, user, refreshSession]);
 
-  const next = user ? '/app' : '/login';
+  const next = user ? '/dashboard' : '/login';
   const nextLabel = user ? 'Aller au tableau de bord' : 'Aller à la connexion';
 
   if (status === 'checking') {

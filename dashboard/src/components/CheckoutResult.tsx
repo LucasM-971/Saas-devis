@@ -98,7 +98,7 @@ export function CheckoutResult({ sessionId, onDone }: Props) {
             Vos factures sont disponibles dans « Factures et moyen de paiement ».
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/app" className={buttonClasses('primary')}>
+            <Link to="/dashboard" className={buttonClasses('primary')}>
               Aller au tableau de bord
             </Link>
             <Button variant="secondary" onClick={onDone}>
