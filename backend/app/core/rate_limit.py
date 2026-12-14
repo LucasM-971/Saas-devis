@@ -76,6 +76,8 @@ PUBLIC_QUOTE_CODE_LIMITER = SlidingWindowLimiter(3, 15 * 60, "public-quote-code"
 # Renvoi de l'e-mail de vérification : par utilisateur.
 VERIFY_EMAIL_LIMITER = SlidingWindowLimiter(3, 3600, "verify-email")
 RESET_EMAIL_LIMITER = SlidingWindowLimiter(3, 3600, "reset-email")
+# Formulaire de contact : par utilisateur.
+CONTACT_LIMITER = SlidingWindowLimiter(5, 3600, "contact")
 # Tous les appels IA d'une entreprise, sur 24 h glissantes.
 LLM_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(
     settings.llm_daily_calls_per_company, 24 * 3600, "llm-company"

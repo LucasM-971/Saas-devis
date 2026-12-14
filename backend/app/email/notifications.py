@@ -205,3 +205,32 @@ def activity_email(
         "activées dans Réglages › Notifications.",
     )
     return f"{company_name} : {actor} {action} {target}", body
+
+
+# --- Support -----------------------------------------------------------------
+
+_CONTACT_TOPICS = {
+    "question": "Question",
+    "bug": "Problème technique",
+    "facturation": "Facturation",
+    "suggestion": "Suggestion",
+    "autre": "Autre",
+}
+
+
+def contact_email(
+    *, user_id: int, user_email: str, first_name: str | None, topic: str, subject: str, message: str
+) -> tuple[str, str]:
+    label = _CONTACT_TOPICS.get(topic, "Autre")
+    sender = f"{first_name} <{user_email}>" if first_name else user_email
+    body_html = "<br>".join(html.escape(line) for line in message.splitlines())
+    body = _render(
+        f"[{label}] {subject}",
+        [
+            _P.format(f"<strong>De :</strong> {html.escape(sender)} (utilisateur n° {user_id})"),
+            _P.format(f"<strong>Sujet :</strong> {html.escape(label)}"),
+            _P.format(body_html),
+        ],
+        footer="Message envoyé depuis le formulaire de contact du dashboard. Répondez directement à cet e-mail.",
+    )
+    return f"[Contact · {label}] {subject}", body

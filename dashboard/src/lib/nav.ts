@@ -1,4 +1,4 @@
-import { Bot, ShieldCheck, CreditCard, FileText, LayoutDashboard, Palette, Receipt, ScrollText, Settings, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { Bot, ShieldCheck, CreditCard, FileText, LayoutDashboard, LifeBuoy, Palette, Receipt, ScrollText, Settings, UserCog, Users, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
@@ -14,6 +14,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/app/chat', label: 'Chat AI', icon: Bot },
   { to: '/app/subscription', label: 'Abonnement', icon: CreditCard },
   { to: '/app/settings', label: 'Réglages', icon: Settings },
+  { to: '/app/contact', label: 'Contact', icon: LifeBuoy },
 ];
 
 // Console plateforme : affichée seulement aux superadmins (le serveur revérifie).

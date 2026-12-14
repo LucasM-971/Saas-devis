@@ -9,6 +9,7 @@ from app.api.v1 import (
     billing,
     chat,
     companies,
+    contact,
     conversations,
     invitations,
     invoices,
@@ -107,6 +108,7 @@ app.include_router(audit.router)
 app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(widget.router)
+app.include_router(contact.router)
 
 
 @app.get("/health")
