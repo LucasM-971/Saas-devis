@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, Enum, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, JSON, Enum, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.mysql import MEDIUMBLOB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,7 +31,13 @@ class Invoice(IdMixin, TimestampMixin, Base):
     customer_name: Mapped[str | None] = mapped_column(String(200))
     # Facture sans devis (récurrente) : adresse du client reprise sur le PDF.
     customer_address: Mapped[str | None] = mapped_column(String(255))
-    # Jeton du lien public de paiement par carte (/payer/<jeton>).
+    # Empreinte SHA-256 du lien et réservation du solde pour Checkout.
+    payment_expires_at: Mapped[datetime | None]
+    payment_revoked_at: Mapped[datetime | None]
+    checkout_key: Mapped[str | None] = mapped_column(String(64))
+    checkout_session_id: Mapped[str | None] = mapped_column(String(255))
+    checkout_cents: Mapped[int | None] = mapped_column(BigInteger)
+    checkout_created_at: Mapped[datetime | None]
     payment_token: Mapped[str | None] = mapped_column(String(64), unique=True)
     recurring_id: Mapped[int | None] = fk_column(
         "recurring_invoices.id", nullable=True, ondelete="SET NULL"
@@ -51,4 +57,6 @@ class Invoice(IdMixin, TimestampMixin, Base):
     # Relances automatiques déjà envoyées (voir services/invoice_reminders.py).
     reminder_count: Mapped[int] = mapped_column(default=0)
     last_reminder_at: Mapped[datetime | None]
+    sender_id: Mapped[int | None] = mapped_column(BigInteger)
+    sender_version: Mapped[int | None]
     created_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")

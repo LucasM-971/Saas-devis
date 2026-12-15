@@ -1,3 +1,4 @@
+from app.models.document_grant import DocumentGrant
 from app.models.api_key import ApiKey
 from app.models.audit_log import AuditLog
 from app.models.company import Company
@@ -21,6 +22,7 @@ from app.models.user import User
 from app.models.widget import WidgetSettings
 
 __all__ = [
+    "DocumentGrant",
     "ApiKey",
     "AuditLog",
     "AuthSession",

@@ -10,13 +10,11 @@ from app.services.quote_pdf import render_quote_html, render_quote_pdf
 from tests.conftest import register
 from tests.test_quote_pdf import _company, _quote
 
-# PNG 1×1 transparent
-PNG = "data:image/png;base64," + base64.b64encode(
-    bytes.fromhex(
-        "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-        "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
-    )
-).decode()
+from PIL import Image
+
+buffer = io.BytesIO()
+Image.new("RGBA", (1, 1)).save(buffer, format="PNG")
+PNG = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 TEMPLATE = {
     "accentColor": "#ea580c",

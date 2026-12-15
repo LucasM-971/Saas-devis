@@ -137,7 +137,7 @@ def _notify_artisan(quote: Quote, company: Company, accepted: bool) -> None:
     )
     send_in_background(
         to=company.contact_email,
-        subject=f"Devis {quote.reference} {'accepté' if accepted else 'refusé'} par le client",
+        subject="Réponse à votre devis — Quottra",
         html=body,
     )
 

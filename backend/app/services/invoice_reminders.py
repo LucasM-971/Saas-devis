@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.email.sender import EmailNotConfigured
 from app.models import Company, Invoice, InvoicePayment
-from app.services import audit_service, stripe_connect
+from app.services import audit_service
+from app.services.permissions import sender_active
 from app.services.invoice_mailer import send_invoice_email
 from app.services.late_penalties import late_penalty
 from app.services.send_caps import reserve_email
@@ -92,8 +93,9 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
             log.warning("Relance suspendue : original de %s à archiver", invoice.reference)
             report.failed.append(invoice.reference)
             continue
-        to = invoice.sent_to or snapshot["client_email"]
-        if not to:
+        db.refresh(invoice, with_for_update=True)
+        to = invoice.sent_to
+        if not to or not invoice.sent_at or not is_due_for_reminder(invoice, today, now) or not sender_active(db, invoice):
             continue
         try:
             reserve_email(company.id, idempotency_key=f"reminder:{invoice.id}:{invoice.reminder_count}")
@@ -102,7 +104,6 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
                 report.skipped_cap.append(company.id)
             continue
         try:
-            stripe_connect.refresh_payment_link(company, invoice)
             due = _amount_due(db, invoice)
             send_invoice_email(
                 invoice, to=to, reply_to=snapshot["reply_to"], reminder=True,
@@ -113,7 +114,7 @@ def send_due_reminders(db: Session, today: date | None = None) -> ReminderReport
             log.error("SMTP non configuré : relances interrompues")
             break
         except Exception as exc:  # noqa: BLE001 — une facture en échec ne bloque pas les autres
-            log.warning("Relance %s échouée : %s", invoice.reference, exc)
+            log.warning("Relance %s : %s", invoice.id, type(exc).__name__)
             report.failed.append(invoice.reference)
             continue
 

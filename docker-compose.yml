@@ -40,20 +40,7 @@ services:
       interval: 10s
       retries: 6
 
-  # Seed des données de démo : docker compose run --rm seed
-  seed:
-    build: ./backend
-    entrypoint: ['python', '-m', 'scripts.seed']
-    environment:
-      DATABASE_URL: mysql+pymysql://devis:devis@db:3306/devis_ai
-    env_file:
-      - path: ./backend/.env
-        required: false
-    depends_on:
-      backend:
-        condition: service_healthy
-    profiles: ['seed']
-
+  # Démo désactivée. Aucun initialiseur dans le réseau de développement.
   dashboard:
     image: node:22-alpine
     working_dir: /app

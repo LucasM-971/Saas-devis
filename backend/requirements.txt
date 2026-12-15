@@ -37,7 +37,4 @@ Pillow>=11
 
 # Paiement en ligne
 stripe>=12
-
-# Tests
-pytest>=8.3
 httpx>=0.27

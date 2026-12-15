@@ -46,8 +46,10 @@ export default function Contact() {
 
   return (
     <>
-      <PageHeader title="Contact" subtitle="Une question, un problème ou une idée ? Écrivez-nous." />
-      <Card className="max-w-2xl">
+      <div className="pt-8 sm:pt-12">
+        <PageHeader title="Contact" centered />
+      </div>
+      <Card className="mx-auto w-full max-w-2xl">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Sujet" htmlFor="contact-topic">
             <Select id="contact-topic" value={topic} onChange={(e) => setTopic(e.target.value)}>

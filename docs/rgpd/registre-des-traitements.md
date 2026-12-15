@@ -19,7 +19,7 @@ Dernière mise à jour : 2026-12-02.
 | Finalité | Création et gestion des comptes, authentification, support |
 | Base légale | Exécution du contrat (art. 6.1.b) |
 | Personnes | Utilisateurs professionnels et membres invités |
-| Données | Email, nom, prénom, mot de passe haché (bcrypt), rôle, préférences, version et date d'acceptation des CGU |
+| Données | Email, nom, prénom, mot de passe haché (Argon2id, anciens hachages bcrypt), rôle, préférences, version et date d'acceptation des CGU |
 | Destinataires | Équipe Quottra ; hébergeur ; prestataire email |
 | Durée | Durée du contrat ; suppression à la demande (Réglages › Données) |
 | Sécurité | Voir section C |
@@ -64,7 +64,7 @@ Dernière mise à jour : 2026-12-02.
 
 ## C. Mesures de sécurité (art. 32)
 
-- Mots de passe : 12 caractères minimum, hachage bcrypt, blocage 15 min après 5 échecs.
+- Mots de passe : 15 caractères minimum dont un caractère spécial, hachage Argon2id avec mise à niveau des anciens hachages bcrypt, blocage 15 min après 5 échecs. Les sessions durent par défaut 60 minutes. Les exports et suppressions exigent une authentification datant de moins de 30 minutes par défaut.
 - Sessions : jeton de 12 h, révocable (réinitialisation du mot de passe, « déconnecter partout »).
 - Cloisonnement des données par entreprise (`company_id`), testé (`tests/test_isolation_entreprises.py`).
 - HTTPS (reverse proxy), en-têtes de sécurité, CORS limité au dashboard hors chat public.

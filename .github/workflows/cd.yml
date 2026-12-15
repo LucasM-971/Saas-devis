@@ -109,6 +109,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
+      - name: Installer le dashboard
+        working-directory: dashboard
+        run: npm ci
       - name: Compiler le dashboard
         working-directory: dashboard
         env:
@@ -116,8 +119,20 @@ jobs:
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_SENTRY_ENVIRONMENT: ${{ needs.verify.outputs.branch }}
           VITE_SENTRY_RELEASE: ${{ needs.verify.outputs.sha }}
+        run: npm run build
+      - name: Publier les cartes de sources
+        working-directory: dashboard
+        env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: npm ci && npm run build
+          SENTRY_ORG: s-ah
+          SENTRY_PROJECT: quotra-frontend
+          RELEASE: ${{ needs.verify.outputs.sha }}
+        run: |
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            node_modules/.bin/sentry sourcemaps upload --release "$RELEASE" dist
+          fi
+          find dist -type f -name '*.map' -delete
+          test -z "$(find dist -name '*.map' -print -quit)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dashboard-dist
@@ -152,6 +167,7 @@ jobs:
             /docker-compose.prod.yml
             /.github/scripts/deploy-release.sh
             /widget/src/
+            /backend/scripts/Dockerfile.backup
             /backend/scripts/backup_mysql.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -195,7 +211,7 @@ jobs:
           release="${DEPLOY_PATH%/}/releases/$SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           "${ssh_cmd[@]}" "$target" "mkdir -p $release"
           rsync -arR -e "$rsync_shell" ./Caddyfile ./docker-compose.prod.yml \
-            ./dashboard/dist/ ./widget/src/ ./backend/scripts/backup_mysql.sh \
+            ./dashboard/dist/ ./widget/src/ ./backend/scripts/Dockerfile.backup ./backend/scripts/backup_mysql.sh \
             ./.github/scripts/deploy-release.sh "$target:$release/"
           printf -v login_command 'docker login ghcr.io -u %q --password-stdin' "$GH_USER"
           printf '%s' "$GH_TOKEN" | "${ssh_cmd[@]}" "$target" "$login_command"

@@ -45,3 +45,37 @@ def require_admin(membership: Membership) -> None:
             status.HTTP_403_FORBIDDEN,
             "Seul un propriétaire ou un admin peut modifier la configuration.",
         )
+
+
+def authorize_sender(document, user: User) -> None:
+    require_verified_email(user)
+    document.sender_id = user.id
+    document.sender_version = user.recovery_version
+
+
+def sender_active(db, document) -> bool:
+    from sqlalchemy import select
+    if not document.sender_id:
+        return False
+    return db.scalar(
+        select(User.id).join(Membership, Membership.user_id == User.id).where(
+            User.id == document.sender_id,
+            User.is_active.is_(True),
+            User.email_verified_at.is_not(None),
+            User.recovery_version == document.sender_version,
+            Membership.company_id == document.company_id,
+            Membership.status == "active",
+            Membership.role.in_(WRITER_ROLES),
+        ).with_for_update()
+    ) is not None
+
+
+def document_allowed(db, membership, kind, document_id):
+    from app.models.document_grant import DocumentGrant
+
+    if membership.role == "owner":
+        return True
+    if membership.role not in ("admin", "member"):
+        return False
+    grant = db.get(DocumentGrant, (membership.id, kind, document_id))
+    return grant is not None and grant.company_id == membership.company_id

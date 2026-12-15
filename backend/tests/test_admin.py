@@ -16,10 +16,10 @@ def _admin_login(client, monkeypatch, headers):
     mail = {}
     monkeypatch.setattr(notifications, "safe_send", lambda **kwargs: mail.update(kwargs) or True)
     challenge = client.post("/api/v1/auth/2fa/setup", headers=headers).json()
-    code = re.search(r"\b([0-9]{6})\b", mail["subject"])[1]
+    code = re.search(r"\b([0-9]{6})\b", mail["html"])[1]
     assert client.post("/api/v1/auth/2fa/enable", headers=headers, json={**challenge, "code": code}).status_code == 204
-    login = client.post("/api/v1/auth/login", json={"email": profile["email"], "password": "motdepasse12!"}).json()
-    code = re.search(r"\b([0-9]{6})\b", mail["subject"])[1]
+    login = client.post("/api/v1/auth/login", json={"email": profile["email"], "password": "motdepasse1234!"}).json()
+    code = re.search(r"\b([0-9]{6})\b", mail["html"])[1]
     result = client.post("/api/v1/auth/login/2fa", json={"challenge_token": login["challenge_token"], "code": code})
     assert result.status_code == 200
     return {"Authorization": f"Bearer {result.json()['access_token']}"}

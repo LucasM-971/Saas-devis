@@ -1,6 +1,7 @@
 import json
 from typing import Any, Literal, Optional
 
+from app.core.template_image import template_image
 from pydantic import BaseModel, Field, model_validator
 
 # Logo ≈ 1,5 Mo et fond A4 ≈ 4 Mo une fois encodés en base64 ; total borné.
@@ -43,6 +44,9 @@ class QuoteTemplateIn(BaseModel):
 
     @model_validator(mode="after")
     def _taille_totale(self) -> "QuoteTemplateIn":
+        for value in (self.logoDataUrl, self.backgroundImageUrl):
+            if value is not None and template_image(value) is None:
+                raise ValueError("Image invalide ou dimensions excessives")
         if len(json.dumps(self.model_dump(), ensure_ascii=False)) > MAX_TEMPLATE_CHARS:
             raise ValueError("Modèle de devis trop volumineux")
         return self

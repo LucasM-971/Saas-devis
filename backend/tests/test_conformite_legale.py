@@ -12,7 +12,7 @@ from tests.conftest import register
 def test_inscription_refusee_sans_acceptation_des_cgu(client):
     r = client.post(
         "/api/v1/auth/register",
-        json={"email": "x@acme.fr", "password": "motdepasse12!", "company_name": "Acme"},
+        json={"email": "x@acme.fr", "password": "motdepasse1234!", "company_name": "Acme"},
     )
     assert r.status_code == 422
     assert r.json()["code"] == 10009
@@ -114,7 +114,7 @@ def test_compte_bloque_apres_5_echecs(client):
         assert r.status_code == 401
     r = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "mauvais"})
     assert r.status_code == 429
-    recovered = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "motdepasse12!"})
+    recovered = client.post("/api/v1/auth/login", json={"email": "lock@acme.fr", "password": "motdepasse1234!"})
     assert recovered.status_code == 200 and recovered.json()["two_factor_required"]
     assert r.json()["code"] == 10010
 
@@ -163,10 +163,10 @@ def test_export_puis_suppression_entreprise(client, db_sessionmaker):
 
 def test_suppression_compte_seul_proprietaire_refusee_puis_ok(client):
     headers = register(client)
-    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=headers)
+    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse1234!"}, headers=headers)
     assert r.status_code == 409
     client.request("DELETE", "/api/v1/companies/current", json={"confirm": "Acme"}, headers=headers)
-    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=headers)
+    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse1234!"}, headers=headers)
     assert r.status_code == 204
 
 

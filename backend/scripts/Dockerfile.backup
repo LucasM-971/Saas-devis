@@ -1,0 +1,6 @@
+FROM golang:1.25 AS build
+RUN CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.2.1
+RUN CGO_ENABLED=0 go install filippo.io/age/cmd/age-keygen@v1.2.1
+FROM mysql:8.4
+COPY --from=build /go/bin/age /usr/local/bin/age
+COPY --from=build /go/bin/age-keygen /usr/local/bin/age-keygen

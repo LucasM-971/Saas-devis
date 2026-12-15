@@ -47,7 +47,7 @@ def test_suspension_et_restitution(client, db_sessionmaker):
 
 def test_cookie_et_deconnexion_par_appareil(client):
     register(client)
-    credentials = {"email": "alice@acme.fr", "password": "motdepasse12!"}
+    credentials = {"email": "alice@acme.fr", "password": "motdepasse1234!"}
     another_device = client.post("/api/v1/auth/login", json=credentials).json()["access_token"]
     browser = {"Origin": settings.frontend_url, "X-Session-Mode": "cookie"}
     login = client.post("/api/v1/auth/login", headers=browser, json=credentials)

@@ -5,8 +5,13 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from scripts.disposable import require_disposable
 from sqlalchemy.orm import close_all_sessions, sessionmaker
+
+# Les sessions ouvertes en dehors des dépendances FastAPI doivent aussi être isolées.
+TEST_URL = os.environ.get("TEST_DATABASE_URL", "mysql+pymysql://quottratest@127.0.0.1/quottratest")
+os.environ.update(DATABASE_URL=TEST_URL, SENTRY_DSN="", EMAIL_MODE="console")
 
 import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
 from app.config import settings
@@ -19,11 +24,6 @@ from app.services.chat_sessions import session_proof
 
 def chat_proof(public_id: str, uid: str) -> str:
     return session_proof(public_id, uid, int(time.time()) + 600)
-
-TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL", "mysql+pymysql://devis:devis@localhost:3306/devis_ai_test"
-)
-
 
 # Rate limit désactivé par défaut dans les tests
 @pytest.fixture(autouse=True)
@@ -64,9 +64,17 @@ def _cle_secrete_de_test(monkeypatch):
 # Délai d'attente de verrou court : un test qui laisse une transaction ouverte
 # fait échouer le nettoyage au lieu de bloquer toute la suite.
 def make_test_engine():
-    return create_engine(
+    engine = create_engine(
         TEST_URL, connect_args={"init_command": "SET SESSION lock_wait_timeout = 15"}
     )
+
+
+    @event.listens_for(engine, "engine_connect")
+    def check(connection):
+        require_disposable(connection, "test")
+        connection.rollback()
+
+    return engine
 
 
 # Les sessions ouvertes par un test (même en échec) tiennent des verrous de
@@ -80,11 +88,8 @@ def drop_test_tables(engine) -> None:
 
 @pytest.fixture
 def db_sessionmaker(monkeypatch):
-    try:
-        engine = make_test_engine()
-        engine.connect().close()
-    except Exception:
-        pytest.skip("MySQL de test indisponible")
+    engine = make_test_engine()
+    engine.connect().close()
 
     Base.metadata.create_all(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -118,7 +123,7 @@ def register(
 ) -> dict[str, str]:
     r = client.post(
         "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse12!", "company_name": company_name},
+        json={"accept_terms": True, "email": email, "password": "motdepasse1234!", "company_name": company_name},
     )
     assert r.status_code == 201, r.text
     headers = {"Authorization": f"Bearer {r.json()['access_token']}"}

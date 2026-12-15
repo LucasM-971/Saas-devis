@@ -54,7 +54,7 @@ def safe_send(*, to: str, subject: str, html: str) -> bool:
         send_email(to=to, subject=subject, html=html)
         return True
     except (EmailNotConfigured, smtplib.SMTPException, OSError):
-        logger.exception("Envoi d'e-mail impossible (%s)", subject)
+        logger.warning("notification: échec SMTP")
         return False
 
 
@@ -163,7 +163,7 @@ def two_factor_code_email(*, first_name: str | None, code: str, purpose: str) ->
         footer="Si vous n'avez rien demandé, quelqu'un connaît peut-être votre mot de passe : "
         "changez-le.",
     )
-    return f"{code} — votre code Quottra", body
+    return "Votre code Quottra", body
 
 
 def two_factor_status_email(*, first_name: str | None, enabled: bool) -> tuple[str, str]:
@@ -221,7 +221,7 @@ def activity_email(
         footer="Vous recevez cet e-mail car les notifications du journal d'activité sont "
         "activées dans Réglages › Notifications.",
     )
-    return f"{company_name} : {actor} {action} {target}", body
+    return "Activité de votre équipe — Quottra", body
 
 
 # --- Support -----------------------------------------------------------------
@@ -250,4 +250,4 @@ def contact_email(
         ],
         footer="Message envoyé depuis le formulaire de contact du dashboard. Répondez directement à cet e-mail.",
     )
-    return f"[Contact · {label}] {subject}", body
+    return "Demande de contact — Quottra", body

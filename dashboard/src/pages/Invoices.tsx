@@ -94,10 +94,11 @@ export default function Invoices() {
       <PageHeader
         title="Factures"
         action={
+          (activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
           <Button variant="secondary" onClick={() => setExporting(true)}>
             <FileSpreadsheet className="size-4" />
             Export comptable
-          </Button>
+          </Button>)
         }
       />
 
@@ -360,17 +361,26 @@ export default function Invoices() {
                             {invoice.sentAt ? 'Renvoyer' : 'Envoyer'}
                           </Button>
                         )}
-                        {cardPayment && invoice.status === 'emise' && invoice.paymentToken && (
+                        {cardPayment && invoice.status === 'emise' && (
                           <Button
                             size="sm"
                             variant="ghost"
                             title="Copier le lien de paiement par carte à envoyer au client"
                             aria-label={`Copier le lien de paiement de ${invoice.reference}`}
                             onClick={async () => {
-                              const url = `${window.location.origin}/payer/${invoice.paymentToken}`;
+                              let url: string;
+                              try {
+                                const link = await api.post<{ url: string }>(
+                                  `/api/v1/invoices/${invoice.id}/payment-link`, {},
+                                );
+                                url = link.url;
+                              } catch (error) {
+                                toast.error(userMessage(error));
+                                return;
+                              }
                               try {
                                 await navigator.clipboard.writeText(url);
-                                toast.success('Lien de paiement copié');
+                                toast.success('Lien copié pour 7 jours. Le précédent est invalidé.');
                               } catch {
                                 window.prompt('Lien de paiement par carte', url);
                               }

@@ -6,9 +6,12 @@ from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from sqlalchemy import select
 
-from app.api.deps import ActiveMembership, DbSession
+from fastapi import Depends
+from app.api.deps import require_recent_auth, ActiveMembership, DbSession
 from app.models import AuditLog
 from app.schemas.audit import AuditOut
+from app.services.export_cells import safe_cell as _safe_cell
+from app.services.permissions import require_admin
 
 router = APIRouter(prefix="/api/v1/audit", tags=["audit"])
 
@@ -54,6 +57,7 @@ def list_audit(
     limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(default=0, ge=0),
 ) -> list[AuditOut]:
+    require_admin(membership)
     logs = db.scalars(_company_logs(membership).limit(limit).offset(offset)).all()
     return [
         AuditOut(id=str(log.id), createdAt=log.created_at.date().isoformat(), **_display(log))
@@ -61,21 +65,16 @@ def list_audit(
     ]
 
 
-# Neutralise les cellules interprétées comme formules par Excel/LibreOffice :
-# la cible peut venir d'un visiteur du widget (nom de client, etc.).
-def _safe_cell(value: str) -> str:
-    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
-
-
 # Export CSV (séparateur « ; » et BOM UTF-8 : s'ouvre tel quel dans Excel en français).
 # Mêmes filtres que la page : type d'événement et recherche plein texte.
-@router.get("/export")
+@router.get("/export", dependencies=[Depends(require_recent_auth)])
 def export_audit(
     db: DbSession,
     membership: ActiveMembership,
     type: str | None = Query(default=None),
     q: str | None = Query(default=None, max_length=200),
 ) -> Response:
+    require_admin(membership)
     type_filter = type if type in EXPORT_TYPES else None
     needle = (q or "").strip().lower()
 

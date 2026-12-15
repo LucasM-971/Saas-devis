@@ -235,6 +235,7 @@ def test_deux_demandes_simultanees_conservent_un_seul_brouillon(env, monkeypatch
     with TestingSession() as db:
         quote, = db.scalars(select(Quote).where(Quote.company_id == company_id)).all()
         assert len(quote.lines) == 1
+        assert len(db.scalars(select(QuoteVersion).where(QuoteVersion.quote_id == quote.id)).all()) == 1
         assert {r.result().json()["quote"]["reference"] for r in results} == {quote.reference}
 
 

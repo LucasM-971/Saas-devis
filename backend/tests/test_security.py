@@ -19,9 +19,9 @@ def _b64(data: dict) -> str:
 
 
 def test_hash_verify_roundtrip():
-    h = hash_password("motdepasse12!")
-    assert h != "motdepasse12!"
-    assert verify_password("motdepasse12!", h)
+    h = hash_password("motdepasse1234!")
+    assert h != "motdepasse1234!"
+    assert verify_password("motdepasse1234!", h)
     assert not verify_password("mauvais", h)
 
 

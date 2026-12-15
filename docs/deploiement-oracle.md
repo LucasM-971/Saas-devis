@@ -151,17 +151,24 @@ existants. Le dossier de projet Compose reste `DEPLOY_PATH`.
 
 ## Sauvegardes hors serveur
 
-Le service vérifie le flux chiffré avant de publier le fichier dans `./backups`.
-Un échec de dump conserve les copies précédentes. Configurer un transfert régulier
-des fichiers `devis_ai-*.sql.gz.enc` vers un stockage hors VPS et surveiller la date
-de la dernière copie. Conserver une copie de la phrase de chiffrement dans un
-gestionnaire de secrets distinct de ce stockage.
+Générer une identité avec `age-keygen` sur l’hôte isolé. Conserver la clé privée
+dans un coffre indépendant et ne fournir au serveur que le destinataire public
+`BACKUP_AGE_RECIPIENT`. Le dump utilise SELECT et SHOW VIEW sans tablespaces,
+GTID exportés, routines ni déclencheurs. Inventorier ces objets avant activation.
+Si la cible en contient, suspendre la bascule et adapter la sauvegarde.
 
-Vérifier régulièrement une restauration sur un MySQL isolé. Déchiffrer une
-copie, la décompresser, puis l’importer dans une base de test vide avec les mêmes
-paramètres MySQL que la production. Vérifier les migrations et la lecture d’un
-échantillon de devis et de factures. Le service Compose ne configure aucun
-fournisseur de stockage distant.
+Transférer les fichiers `devis_ai-*.sql.gz.age` sur un stockage indépendant.
+Alerter sur arrêt, redémarrage ou état unhealthy du service et sur l’âge de la
+copie distante. Le seuil local proposé de 1 560 minutes reste à valider.
+Configurer séparément le transfert et la supervision distante.
+
+Sur une cible vierge isolée, placer TMPDIR sur un volume chiffré puis exécuter
+`BACKUP_IDENTITY=/coffre/identite backend/scripts/verify_backup.sh copie.age > reprise.sql`.
+N’importer le fichier qu’après succès complet. Comparer les lignes et empreintes
+des documents, puis vérifier leur lecture avec les clés applicatives restaurées.
+Pour les anciennes copies CBC, conserver le lecteur OpenSSL hors ligne dans
+l’ancienne révision bcec3a4 et vérifier une empreinte de confiance indépendante.
+Ne jamais envoyer le flux déchiffré directement à MySQL.
 
 ## Mise à niveau des accès et documents
 

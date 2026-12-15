@@ -74,6 +74,8 @@ def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
     # Lecture seule quel que soit le rôle : ni création d'entreprise, ni suppression
     # du compte, ni déconnexion globale, ni envoi d'e-mail, ni appel à l'IA.
+    if settings.environment == "prod" and is_demo_account(user):
+        raise HTTPException(403, "Démo indisponible")
     if request.method not in SAFE_METHODS and is_demo_account(user) and request.url.path != "/api/v1/auth/logout":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte de démonstration en lecture seule")
     request.state.two_factor_verified = claims.get("mfa") is True
@@ -132,3 +134,11 @@ def require_manager(membership: ActiveMembership) -> Membership:
 
 
 ManagerMembership = Annotated[Membership, Depends(require_manager)]
+
+
+def require_recent_auth(request: Request, user: CurrentUser) -> None:
+    age = datetime.now(UTC).timestamp() - request.state.authenticated_at
+    if not 0 <= age < settings.privileged_session_minutes * 60 or (
+        user.two_factor_enabled and not request.state.two_factor_verified
+    ):
+        raise HTTPException(403, "Une nouvelle authentification est nécessaire")

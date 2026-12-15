@@ -19,6 +19,7 @@ export default defineConfig(({ command, mode }) => {
     );
   }
   return {
+    build: { sourcemap: process.env.VITE_SENTRY_RELEASE ? 'hidden' : false },
     plugins: [
       react(),
       tailwindcss(),

@@ -23,12 +23,12 @@ def sent(monkeypatch):
     return box
 
 
-def _login(client, email="alice@acme.fr", password="motdepasse12!"):
+def _login(client, email="alice@acme.fr", password="motdepasse1234!"):
     return client.post("/api/v1/auth/login", json={"email": email, "password": password})
 
 
 def _code(mail: dict) -> str:
-    return re.search(r"\b(\d{6})\b", mail["subject"]).group(1)
+    return re.search(r"\b(\d{6})\b", mail["html"]).group(1)
 
 
 def test_inscription_envoie_un_mail_de_bienvenue(client, sent):
@@ -77,7 +77,7 @@ def test_a2f_activation_puis_connexion_par_code(client, sent):
     r = client.post("/api/v1/auth/login/2fa", json={"challenge_token": body["challenge_token"], "code": code})
     assert r.status_code == 400
 
-    r = client.post("/api/v1/auth/2fa/disable", json={"password": "motdepasse12!"}, headers=headers)
+    r = client.post("/api/v1/auth/2fa/disable", json={"password": "motdepasse1234!"}, headers=headers)
     assert r.status_code == 204
     assert _login(client).json()["access_token"]
 
@@ -145,7 +145,7 @@ def test_changement_email_par_code_envoye_a_la_nouvelle_adresse(client, sent):
                     json={"new_email": "bob@acme.fr", "password": "mauvais!"})
     assert r.status_code == 422
     r = client.post("/api/v1/auth/email/change", headers=headers,
-                    json={"new_email": "Bob@Acme.fr", "password": "motdepasse12!"})
+                    json={"new_email": "Bob@Acme.fr", "password": "motdepasse1234!"})
     assert r.status_code == 200, r.text
     challenge = r.json()["challenge_token"]
     assert sent[-1]["to"] == "bob@acme.fr"
@@ -170,5 +170,73 @@ def test_changement_email_refuse_une_adresse_deja_prise(client, sent):
     register(client, email="bob@acme.fr", company_name="Bob")
     headers = register(client)
     r = client.post("/api/v1/auth/email/change", headers=headers,
-                    json={"new_email": "bob@acme.fr", "password": "motdepasse12!"})
+                    json={"new_email": "bob@acme.fr", "password": "motdepasse1234!"})
     assert r.status_code == 409
+
+
+def test_retour_adresse_ne_reactive_pas_les_liens(client, sent):
+    headers = register(client)
+    root = "/api/v1/auth/"
+    original = "alice@acme.fr"
+
+    def link():
+        assert client.post(root + "forgot-password", json={"email": original}).status_code == 204
+        return sent[-1]["html"].split("/reset-password#token=")[1].split('"')[0]
+
+    old = link()
+    for address in ("bob@acme.fr", original):
+        challenge = client.post(root + "email/change", headers=headers, json={
+            "new_email": address, "password": "motdepasse1234!",
+        }).json()
+        code = _code(sent[-1])
+        assert code not in sent[-1]["subject"]
+        assert client.post(root + "email/confirm", headers=headers,
+                           json={**challenge, "code": code}).status_code == 204
+        headers = {"Authorization": "Bearer " + _login(client, address).json()["access_token"]}
+        assert client.post(root + "reset-password/check", json={"token": old}).status_code == 400
+    fresh = link()
+    for token, expected in ((old, 400), (fresh, 204), (fresh, 400)):
+        assert client.post(root + "reset-password", json={
+            "token": token, "password": "mot-de-passe-nouveau!",
+        }).status_code == expected
+
+
+@pytest.mark.parametrize("first", ["forgot", "confirm"])
+def test_course_changement_et_recuperation(client, sent, db_sessionmaker, first):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from sqlalchemy import event
+    from app.models import User
+
+    headers = register(client)
+    root = "/api/v1/auth/"
+    challenge = client.post(root+"email/change", headers=headers, json={
+        "new_email": "bob@acme.fr", "password": "motdepasse1234!",
+    }).json()
+    code = _code(sent[-1])
+    locked, release = Event(), Event()
+
+    def hold(session, *_):
+        relevant = (any(isinstance(x, PasswordResetToken) for x in session.new)
+                    if first == "forgot" else any(isinstance(x, User) for x in session.dirty))
+        if relevant:
+            locked.set()
+            assert release.wait(10)
+
+    event.listen(db_sessionmaker, "before_flush", hold)
+    actions = {
+        "forgot": lambda: client.post(root+"forgot-password", json={"email": "alice@acme.fr"}),
+        "confirm": lambda: client.post(root+"email/confirm", headers=headers, json={**challenge, "code": code}),
+    }
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(actions.pop(first))
+        try:
+            assert locked.wait(10)
+            b = pool.submit(next(iter(actions.values())))
+        finally:
+            release.set()
+        assert a.result().status_code == b.result().status_code == 204
+    links = [m["html"].split("#token=")[1].split('"')[0] for m in sent if "/reset-password#token=" in m["html"]]
+    assert len(links) == int(first == "forgot")
+    for link in links:
+        assert client.post(root+"reset-password/check", json={"token": link}).status_code == 400

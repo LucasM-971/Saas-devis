@@ -10,6 +10,7 @@ import re
 from decimal import Decimal
 from io import BytesIO
 
+from app.core.template_image import template_image as _image
 from app.models import Company, Quote
 from app.services.pricing_engine import compute_discount, compute_vat_breakdown
 
@@ -52,11 +53,7 @@ def _esc(value: object) -> str:
 
 _HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}){1,2}$")
 # Images du modèle : data URL raster uniquement (ni SVG, ni URL distante).
-_IMAGE_DATA_URL = re.compile(r"^data:image/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+=*$")
 
-
-def _image(value: object) -> str | None:
-    return value if isinstance(value, str) and _IMAGE_DATA_URL.match(value) else None
 
 
 def _template_css(template: dict) -> str:

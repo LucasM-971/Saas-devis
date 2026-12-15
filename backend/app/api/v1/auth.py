@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, select
 
-from app.api.deps import CurrentUser, DbSession, is_demo_account
+from app.api.deps import require_recent_auth, CurrentUser, DbSession, is_demo_account
 from app.api.v1.admin import is_superadmin
 from app.api.v1.companies import serialize_company
 from app.config import settings
@@ -93,7 +93,7 @@ def _send_verification_email(user: User) -> None:
             html=render_template("verify_email.html", verify_url=verify_url),
         )
     except (EmailNotConfigured, smtplib.SMTPException, OSError):
-        logger.exception("Envoi de l'e-mail de vérification impossible (user %s)", user.id)
+        logger.warning("Envoi de l'e-mail de vérification impossible (user %s)", user.id)
 
 
 def _user_out(db: DbSession, user: User, request: Request) -> UserOut:
@@ -167,7 +167,7 @@ def register(payload: RegisterIn, db: DbSession, request: Request, response: Res
     try:
         send_email(to=user.email, subject=subject, html=html)
     except (EmailNotConfigured, smtplib.SMTPException, OSError):
-        logger.exception("Envoi de l'e-mail de bienvenue impossible (user %s)", user.id)
+        logger.warning("Envoi de l'e-mail de bienvenue impossible (user %s)", user.id)
 
     return open_session(db, user, request, response)
 
@@ -309,7 +309,7 @@ def login(payload: LoginIn, request: Request, response: Response, db: DbSession)
     browser_session_requested(request)
     user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+    if user is None or not user.is_active or (settings.environment == "prod" and is_demo_account(user)) or not verify_password(payload.password, user.password_hash):
         # Pas de blocage pour le compte démo : son mot de passe est public, le bloquer
         # ne protégerait rien et couperait la démo pour tout le monde.
         if user is not None and not is_demo_account(user):
@@ -461,6 +461,7 @@ def email_change_confirm(
         db.commit()
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette adresse est déjà utilisée par un autre compte.")
     old_email, first_name = user.email, user.first_name
+    user.recovery_version += 1
     user.email = new_email
     user.email_verified_at = _now()
     # Les autres défis en attente (envoyés à l'ancienne adresse) deviennent caducs.
@@ -479,7 +480,7 @@ class ForgotPasswordIn(BaseModel):
 
 class ResetPasswordIn(BaseModel):
     token: str = Field(max_length=64)
-    # Même règle qu'à l'inscription (8 caractères dont un spécial).
+    # Même règle qu'à l'inscription (15 caractères dont un spécial).
     password: NewPassword
 
 
@@ -498,14 +499,16 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
         check_rate_limit(RESET_EMAIL_LIMITER, payload.email.casefold())
     except HTTPException:
         return
-    user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
-    if user is None or not user.is_active:
+    user = db.scalar(select(User).where(User.email == payload.email).with_for_update()
+                     .execution_options(populate_existing=True))
+    if user is None or not user.is_active or user.email.casefold() != payload.email.casefold():
         return
 
     token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     db.add(
         PasswordResetToken(
+            recovery_version=user.recovery_version,
             user_id=user.id,
             token_hash=_hash_token(token),
             created_at=now,
@@ -523,7 +526,7 @@ def forgot_password(payload: ForgotPasswordIn, db: DbSession) -> None:
         )
     except (EmailNotConfigured, smtplib.SMTPException, OSError):
         # Toujours 204 : une erreur ici trahirait l'existence du compte.
-        logger.exception("Envoi de l'e-mail de réinitialisation impossible")
+        logger.warning("Envoi de l'e-mail de réinitialisation impossible")
 
 
 def _valid_reset_entry(
@@ -536,6 +539,7 @@ def _valid_reset_entry(
     if (
         entry is None
         or entry.used_at is not None
+        or entry.recovery_version is None
         or min(entry.expires_at, entry.created_at + RESET_TOKEN_TTL) <= now
     ):
         raise HTTPException(
@@ -551,7 +555,10 @@ def _valid_reset_entry(
     dependencies=[_auth_rate_limit],
 )
 def check_reset_token(payload: ResetTokenIn, db: DbSession) -> None:
-    _valid_reset_entry(db, payload.token, _now())
+    entry = _valid_reset_entry(db, payload.token, _now())
+    user = db.get(User, entry.user_id)
+    if not user or not user.is_active or entry.recovery_version != user.recovery_version:
+        raise HTTPException(400, "Lien invalide ou expiré : refaites une demande.")
 
 
 @router.post(
@@ -567,7 +574,10 @@ def reset_password(payload: ResetPasswordIn, db: DbSession) -> None:
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lien invalide ou expiré")
     now = _now()
-    _valid_reset_entry(db, payload.token, now, lock=True)
+    entry = _valid_reset_entry(db, payload.token, now, lock=True)
+    if entry.recovery_version != user.recovery_version:
+        raise HTTPException(400, "Lien invalide ou expiré : refaites une demande.")
+    user.recovery_version += 1
     user.password_hash = password_hash
     user.failed_logins = 0
     user.locked_until = None
@@ -617,8 +627,10 @@ class AccountDeleteIn(BaseModel):
 
 # Effacement du compte (RGPD art. 17). Refusé si l'utilisateur est le seul
 # propriétaire d'une entreprise : il doit d'abord la supprimer ou transmettre la propriété.
-@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_recent_auth)])
 def delete_me(payload: AccountDeleteIn, user: CurrentUser, db: DbSession) -> None:
+    if settings.environment == "prod":
+        raise HTTPException(409, "Suppression définitive suspendue")
     if not verify_password(payload.password, user.password_hash):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Confirmation invalide")
     owned = db.scalars(

@@ -351,7 +351,7 @@ def test_facture_figee_apres_changement_des_paiements(client, db_sessionmaker, m
     import app.services.invoice_mailer as invoice_mailer
 
     headers = register(client)
-    password = {"paymentPassword": "motdepasse12!"}
+    password = {"paymentPassword": "motdepasse1234!"}
     settings_url = "/api/v1/companies/current"
     original = "https://paiement.example.fr/original"
     replacement = "https://paiement.example.fr/nouveau"
@@ -378,11 +378,11 @@ def test_facture_figee_apres_changement_des_paiements(client, db_sessionmaker, m
 def test_une_facture_historique_exige_son_original(client, db_sessionmaker, monkeypatch):
     from app.models import Invoice
 
-    _fake_envoi_facture(monkeypatch)
     headers = register(client)
     invoice = _facture_emise(client, headers, db_sessionmaker)
     with db_sessionmaker() as db:
         historical_invoice = db.get(Invoice, int(invoice["id"]))
+        original = historical_invoice.document_pdf
         historical_invoice.document_pdf = None
         historical_invoice.document_snapshot = None
         db.commit()
@@ -391,12 +391,16 @@ def test_une_facture_historique_exige_son_original(client, db_sessionmaker, monk
     assert client.post(f"{path}/send", headers=headers, json={}).status_code == 409
 
     archive_path = f"/api/v1/invoices/archive/{invoice['id']}"
-    original = b"%PDF-1.7 document original\n%%EOF\n"
+    from types import SimpleNamespace
+    monkeypatch.setattr("app.services.archive_check.subprocess.run", lambda *a, **kw: SimpleNamespace(returncode=2))
     files = {"file": ("original.pdf", original, "application/pdf")}
     assert client.post(archive_path, headers=headers, data={"password": "invalide"}, files=files).status_code == 422
-    assert client.post(archive_path, headers=headers, data={"password": "motdepasse12!"}, files=files).status_code == 200
+    assert client.post(archive_path, headers=headers, data={"password": "motdepasse1234!"}, files=files).status_code == 503
+    assert client.get(f"{path}/pdf", headers=headers).status_code == 409
+    monkeypatch.setattr("app.services.archive_check.subprocess.run", lambda *a, **kw: SimpleNamespace(returncode=0))
+    assert client.post(archive_path, headers=headers, data={"password": "motdepasse1234!"}, files=files).status_code == 200
     assert client.get(f"{path}/pdf", headers=headers).content == original
-    assert client.post(archive_path, headers=headers, data={"password": "motdepasse12!"}, files=files).status_code == 409
+    assert client.post(archive_path, headers=headers, data={"password": "motdepasse1234!"}, files=files).status_code == 409
 
 
 def test_envoi_facture_refus(client, db_sessionmaker, monkeypatch):

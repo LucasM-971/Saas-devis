@@ -2,7 +2,7 @@ import { Check, Circle } from 'lucide-react';
 
 // Mêmes règles que passwordSchema (lib/validation/auth.ts) et le backend.
 const RULES = [
-  { label: 'Au moins 8 caractères', test: (p: string) => p.length >= 8 },
+  { label: 'Au moins 15 caractères', test: (p: string) => Array.from(p).length >= 15 },
   {
     label: 'Au moins un caractère spécial (!, ?, @, #…)',
     test: (p: string) => /[^\p{L}\p{N}\s]/u.test(p),

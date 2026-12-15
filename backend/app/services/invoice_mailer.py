@@ -105,7 +105,7 @@ def send_invoice_email(
         title = "Rappel : " + title[0].lower() + title[1:]
     send_email(
         to=to,
-        subject=f"{title} {invoice.reference} — {company_name}",
+        subject=f"{title} — Quottra",
         html=html,
         attachments=[(f"{'avoir' if is_credit else 'facture'}-{invoice.reference}.pdf", pdf, "application/pdf")],
         reply_to=reply_to,

@@ -48,7 +48,7 @@ def test_invitation_puis_acceptation_nouveau_compte(client, emails):
     # L'invité crée son compte et ouvre une session sur l'espace Acme.
     r = client.post(
         "/api/v1/invitations/accept",
-        json={"token": token, "password": "motdepasse12!", "first_name": "Karim"},
+        json={"token": token, "password": "motdepasse1234!", "first_name": "Karim"},
     )
     assert r.status_code == 200
     invited_headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
@@ -77,7 +77,7 @@ def test_acceptation_compte_existant_verifie_le_mot_de_passe(client, emails):
     r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "mauvais-mdp"})
     assert r.status_code == 401
 
-    r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12!"})
+    r = client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse1234!"})
     assert r.status_code == 200
     bob_headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
     me = client.get("/api/v1/auth/me", headers=bob_headers).json()
@@ -98,7 +98,7 @@ def test_revocation_invalide_le_lien(client, emails):
 
     assert client.post("/api/v1/invitations/lookup", json={"token": token}).status_code == 400
     assert (
-        client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse12!"}).status_code
+        client.post("/api/v1/invitations/accept", json={"token": token, "password": "motdepasse1234!"}).status_code
         == 400
     )
 
@@ -158,7 +158,8 @@ def test_acceptation_compte_existant_demande_le_code_a2f(client, emails, monkeyp
     codes = []
 
     def capture_code(**mail):
-        candidate = mail["subject"].split()[0]
+        import re
+        candidate = next(iter(re.findall(r">([0-9]{6})<", mail["html"])), "")
         if len(candidate) == 6 and candidate.isdecimal():
             codes.append(candidate)
         return True
@@ -176,7 +177,7 @@ def test_acceptation_compte_existant_demande_le_code_a2f(client, emails, monkeyp
     ).status_code == 201
     accepted = client.post(
         "/api/v1/invitations/accept",
-        json={"token": _token_from(emails[0]), "password": "motdepasse12!"},
+        json={"token": _token_from(emails[0]), "password": "motdepasse1234!"},
     )
     assert accepted.status_code == 200
     challenge = accepted.json()

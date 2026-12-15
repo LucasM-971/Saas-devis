@@ -65,14 +65,7 @@ def send_email(
     if reply_to and "@" not in parseaddr(reply_to)[1]:
         reply_to = None
     if settings.email_mode == "console":
-        joined = ", ".join(
-            f"{name} ({len(content)} o, {mimetype})" for name, content, mimetype in attachments or []
-        )
-        logger.info(
-            "EMAIL (console) → %s | %s%s%s\n%s",
-            to, subject, f" | PJ : {joined}" if joined else "",
-            f" | Reply-To : {reply_to}" if reply_to else "", html,
-        )
+        logger.info("Envoi simulé (console)")
         return
 
     if not settings.smtp_host:

@@ -11,7 +11,8 @@ from sqlalchemy import select
 from app.api.deps import ActiveMembership, DbSession
 from app.models import Company, RecurringInvoice
 from app.services import audit_service
-from app.services.permissions import require_writer
+from app.models import User
+from app.services.permissions import authorize_sender, sender_active, require_writer
 from app.services.recurring_invoices import issue_invoice
 
 router = APIRouter(prefix="/api/v1/recurring-invoices", tags=["invoices"])
@@ -106,6 +107,8 @@ def create_recurring(body: RecurringIn, db: DbSession, membership: ActiveMembers
     if body.nextOn < date.today():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La première émission ne peut pas être passée")
     r = RecurringInvoice(company_id=membership.company_id, created_by=membership.user_id)
+    if body.active:
+        authorize_sender(r, db.get(User, membership.user_id))
     _apply(r, body)
     db.add(r)
     db.flush()
@@ -121,6 +124,8 @@ def create_recurring(body: RecurringIn, db: DbSession, membership: ActiveMembers
 def update_recurring(rid: int, body: RecurringIn, db: DbSession, membership: ActiveMembership) -> RecurringOut:
     require_writer(membership)
     r = _get(db, rid, membership.company_id)
+    if body.active:
+        authorize_sender(r, db.get(User, membership.user_id))
     _apply(r, body)
     audit_service.record(
         db, company_id=membership.company_id, type_="quote", actor_user_id=membership.user_id,
@@ -149,7 +154,7 @@ def issue_now(rid: int, db: DbSession, membership: ActiveMembership) -> dict:
     require_writer(membership)
     company = db.get(Company, membership.company_id, with_for_update=True)
     r = _get(db, rid, membership.company_id)
-    if not r.active:
+    if not r.active or not sender_active(db, r):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette facture récurrente est en pause")
     from app.services.recurring_invoices import add_period
 

@@ -19,10 +19,13 @@ WORKDIR /app
 ENV PYTHONPATH=/app PYTHONUNBUFFERED=1
 
 # Une install ratée doit faire échouer le build
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
-COPY . .
+COPY app ./app
+COPY alembic ./alembic
+COPY alembic.ini entrypoint.sh ./
+COPY scripts/purge_donnees.py scripts/factures_recurrentes.py scripts/relancer_factures.py ./scripts/
 
 # L'API n'a aucune raison de tourner root dans le conteneur.
 RUN useradd --create-home appuser && chown -R appuser:appuser /app

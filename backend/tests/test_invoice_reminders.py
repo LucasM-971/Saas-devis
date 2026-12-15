@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 import app.services.invoice_reminders as reminders
-from app.models import Company, Invoice, Quote
+from app.models import Company, Invoice, Quote, User, Membership
 from app.services.invoice_reminders import send_due_reminders
 
 TODAY = date(2026, 12, 11)
@@ -34,7 +34,12 @@ def _setup(db, *, enabled=True, due_days_ago=4, email="client@example.fr", statu
                   discount_value=Decimal(0), status="accepted")
     db.add(quote)
     db.flush()
-    invoice = Invoice(company_id=company.id, quote_id=quote.id, reference="FAC-2026-0001",
+    user = User(email="sender@example.fr", password_hash="dummy", email_verified_at=datetime.now())
+    db.add(user)
+    db.flush()
+    db.add(Membership(user_id=user.id, company_id=company.id, role="owner"))
+    invoice = Invoice(sender_id=user.id, sender_version=user.recovery_version,
+                      sent_at=datetime.now(), sent_to=email, company_id=company.id, quote_id=quote.id, reference="FAC-2026-0001",
                       kind="final", status=status, amount=Decimal(1200),
                       issued_on=TODAY - timedelta(days=30),
                       due_on=TODAY - timedelta(days=due_days_ago),
@@ -125,5 +130,24 @@ def test_email_de_relance_rendu(monkeypatch):
                       "company_name": "Acme", "payment_lines": [], "payment_link": None,
                   })
     mailer.send_invoice_email(inv, to="c@example.fr", reminder=True)
-    assert captured["subject"].startswith("Rappel : votre facture FAC-2026-0001")
+    assert captured["subject"].startswith("Rappel : votre facture — Quottra")
     assert "01/12/2026" in captured["html"] and "reste à régler" in captured["html"]
+
+
+@pytest.mark.parametrize("reason", ["suspended", "viewer", "unverified", "no_delivery"])
+def test_refus_relance(db_sessionmaker, sent, reason):
+    from sqlalchemy import select
+    with db_sessionmaker() as db:
+        invoice = db.get(Invoice, _setup(db))
+        member = db.scalar(select(Membership).where(Membership.user_id == invoice.sender_id))
+        if reason == "suspended":
+            member.status = "suspended"
+        elif reason == "viewer":
+            member.role = "viewer"
+        elif reason == "unverified":
+            db.get(User, invoice.sender_id).email_verified_at = None
+        else:
+            invoice.sent_at = None
+        db.commit()
+        assert send_due_reminders(db, today=TODAY).sent == []
+        assert not sent

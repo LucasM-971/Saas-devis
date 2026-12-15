@@ -55,6 +55,7 @@ cleanup() {
 trap cleanup EXIT
 
 compose "$release" "$image" --profile maintenance config -q
+compose "$release" "$image" build backup
 compose "$release" "$image" pull backend caddy
 compose "$release" "$image" run -T --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
 compose "$release" "$image" up -d --wait db
