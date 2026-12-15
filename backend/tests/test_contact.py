@@ -13,7 +13,7 @@ def test_contact_envoie_au_support(client, monkeypatch):
     monkeypatch.setattr(contact_api, "send_email", lambda **kw: sent.append(kw))
     headers = register(client)
 
-    r = client.post("/api/v1/contact", json=BODY, headers=headers)
+    r = client.post("/api/v1/contact", data=BODY, headers=headers)
 
     assert r.status_code == 204, r.text
     assert len(sent) == 1
@@ -24,14 +24,14 @@ def test_contact_envoie_au_support(client, monkeypatch):
 
 
 def test_contact_exige_une_connexion(client):
-    assert client.post("/api/v1/contact", json=BODY).status_code == 401
+    assert client.post("/api/v1/contact", data=BODY).status_code == 401
 
 
 def test_contact_valide_le_message(client, monkeypatch):
     monkeypatch.setattr(contact_api, "send_email", lambda **kw: None)
     headers = register(client)
-    assert client.post("/api/v1/contact", json={**BODY, "message": "court"}, headers=headers).status_code == 422
-    assert client.post("/api/v1/contact", json={**BODY, "topic": "x"}, headers=headers).status_code == 422
+    assert client.post("/api/v1/contact", data={**BODY, "message": "court"}, headers=headers).status_code == 422
+    assert client.post("/api/v1/contact", data={**BODY, "topic": "x"}, headers=headers).status_code == 422
 
 
 def test_contact_limite_le_debit(client, monkeypatch):
@@ -39,5 +39,38 @@ def test_contact_limite_le_debit(client, monkeypatch):
     headers = register(client)
     monkeypatch.setattr(settings, "rate_limit_enabled", True)
     reset_all_limiters()
-    codes = [client.post("/api/v1/contact", json=BODY, headers=headers).status_code for _ in range(6)]
+    codes = [client.post("/api/v1/contact", data=BODY, headers=headers).status_code for _ in range(6)]
     assert codes == [204] * 5 + [429]
+
+
+def test_contact_joint_images_pdf_videos(client, monkeypatch):
+    sent: list[dict] = []
+    monkeypatch.setattr(contact_api, "send_email", lambda **kw: sent.append(kw))
+    headers = register(client)
+    files = [
+        ("files", ("capture.png", b"\x89PNG data", "image/png")),
+        ("files", ("devis.pdf", b"%PDF-1.4", "application/pdf")),
+        ("files", ("bug.mp4", b"video", "video/mp4")),
+    ]
+
+    r = client.post("/api/v1/contact", data=BODY, files=files, headers=headers)
+
+    assert r.status_code == 204, r.text
+    assert [a[0] for a in sent[0]["attachments"]] == ["capture.png", "devis.pdf", "bug.mp4"]
+
+
+def test_contact_refuse_les_autres_formats(client, monkeypatch):
+    monkeypatch.setattr(contact_api, "send_email", lambda **kw: None)
+    headers = register(client)
+    files = [("files", ("script.exe", b"MZ", "application/octet-stream"))]
+    assert client.post("/api/v1/contact", data=BODY, files=files, headers=headers).status_code == 400
+
+
+def test_contact_limite_le_poids_et_le_nombre(client, monkeypatch):
+    monkeypatch.setattr(contact_api, "send_email", lambda **kw: None)
+    monkeypatch.setattr(contact_api, "MAX_ATTACHMENTS_BYTES", 10)
+    headers = register(client)
+    lourd = [("files", ("a.png", b"x" * 11, "image/png"))]
+    assert client.post("/api/v1/contact", data=BODY, files=lourd, headers=headers).status_code == 413
+    trop = [("files", (f"{i}.png", b"x", "image/png")) for i in range(6)]
+    assert client.post("/api/v1/contact", data=BODY, files=trop, headers=headers).status_code == 400

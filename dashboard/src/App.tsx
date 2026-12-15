@@ -27,6 +27,9 @@ import Leads from '@/pages/Leads';
 import Members from '@/pages/Members';
 import Audit from '@/pages/Audit';
 import Settings from '@/pages/Settings';
+import Company from '@/pages/Company';
+import Catalog from '@/pages/Catalog';
+import Zone from '@/pages/Zone';
 import Subscription from '@/pages/Subscription';
 import ChatAI from '@/pages/ChatAI';
 import Admin from '@/pages/Admin';
@@ -85,6 +88,9 @@ export default function App() {
               <Route path="audit" element={<Audit />} />
               <Route path="chat" element={<ChatAI />} />
               <Route path="subscription" element={<Subscription />} />
+              <Route path="entreprise" element={<Company />} />
+              <Route path="catalogue" element={<Catalog />} />
+              <Route path="zone" element={<Zone />} />
               <Route path="settings" element={<Settings />} />
               <Route path="contact" element={<Contact />} />
               <Route path="admin" element={<Admin />} />

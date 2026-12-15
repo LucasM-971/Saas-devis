@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StripeConnectSettings } from '@/components/StripeConnectSettings';
 import type { Company, PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Bell,
-  Building2,
   Check,
-  MapPin,
-  ClipboardList,
   Plus,
   Trash2,
   UserRound,
@@ -22,7 +18,6 @@ import { CustomActivityField } from '@/components/CustomActivityField';
 import { TradePicker } from '@/components/TradePicker';
 import { TwoFactorSettings } from '@/components/TwoFactorSettings';
 import { EmailChangeSettings } from '@/components/EmailChangeSettings';
-import { ZoneEditor } from '@/components/ZoneEditor';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Field } from '@/components/ui/Field';
@@ -46,9 +41,6 @@ import {
 
 const TABS: Tab[] = [
   { id: 'profil', label: 'Profil', icon: UserRound },
-  { id: 'entreprise', label: 'Entreprise', icon: Building2 },
-  { id: 'catalogue', label: 'Catalogue', icon: ClipboardList },
-  { id: 'zone', label: 'Secteur d’action ou lieux', icon: MapPin },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'donnees', label: 'Données', icon: Trash2 },
 ];
@@ -86,19 +78,6 @@ export default function Settings() {
           <EmailChangeSettings />
           <TwoFactorSettings />
         </div>
-      )}
-      {tab === 'entreprise' && (
-        <div className="flex flex-col gap-6">
-          <CompanySection key={companyKey} />
-          <StripeConnectSettings key={`s-${companyKey}`} />
-        </div>
-      )}
-      {tab === 'catalogue' && <CatalogSection key={companyKey} />}
-      {tab === 'zone' && (
-        <Card key={`z-${companyKey}`}>
-          <CardHeader title="Zone d’intervention" />
-          <ZoneEditor />
-        </Card>
       )}
       {tab === 'notifications' && <NotificationsSection />}
       {tab === 'donnees' && <DataSection key={`d-${companyKey}`} />}
@@ -191,7 +170,7 @@ const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
   { id: 'lien', label: 'Paiement en ligne (lien)' },
 ];
 
-function CompanySection() {
+export function CompanySection() {
   const { activeMembership, refreshSession } = useAuth();
   const [paymentPassword, setPaymentPassword] = useState('');
   const { data: paymentSettings, refetch } = useApi<Company>('/api/v1/companies/current');
@@ -479,7 +458,7 @@ function CompanySection() {
 }
 
 // Choix des métiers et grille tarifaire.
-function CatalogSection() {
+export function CatalogSection() {
   const { activeMembership, refreshSession } = useAuth();
   const company = activeMembership?.company;
   // Repli sur `metier` pour les sessions enregistrées avant le multi-métiers.

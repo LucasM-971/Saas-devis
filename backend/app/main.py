@@ -75,6 +75,7 @@ app.add_middleware(
         (f"{quotes.router.prefix}/import", quotes.MAX_IMPORT_BYTES + MIB // 4),
         (f"{invoices.router.prefix}/archive/", invoices.MAX_ARCHIVE_BYTES + MIB // 4),
         ("/api/v1/chat/photo", 5 * MIB + MIB // 4),
+        (contact.router.prefix, contact.MAX_ATTACHMENTS_BYTES + MIB // 4),
     ),
 )
 
