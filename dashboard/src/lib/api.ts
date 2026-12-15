@@ -216,6 +216,18 @@ async function upload<T>(
   return res.status === 204 ? (null as T) : ((await res.json()) as T);
 }
 
+// Envoi d'un formulaire multipart déjà construit (plusieurs fichiers…).
+async function postForm<T>(path: string, form: FormData): Promise<T> {
+  const res = await send(`${BASE_URL}${path}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    credentials: 'include',
+    body: form,
+  });
+  if (!res.ok) throw await toApiError(res);
+  return res.status === 204 ? (null as T) : ((await res.json()) as T);
+}
+
 // Téléchargement authentifié d'un fichier renvoyé par l'API (export CSV…).
 async function download(path: string, filename: string, body?: unknown): Promise<void> {
   const res = await send(`${BASE_URL}${path}`, body === undefined
@@ -244,6 +256,7 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T = null>(path: string, body?: unknown) => request<T>('DELETE', path, body),
   upload,
+  postForm,
   download,
   blobUrl,
 };

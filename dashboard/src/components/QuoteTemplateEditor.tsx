@@ -351,7 +351,7 @@ export function QuoteTemplateEditor() {
               {!hasLegalInfo && (
                 <p className="text-xs text-slate-500">
                   À compléter dans{' '}
-                  <Link to="/dashboard/settings?tab=entreprise" className="font-medium text-slate-700 underline">
+                  <Link to="/dashboard/entreprise" className="font-medium text-slate-700 underline">
                     Réglages › Entreprise
                   </Link>
                 </p>
