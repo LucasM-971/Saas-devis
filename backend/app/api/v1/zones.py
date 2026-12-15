@@ -36,7 +36,7 @@ class ZoneIn(BaseModel):
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
     radiusKm: float | None = Field(default=None, gt=0, le=500)
-    # Ou une zone saisie : commune (INSEE), département, pays (« FR »).
+    # Ou une zone saisie : commune (INSEE), département, région, pays (« FR »).
     areaType: str | None = Field(default=None, max_length=20)
     areaCode: str | None = Field(default=None, max_length=10)
 
@@ -133,7 +133,7 @@ def replace_zones(
     audit_service.record(
         db, company_id=company_id, type_="pricing",
         action="a mis à jour la zone d'intervention",
-        target=f"{len(cleaned)} code(s) postal(aux), {len(circles)} rayon(s), {len(areas)} ville(s)/département(s)",
+        target=f"{len(cleaned)} code(s) postal(aux), {len(circles)} rayon(s), {len(areas)} ville(s)/département(s)/région(s)",
         actor_user_id=membership.user_id,
     )
     db.commit()
@@ -190,7 +190,7 @@ def coverage(membership: ActiveMembership, circles: str = Query(max_length=2000)
 
 
 class AreaSuggestion(BaseModel):
-    type: str  # postal | commune | departement | pays
+    type: str  # postal | commune | departement | region | pays
     code: str
     label: str
 

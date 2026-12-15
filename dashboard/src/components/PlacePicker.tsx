@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
 
 export type Place = {
-  type: 'postal' | 'commune' | 'departement' | 'pays';
+  type: 'postal' | 'commune' | 'departement' | 'region' | 'pays';
   code: string;
   label: string;
 };
@@ -13,10 +13,11 @@ const KIND: Record<Place['type'], string> = {
   postal: 'Code postal',
   commune: 'Ville',
   departement: 'Département',
+  region: 'Région',
   pays: 'Pays',
 };
 
-// Champ de saisie avec suggestions : ville, département, « France » ou code postal.
+// Champ de saisie avec suggestions : ville, département, région, « France » ou code postal.
 export function PlacePicker({ onPick }: { onPick: (p: Place) => void }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<Place[]>([]);
@@ -81,8 +82,8 @@ export function PlacePicker({ onPick }: { onPick: (p: Place) => void }) {
             setOpen(false);
           }
         }}
-        placeholder="Ville, département, code postal ou « France »"
-        aria-label="Ajouter une ville, un département, un pays ou un code postal"
+        placeholder="Ville, département, région, code postal ou « France »"
+        aria-label="Ajouter une ville, un département, une région, un pays ou un code postal"
         role="combobox"
         aria-expanded={shown.length > 0}
         aria-controls="place-results"
