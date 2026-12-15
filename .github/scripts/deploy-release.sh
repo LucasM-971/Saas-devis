@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'status=$?; echo "Déploiement interrompu à la ligne $LINENO (code $status) : $BASH_COMMAND" >&2' ERR
 
 root=$1
 release=$2
@@ -53,6 +54,16 @@ cleanup() {
   exit "$code"
 }
 trap cleanup EXIT
+
+# Compose accepts an env_file with missing values. Detect an unusable backup
+# before migrations or replacement of the currently running services.
+backup_env="$root/backend/.env.backup.prod"
+[[ -r "$backup_env" ]] || { echo "Fichier de sauvegarde absent : $backup_env" >&2; exit 1; }
+recipient=$(sed -nE 's/^[[:space:]]*BACKUP_AGE_RECIPIENT[[:space:]]*=[[:space:]]*([^[:space:]#]+).*/\1/p' "$backup_env" | tail -n 1)
+[[ "$recipient" =~ ^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$ ]] || {
+  echo "BACKUP_AGE_RECIPIENT absent ou invalide dans $backup_env" >&2
+  exit 1
+}
 
 compose "$release" "$image" --profile maintenance config -q
 compose "$release" "$image" build backup
