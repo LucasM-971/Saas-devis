@@ -104,6 +104,8 @@ def _user_out(db: DbSession, user: User, request: Request) -> UserOut:
             Company.is_active.is_(True) | (Membership.role == "owner"),
         )
     ).all()
+    # /auth/me reste en cache côté navigateur : coordonnées bancaires toujours masquées ici,
+    # l'IBAN complet ne sort que par /companies/current (propriétaire et admins).
     memberships = [MembershipOut(company=serialize_company(c), role=m.role) for m, c in rows]
     return UserOut(
         id=user.id,
