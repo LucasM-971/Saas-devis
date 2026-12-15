@@ -80,37 +80,31 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
     touch();
   };
 
-  // Clic sur la carte : retrouve la commune sous le curseur, puis ajoute ou retire le lieu
-  // au niveau choisi (ville, département ou région).
-  const pickAt = async (lat: number, lng: number) => {
-    type Hit = {
-      nom: string;
-      code: string;
-      departement?: { code: string; nom: string };
-      region?: { code: string; nom: string };
-    };
-    const hits = await fetch(
-      `https://geo.api.gouv.fr/communes?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&fields=nom,code,departement,region`,
-    )
-      .then((r) => (r.ok ? (r.json() as Promise<Hit[]>) : []))
-      .catch(() => [] as Hit[]);
-    const c = hits[0];
-    if (!c) return;
-    const place: Place | null =
-      level === 'commune'
-        ? { type: 'commune', code: c.code, label: `${c.nom} (${c.departement?.code ?? ''})` }
-        : level === 'departement' && c.departement
-          ? { type: 'departement', code: c.departement.code, label: `${c.departement.nom} (${c.departement.code})` }
-          : level === 'region' && c.region
-            ? { type: 'region', code: c.region.code, label: c.region.nom }
-            : null;
-    if (!place) return;
+  const togglePlace = (place: Place) => {
     setPlaces((cur) =>
       cur.some((x) => x.type === place.type && x.code === place.code)
         ? cur.filter((x) => !(x.type === place.type && x.code === place.code))
         : [...cur, place],
     );
     touch();
+  };
+
+  // Pour les villes, la recherche par coordonnées reste nécessaire : leurs contours
+  // ne sont pas chargés sur la carte. Les départements et régions viennent du polygone cliqué.
+  const pickAt = async (lat: number, lng: number) => {
+    type Hit = {
+      nom: string;
+      code: string;
+      departement?: { code: string; nom: string };
+    };
+    const hits = await fetch(
+      `https://geo.api.gouv.fr/communes?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&fields=nom,code,departement`,
+    )
+      .then((r) => (r.ok ? (r.json() as Promise<Hit[]>) : []))
+      .catch(() => [] as Hit[]);
+    const c = hits[0];
+    if (!c) return;
+    togglePlace({ type: 'commune', code: c.code, label: `${c.nom} (${c.departement?.code ?? ''})` });
   };
 
   const removePlace = (p: Place) => {
@@ -140,7 +134,9 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
-          Cliquez sur la carte pour sélectionner un lieu, cliquez à nouveau pour le retirer.
+          {level === 'commune'
+            ? 'Les limites des villes s’affichent sur la carte : cliquez sur une ville pour la sélectionner ou la retirer.'
+            : 'Cliquez sur la carte pour sélectionner un lieu, cliquez à nouveau pour le retirer.'}
         </p>
         <div
           role="radiogroup"
@@ -170,7 +166,7 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
         </div>
       </div>
 
-      <ZoneMap places={places} onPick={(lat, lng) => void pickAt(lat, lng)} />
+      <ZoneMap places={places} level={level} onPick={(lat, lng) => void pickAt(lat, lng)} onPickPlace={togglePlace} />
 
       <div className="mt-5 border-t border-slate-200 pt-4">
         <p className="mb-2 text-sm font-medium text-slate-700">
