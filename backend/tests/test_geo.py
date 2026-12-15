@@ -57,3 +57,13 @@ def test_chat_ville_dans_departement_saisi():
     zones = [ServiceZone(area_type="departement", area_code="69")]
     assert "69100" in _served_codes(zones, "69100")
     assert "75011" not in _served_codes(zones, "75011")
+
+
+def test_zone_region():
+    from app.services.geo import area_label, postal_in_areas, search_areas
+
+    assert area_label("region", "11") == "Île-de-France"
+    assert area_label("region", "99") is None
+    assert postal_in_areas("92100", [("region", "11")])
+    assert not postal_in_areas("69001", [("region", "11")])
+    assert search_areas("ile-de")[0] == {"type": "region", "code": "11", "label": "Île-de-France"}
