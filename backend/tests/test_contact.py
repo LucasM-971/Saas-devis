@@ -19,7 +19,7 @@ def test_contact_envoie_au_support(client, monkeypatch):
     assert len(sent) == 1
     assert sent[0]["to"] == settings.support_email
     assert sent[0]["reply_to"] == "alice@acme.fr"
-    assert "Problème technique" in sent[0]["subject"]
+    assert sent[0]["subject"] == "Demande de contact — Quottra"
     assert "&lt;b&gt;du tout&lt;/b&gt;" in sent[0]["html"]
 
 

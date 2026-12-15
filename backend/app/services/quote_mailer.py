@@ -55,7 +55,7 @@ def send_quote_email(
     )
     send_email(
         to=quote.customer_email,
-        subject=f"Votre devis {quote.reference} — {company.name}",
+        subject="Votre devis — Quottra",
         html=html,
         attachments=[(f"devis-{quote.reference}.pdf", pdf, "application/pdf")],
         reply_to=reply_to,

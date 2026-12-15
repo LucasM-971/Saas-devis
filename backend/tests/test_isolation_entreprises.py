@@ -74,7 +74,7 @@ def test_deconnexion_partout(client):
     headers = register(client)
     assert client.post("/api/v1/auth/logout-all", headers=headers).status_code == 204
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
-    r = client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12!"})
+    r = client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse1234!"})
     fresh = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=fresh).status_code == 200
 
@@ -96,7 +96,7 @@ def test_suppression_compte_anonymise_le_journal(client, db_sessionmaker):
     db.commit()
     db.close()
 
-    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=bob)
+    r = client.request("DELETE", "/api/v1/auth/me", json={"password": "motdepasse1234!"}, headers=bob)
     assert r.status_code == 204, r.text
     db = db_sessionmaker()
     log = db.scalar(select(AuditLog).where(AuditLog.action == "x"))
@@ -123,9 +123,15 @@ def test_en_tetes_de_securite(client):
 def test_prod_refuse_le_mode_email_console():
     from app.config import Settings
 
-    with pytest.raises(ValueError):
-        Settings(environment="prod", secret_key="x" * 40, email_mode="console")
-    Settings(environment="prod", secret_key="x" * 40, email_mode="smtp")
+    values = dict(environment="prod", secret_key="x" * 40, email_mode="smtp",
+                  frontend_url="https://app.test", smtp_host="smtp.test", smtp_user="api",
+                  smtp_password="fiction", database_url="mysql+pymysql://api:fiction@db/service")
+    Settings(**values)
+    for invalid in (dict(email_mode="console"), dict(stripe_simulation_enabled=True),
+                    dict(frontend_url="http://app.test"), dict(smtp_password=""),
+                    dict(secret_key="CHANGER-MOI" * 5)):
+        with pytest.raises(ValueError):
+            Settings(**(values | invalid))
 
 
 def test_sentry_nettoie_les_donnees_personnelles():

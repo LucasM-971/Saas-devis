@@ -105,7 +105,7 @@ Transitions contrôlées côté serveur (`backend/app/services/quote_state_machi
 ├── widget/                   chatbot embarquable vanilla JS (Shadow DOM)
 │   ├── src/embed.js · chat.js · api.js
 │   └── chat-demo.html        page de démo du widget
-├── docker-compose.yml        dev : db + backend + dashboard (+ seed)
+├── docker-compose.yml        dev : db + backend + dashboard
 ├── docker-compose.prod.yml   API, MySQL, migrations, Caddy, relances et sauvegardes
 ├── .env.prod.example         modèle des secrets de prod
 └── .github/workflows/        ci.yml · cd.yml
@@ -147,9 +147,7 @@ Depuis la racine du dépôt :
 docker compose up -d --build
 ```
 
-```bash
-docker compose --profile seed run --rm seed
-```
+La démo publique et le service seed sont suspendus.
 
 | Service   | URL                          | Rôle                                   |
 | --------- | ---------------------------- | -------------------------------------- |
@@ -158,7 +156,7 @@ docker compose --profile seed run --rm seed
 | db        | `localhost:3307`             | MySQL (3307 pour ne pas gêner un 3306 natif) |
 
 Au démarrage, le backend applique les migrations (`alembic upgrade head`, jusqu'à 15 essais
-le temps que MySQL soit prêt) puis lance uvicorn. Le seed **réinitialise** les données de démo.
+le temps que MySQL soit prêt) puis lance uvicorn.
 
 Commandes utiles :
 
@@ -192,9 +190,8 @@ Crée `devis_ai`, `devis_ai_test` et l'utilisateur `devis` / `devis`.
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock -r requirements-test.lock
 alembic upgrade head
-python -m scripts.seed
 uvicorn app.main:app --reload --no-access-log
 ```
 
@@ -226,21 +223,10 @@ chiffré → édition (lignes, remise, conditions) → vérification en base.
 
 ## 5. Comptes de démo
 
-Créés par `scripts/seed.py` (entreprise **Atelier Dupont**, métier peinture, zones, grille,
-devis, prospects et conversations d'exemple) :
-
-| Compte                              | Mot de passe  | Rôle                    |
-| ----------------------------------- | ------------- | ----------------------- |
-| `lucas@atelier-dupont.fr`           | `motdepasse`  | owner                   |
-| `sophie.bernard@atelier-dupont.fr`  | `motdepasse`  | équipe                  |
-| `karim.haddad@atelier-dupont.fr`    | `motdepasse`  | équipe                  |
-| `demo@quotra.com`                  | `demo1234`    | viewer (lecture seule)  |
-
-En `ENVIRONMENT=prod`, les comptes à privilèges reçoivent un mot de passe fort aléatoire :
-seul le compte viewer garde un mot de passe public.
-Raccourcis : bouton **« Accès dev »** sur la page de connexion, ou le lien **/demo** de la landing.
-
----
+La démonstration publique est désactivée. Le script de peuplement refuse la base
+locale de développement. Il est réservé à un environnement isolé sans sortie
+réseau, avec `ENVIRONMENT=demo`, `DISPOSABLE_DATABASE=quottrademo` et un compte
+`quottrademo` limité à la base jetable du même nom.
 
 ## 6. Configuration (variables d'environnement)
 
@@ -269,7 +255,7 @@ Le backend lit `backend/.env` (jamais commité). Toutes les variables sont optio
 | `SENTRY_DSN`             | —                                                    | active Sentry si renseigné |
 | `VITE_SENTRY_DSN` (dashboard, au build) | —                                   | active Sentry dans le dashboard (projet `quotra-frontend`) ; en local dans `dashboard/.env.local` |
 | `SENTRY_AUTH_TOKEN` (dashboard, au build) | —                                 | envoie les source maps à Sentry (CI : secret GitHub) |
-| `TEST_DATABASE_URL`      | base `devis_ai_test`                                 | base utilisée par pytest |
+| `TEST_DATABASE_URL`      | base éphémère `quottratest` | base utilisée par pytest |
 
 L’authentification à deux facteurs s’active dans **Réglages → Profil**, après vérification de l’adresse e-mail. Pour envoyer les codes en production, configurez le transport SMTP. Les codes à six chiffres sont valables dix minutes et utilisables une seule fois.
 
@@ -368,7 +354,7 @@ Documentation complète et testable : http://localhost:8000/docs (en dev seuleme
 | Route                  | Page | Accès |
 | ---------------------- | ---- | ----- |
 | `/`                    | Landing (présentation, métiers, tarifs) | public |
-| `/demo`                | Entrée directe en démo | public |
+| `/demo`                | Démo suspendue | indisponible |
 | `/c/:publicId`         | **Chat hébergé** — lien à donner aux clients sans site web | public |
 | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/accept-invite` | Authentification | public |
 | `/onboarding`          | Activation guidée (métier, zone) en plein écran | connecté |
@@ -462,10 +448,16 @@ confirme son mot de passe existant.
 
 ## 11. Tests et qualité
 
-**Backend** (utilise la base `devis_ai_test`) :
+**Backend** sur une instance jetable MySQL 8.4
 
 ```bash
-cd backend && source .venv/bin/activate && pytest
+docker run --rm -d --name quottra-tests --tmpfs /var/lib/mysql -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=quottratest -e MYSQL_USER=quottratest -e MYSQL_PASSWORD=ephemere -p 127.0.0.1:33784:3306 mysql:8.4
+cd backend && source .venv/bin/activate
+export ENVIRONMENT=test DISPOSABLE_DATABASE=quottratest
+export TEST_DATABASE_URL=mysql+pymysql://quottratest:ephemere@127.0.0.1:33784/quottratest
+# Une fois MySQL prêt
+pytest
+docker stop quottra-tests
 ```
 
 Couvre : moteur de prix, TVA, remises, éligibilité, machine à états, PDF, import, envoi e-mail,
@@ -549,7 +541,7 @@ compte de migration avant de lancer les services.
 | 429 Too Many Requests en local | `RATE_LIMIT_ENABLED=false` dans `backend/.env` |
 | Les e-mails ne partent pas | normal en dev (`EMAIL_MODE=console`) : ils sont dans les logs du backend |
 | `npm ci` échoue dans Docker après un install macOS | le volume `dashboard_node_modules` isole les binaires : `docker compose down -v` puis relancer |
-| Données de démo corrompues | `docker compose --profile seed run --rm seed` |
+| Données de démo corrompues | Recréer uniquement la base de démo isolée |
 
 ---
 

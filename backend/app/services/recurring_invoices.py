@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Company, Invoice, RecurringInvoice
-from app.services import audit_service, stripe_connect
+from app.services.permissions import sender_active
+from app.services import audit_service
 
 log = logging.getLogger("recurrentes")
 
@@ -54,7 +55,6 @@ def issue_invoice(db: Session, recurring: RecurringInvoice, company: Company, is
         issued_on=issued_on,
         due_on=issued_on + timedelta(days=recurring.due_days),
         notes="\n".join(p for p in [recurring.label, recurring.notes] if p),
-        payment_token=stripe_connect.new_token(),
         created_by=recurring.created_by,
     )
     db.add(invoice)
@@ -65,7 +65,7 @@ def issue_invoice(db: Session, recurring: RecurringInvoice, company: Company, is
         "client_email": recurring.customer_email,
         "reply_to": company.contact_email,
         "payment_lines": payment_lines(company),
-        "payment_link": stripe_connect.card_payment_url(company, invoice) or online_payment_url(company),
+        "payment_link": online_payment_url(company),
     }
     audit_service.record(
         db, company_id=company.id, type_="quote", actor="Facturation récurrente",
@@ -97,6 +97,10 @@ def run_due(db: Session, today: date | None = None) -> RecurringReport:
         if not recurring.active or recurring.next_on > today:
             db.rollback()
             continue
+        if not company.is_active or not sender_active(db, recurring):
+            recurring.active = False
+            db.commit()
+            continue
         try:
             invoice = issue_invoice(db, recurring, company, today)
         except HTTPException as exc:  # PDF indisponible : on réessaiera demain
@@ -113,6 +117,10 @@ def run_due(db: Session, today: date | None = None) -> RecurringReport:
         db.commit()
         report.issued.append(invoice.reference)
 
+        db.refresh(recurring, with_for_update=True)
+        if not sender_active(db, recurring) or recurring.customer_email != invoice.document_snapshot["client_email"]:
+            db.rollback()
+            continue
         to = recurring.customer_email
         if not (recurring.auto_send and to):
             continue
@@ -123,9 +131,10 @@ def run_due(db: Session, today: date | None = None) -> RecurringReport:
             log.error("SMTP non configuré : facture %s non envoyée", invoice.reference)
             continue
         except Exception as exc:  # noqa: BLE001 — l'envoi d'une facture ne bloque pas les autres
-            log.warning("Envoi de %s échoué : %s", invoice.reference, exc)
+            log.warning("Envoi facture %s : %s", invoice.id, type(exc).__name__)
             continue
         invoice.sent_at = datetime.now(UTC).replace(tzinfo=None)
+        invoice.sender_id, invoice.sender_version = recurring.sender_id, recurring.sender_version
         invoice.sent_to = to
         db.commit()
         report.sent.append(invoice.reference)

@@ -102,6 +102,7 @@ export function createChat(mount, { config, api }) {
   // « Être contacté » : transmet la demande comme prospect (hors zone, prestation non couverte…).
   const isContactButton = (label) => /etre (re)?contacte/.test(norm(label));
   let hasContact = false;
+  let limitReached = false;
   // Une session par ouverture du widget : relie messages, photos et devis côté serveur.
   let session;
   const getSession = async () => {
@@ -283,12 +284,15 @@ export function createChat(mount, { config, api }) {
       typing.remove();
       addBot(res.answer, res.buttons);
       history.push({ role: 'assistant', content: res.answer });
-      if (res.contact_form && !quoted) showContactForm(false);
+      if (res.limit_reached) limitReached = true;
+      if (res.callback_form && !quoted && !hasContact) showContactForm(true);
+      else if (res.contact_form && !quoted) showContactForm(false);
     } catch {
       typing.remove();
       addBot('Merci ! Je transmets votre demande, un conseiller vous recontactera rapidement.');
     } finally {
       setBusy(false);
+      if (limitReached) { field.disabled = true; sendBtn.disabled = true; field.placeholder = 'Limite de messages atteinte'; }
     }
   }
 

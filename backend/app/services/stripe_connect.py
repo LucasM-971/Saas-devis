@@ -27,38 +27,23 @@ MIN_AMOUNT = Decimal("0.50")
 
 
 def enabled() -> bool:
-    return bool(settings.stripe_secret_key)
+    return bool(settings.stripe_secret_key and settings.stripe_connect_webhook_secret)
 
 
 def _key() -> str:
     return settings.stripe_secret_key
 
 
+def _client() -> stripe.StripeClient:
+    return stripe.StripeClient(_key())
+
+
 def new_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def pay_url(invoice: Invoice) -> str:
-    return f"{settings.frontend_url.rstrip('/')}/payer/{invoice.payment_token}"
-
-
 def card_payment_available(company: Company) -> bool:
-    return enabled() and company.stripe_connect_ready and bool(company.stripe_connect_account_id)
-
-
-def refresh_payment_link(company: Company, invoice: Invoice) -> None:
-    """Avant un envoi : le lien de paiement par carte remplace le lien manuel s'il existe
-    (l'artisan a pu relier Stripe après l'émission)."""
-    url = card_payment_url(company, invoice)
-    if url and invoice.document_snapshot and invoice.document_snapshot.get("payment_link") != url:
-        invoice.document_snapshot = {**invoice.document_snapshot, "payment_link": url}
-
-
-def card_payment_url(company: Company, invoice: Invoice) -> str | None:
-    """Lien de paiement par carte d'une facture à encaisser, ou None."""
-    if invoice.kind == "credit" or not invoice.payment_token or not card_payment_available(company):
-        return None
-    return pay_url(invoice)
+    return settings.environment != "prod" and enabled() and company.stripe_connect_ready and bool(company.stripe_connect_account_id)
 
 
 def connect_not_enabled(exc: Exception) -> bool:
@@ -71,25 +56,33 @@ def connect_not_enabled(exc: Exception) -> bool:
 # ─── Onboarding ──────────────────────────────────────────────────────────────
 
 def onboarding_url(db: Session, company: Company, email: str | None) -> str:
+    # Accounts v2 : les nouvelles plateformes Connect ne peuvent plus créer de comptes
+    # v1 (`type="express"`). Plateforme française : e-mail, nom et identité ne peuvent
+    # être transmis que via un jeton de compte, donc Stripe les collecte à l'inscription.
+    # Seule la configuration « merchant » : les paiements sont des charges directes.
+    client = _client()
     if not company.stripe_connect_account_id:
-        account = stripe.Account.create(
-            type="express", country="FR", email=email or company.contact_email,
-            business_profile={"name": company.name},
-            capabilities={"card_payments": {"requested": True}, "transfers": {"requested": True}},
-            metadata={"company_id": str(company.id)},
-            api_key=_key(),
-        )
-        company.stripe_connect_account_id = account["id"]
+        account = client.v2.core.accounts.create({
+            "identity": {"country": "FR"},
+            "dashboard": "express",
+            "defaults": {"responsibilities": {"fees_collector": "stripe", "losses_collector": "stripe"}},
+            "configuration": {"merchant": {"capabilities": {"card_payments": {"requested": True}}}},
+            "metadata": {"company_id": str(company.id)},
+        })
+        company.stripe_connect_account_id = account.id
         db.commit()
     base = f"{settings.frontend_url.rstrip('/')}/dashboard/settings"
-    link = stripe.AccountLink.create(
-        account=company.stripe_connect_account_id,
-        refresh_url=f"{base}?tab=entreprise&stripe=refresh",
-        return_url=f"{base}?tab=entreprise&stripe=retour",
-        type="account_onboarding",
-        api_key=_key(),
-    )
-    return link["url"]
+    link = client.v2.core.account_links.create({
+        "account": company.stripe_connect_account_id,
+        "use_case": {
+            "type": "account_onboarding",
+            "account_onboarding": {
+                "refresh_url": f"{base}?tab=entreprise&stripe=refresh",
+                "return_url": f"{base}?tab=entreprise&stripe=retour",
+            },
+        },
+    })
+    return link.url
 
 
 def refresh_status(db: Session, company: Company) -> bool:
@@ -97,7 +90,7 @@ def refresh_status(db: Session, company: Company) -> bool:
     if not company.stripe_connect_account_id:
         return False
     account = stripe.Account.retrieve(company.stripe_connect_account_id, api_key=_key())
-    company.stripe_connect_ready = bool(account.get("charges_enabled"))
+    company.stripe_connect_ready = bool(account["charges_enabled"])
     db.commit()
     return company.stripe_connect_ready
 
@@ -126,7 +119,7 @@ def _cents(amount: Decimal) -> int:
 def checkout_url(invoice: Invoice, company: Company, due: Decimal) -> str:
     cents = _cents(due)
     fee = _cents(due * Decimal(str(settings.stripe_connect_fee_percent)) / 100)
-    url = pay_url(invoice)
+    url = f"{settings.frontend_url.rstrip('/')}/payer/retour"
     intent: dict = {
         "description": f"Facture {invoice.reference}",
         "metadata": {"invoice_id": str(invoice.id), "company_id": str(company.id)},
@@ -134,8 +127,9 @@ def checkout_url(invoice: Invoice, company: Company, due: Decimal) -> str:
     if fee > 0:
         intent["application_fee_amount"] = fee
     session = stripe.checkout.Session.create(
+        idempotency_key=invoice.checkout_key,
         mode="payment",
-        payment_method_types=["card"],
+        allowed_payment_method_types=["card"],
         line_items=[{
             "quantity": 1,
             "price_data": {
@@ -152,6 +146,7 @@ def checkout_url(invoice: Invoice, company: Company, due: Decimal) -> str:
         stripe_account=company.stripe_connect_account_id,
         api_key=_key(),
     )
+    invoice.checkout_session_id = session["id"]
     return session["url"]
 
 
@@ -185,15 +180,18 @@ def handle_event(db: Session, event) -> None:
         if db.get(StripeEvent, event["id"]) is not None:
             return
         raise
-    record_card_payment(
-        db, account=event.get("account"), metadata=obj.get("metadata") or {},
+    payment = record_card_payment(
+        db, currency=obj.get("currency"), session_id=obj.get("id"),
+        account=event.get("account"), metadata=obj.get("metadata") or {},
         payment_intent=obj.get("payment_intent"), amount_cents=obj.get("amount_total") or 0,
     )
+    if payment is None:
+        log.warning("Connect : événement à rapprocher ou doublon %s", event["id"])
     db.commit()
 
 
 def record_card_payment(
-    db: Session, *, account: str | None, metadata: dict, payment_intent: str | None, amount_cents: int,
+    db: Session, *, currency: str | None, session_id: str | None, account: str | None, metadata: dict, payment_intent: str | None, amount_cents: int,
 ) -> InvoicePayment | None:
     """Enregistre l'encaissement d'un paiement par carte (sans commit). Idempotent."""
     from app.api.v1.invoices import _credited_total, _payments, _settle
@@ -217,6 +215,10 @@ def record_card_payment(
         InvoicePayment.stripe_payment_intent == payment_intent
     )):
         return None
+    if (currency != "eur" or not payment_intent or not session_id
+            or session_id != invoice.checkout_session_id or invoice.status != "issued"
+            or amount_cents != invoice.checkout_cents or amount_cents != _cents(amount_due(db, invoice))):
+        return None
     amount = (Decimal(amount_cents) / 100).quantize(Decimal("0.01"))
     payments = _payments(db, invoice.id, lock=True)
     payment = InvoicePayment(
@@ -225,8 +227,6 @@ def record_card_payment(
     )
     db.add(payment)
     payments.append(payment)
-    # Un paiement qui dépasse le reste dû (double paiement) est enregistré tel quel :
-    # l'artisan le voit et rembourse depuis Stripe.
     if invoice.status == "issued":
         _settle(invoice, _credited_total(db, invoice.id, lock=True), payments)
     audit_service.record(

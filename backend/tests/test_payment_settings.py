@@ -13,7 +13,7 @@ def test_parametrage_et_validation(client):
     url = "/api/v1/companies/current"
 
     def update(**payload):
-        return client.patch(url, headers=headers, json={**payload, "paymentPassword": "motdepasse12!"})
+        return client.patch(url, headers=headers, json={**payload, "paymentPassword": "motdepasse1234!"})
 
     missing_password = client.patch(url, headers=headers, json={"paymentMethods": ["carte"]})
     assert missing_password.status_code == 422 and missing_password.json()["code"] == 10020
@@ -32,6 +32,8 @@ def test_parametrage_et_validation(client):
     assert body["paymentMethods"] == ["virement", "cheque", "lien"]
     assert body["iban"] == IBAN and body["bic"] == "AGRIFRPP"
 
+    assert IBAN not in client.get("/api/v1/auth/me", headers=headers).text
+    assert client.get(url, headers=headers).json()["iban"] == IBAN
     r = update(paymentMethods=[], iban="")
     assert r.status_code == 200 and r.json()["iban"] is None
 
@@ -69,7 +71,7 @@ def test_un_admin_ne_change_pas_les_moyens_de_paiement(client, db_sessionmaker):
     url = "/api/v1/companies/current"
     assert client.patch(url, headers=headers, json={"name": "Autre nom"}).status_code == 200
     assert client.patch(url, headers=headers, json={
-        "paymentMethods": ["lien"], "paymentPassword": "motdepasse12!",
+        "paymentMethods": ["lien"], "paymentPassword": "motdepasse1234!",
     }).status_code == 403
 
 
@@ -82,7 +84,7 @@ def test_iban_chiffre_en_base_et_masque_pour_les_non_admins(client, db_sessionma
     url = "/api/v1/companies/current"
     r = client.patch(url, headers=headers, json={
         "paymentMethods": ["virement"], "iban": IBAN, "bic": "AGRIFRPP",
-        "paymentPassword": "motdepasse12!",
+        "paymentPassword": "motdepasse1234!",
     })
     assert r.status_code == 200 and r.json()["iban"] == IBAN
 

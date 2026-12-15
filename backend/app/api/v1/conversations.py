@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Response, status
 
+from app.services.permissions import document_allowed
 from app.api.deps import ActiveMembership, DbSession
 from app.models import Conversation, ConversationPhoto
 from app.schemas.conversation import ConversationMessageOut, ConversationOut
@@ -16,12 +17,13 @@ def get_conversation(
     if conversation is None or conversation.company_id != membership.company_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation introuvable")
 
+    photos_allowed = document_allowed(db, membership, "conversation", conversation_id)
     transcript = conversation.transcript or []
     messages = [
         ConversationMessageOut(
             role=m.get("role", "user"),
             content=m.get("content", ""),
-            photoId=str(m["photo_id"]) if m.get("photo_id") else None,
+            photoId=str(m["photo_id"]) if photos_allowed and m.get("photo_id") else None,
         )
         for m in transcript
         if isinstance(m, dict)
@@ -53,6 +55,7 @@ def get_conversation_photo(
         photo is None
         or photo.conversation_id != conversation_id
         or photo.company_id != membership.company_id
+        or not document_allowed(db, membership, "conversation", conversation_id)
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo introuvable")
     return Response(

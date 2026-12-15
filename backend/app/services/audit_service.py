@@ -26,19 +26,21 @@ def _display_name(db: Session, user_id: int | None) -> str:
     return " ".join(p for p in [user.first_name, user.last_name] if p) or user.email
 
 
-def _activity_recipients(db: Session, company_id: int, actor_user_id: int | None) -> list[str]:
+def _activity_recipients(db: Session, company_id: int, actor_user_id: int | None) -> list[tuple[int, str]]:
     rows = db.execute(
-        select(User.email, User.notification_prefs)
+        select(User.id, User.email, User.notification_prefs)
         .join(Membership, Membership.user_id == User.id)
         .where(
             Membership.company_id == company_id,
+            Membership.status == "active",
+            User.email_verified_at.is_not(None),
             Membership.role.in_(NOTIFIED_ROLES),
             User.is_active.is_(True),
         )
     ).all()
     actor_email = db.get(User, actor_user_id).email if actor_user_id else None
     return [
-        email for email, prefs in rows
+        (uid, email) for uid, email, prefs in rows
         if isinstance(prefs, dict) and prefs.get(ACTIVITY_PREF) and email != actor_email
     ]
 
@@ -78,13 +80,20 @@ def record(
         actor=actor_name, action=action, target=target,
     )
     pending = db.info.setdefault(_PENDING_KEY, [])
-    pending.extend((to, subject, html) for to in recipients)
+    pending.extend((company_id, uid, to, subject, html) for uid, to in recipients)
+
+
+def _deliver(bind, company_id, uid, to, subject, html):
+    with Session(bind) as db:
+        if (uid, to) not in _activity_recipients(db, company_id, None):
+            return
+    notifications.safe_send(to=to, subject=subject, html=html)
 
 
 @event.listens_for(Session, "after_commit")
 def _send_pending(session: Session) -> None:
-    for to, subject, html in session.info.pop(_PENDING_KEY, []):
-        notifications.send_in_background(to=to, subject=subject, html=html)
+    for args in session.info.pop(_PENDING_KEY, []):
+        notifications._executor.submit(_deliver, session.get_bind(), *args)
 
 
 @event.listens_for(Session, "after_rollback")

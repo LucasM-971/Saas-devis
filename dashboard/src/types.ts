@@ -341,7 +341,6 @@ export type Invoice = {
   latePenalty?: LatePenalty | null; // pénalités de retard calculées à ce jour
   customerAddress?: string | null; // facture sans devis (récurrente)
   recurringId?: string | null;
-  paymentToken?: string | null; // lien public de paiement par carte
   payments?: InvoicePayment[];
   issuedOn: string; // ISO
   dueOn?: string | null;

@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Enum, Numeric, String, Text
+from sqlalchemy import BigInteger, Enum, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -28,4 +28,6 @@ class RecurringInvoice(IdMixin, TimestampMixin, Base):
     auto_send: Mapped[bool] = mapped_column(default=False)  # envoi par e-mail à l'émission
     active: Mapped[bool] = mapped_column(default=True)
     notes: Mapped[str | None] = mapped_column(Text)
+    sender_id: Mapped[int | None] = mapped_column(BigInteger)
+    sender_version: Mapped[int | None]
     created_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")

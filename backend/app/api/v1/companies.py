@@ -1,7 +1,7 @@
 import json
 import uuid
 from tempfile import SpooledTemporaryFile
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
@@ -11,7 +11,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.api.deps import ActiveMembership, CurrentUser, DbSession
+from app.config import settings
+from fastapi import Depends
+from app.services.permissions import document_allowed
+from app.api.deps import require_recent_auth, ActiveMembership, CurrentUser, DbSession
 from app.models import (
     AuditLog,
     Company,
@@ -273,7 +276,7 @@ def _export_fields(obj: Any, fields: str) -> dict[str, Any]:
     return {field: getattr(obj, field) for field in fields.split()}
 
 
-@router.get("/current/export", response_model=None)
+@router.get("/current/export", response_model=None, dependencies=[Depends(require_recent_auth)])
 def export_current_company(
     db: DbSession, membership: ActiveMembership, archive: bool = False,
 ) -> dict[str, Any] | StreamingResponse:
@@ -340,15 +343,19 @@ def export_current_company(
         with ZipFile(output, "w") as bundle:
             bundle.writestr("donnees.json", json.dumps(result, ensure_ascii=False, default=str))
             for quote in quotes:
+                if not document_allowed(db, membership, "quote", quote.id):
+                    continue
                 for suffix, column in (("emis", "sent_pdf"), ("accepte", "accepted_pdf")):
                     if getattr(quote, column) is not None:
                         bundle.writestr(f"devis/{quote.id}-{suffix}.pdf", getattr(quote, column))
                     db.expire(quote, [column])
             for invoice in invoices:
-                if invoice.document_pdf is not None:
+                if document_allowed(db, membership, "invoice", invoice.id) and invoice.document_pdf is not None:
                     bundle.writestr(f"factures/{invoice.id}.pdf", invoice.document_pdf)
                     db.expire(invoice, ["document_pdf"])
             for photo in photos:
+                if not document_allowed(db, membership, "conversation", photo.conversation_id):
+                    continue
                 bundle.writestr(f"photos/{photo.id}.jpg", photo.data)
                 db.expire(photo, ["data"])
         output.seek(0)
@@ -372,7 +379,7 @@ class CompanyDeleteIn(BaseModel):
 
 
 # Effacement (RGPD art. 17) : supprime l'entreprise et toutes ses données (cascade).
-@router.delete("/current", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/current", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_recent_auth)])
 def delete_current_company(
     payload: CompanyDeleteIn, db: DbSession, membership: ActiveMembership
 ) -> None:
@@ -391,5 +398,37 @@ def delete_current_company(
             raise HTTPException(status.HTTP_409_CONFLICT, "Résiliez l’abonnement Stripe avant la suppression")
     except stripe.StripeError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Vérification de l’abonnement indisponible") from exc
+    if settings.environment == "prod":
+        raise HTTPException(409, "Suppression définitive suspendue")
     db.delete(company)
+    db.commit()
+
+
+@router.put("/current/documents/{kind}/{document_id}/members/{member_id}",
+            status_code=204, dependencies=[Depends(require_recent_auth)])
+def set_document_grant(
+    kind: Literal["invoice", "quote", "conversation"], document_id: int,
+    member_id: int, allowed: bool, membership: ActiveMembership, db: DbSession,
+) -> None:
+    from app.models.document_grant import DocumentGrant
+    if membership.role != "owner":
+        raise HTTPException(403, "Opération réservée au propriétaire.")
+    member = db.get(Membership, member_id, with_for_update=True)
+    model = {"invoice": Invoice, "quote": Quote, "conversation": Conversation}[kind]
+    document = db.get(model, document_id)
+    if (not member or member.company_id != membership.company_id or not document
+            or document.company_id != membership.company_id):
+        raise HTTPException(404, "Dossier introuvable")
+    grant = db.get(DocumentGrant, (member_id, kind, document_id))
+    if allowed:
+        if member.status != "active" or member.role not in ("admin", "member"):
+            raise HTTPException(403, "Adhésion non autorisée")
+        if not grant:
+            db.add(DocumentGrant(company_id=membership.company_id, membership_id=member_id,
+                                 kind=kind, document_id=document_id))
+    elif grant:
+        db.delete(grant)
+    audit_service.record(db, company_id=membership.company_id, type_="member",
+                         actor_user_id=membership.user_id, action="a accordé un accès" if allowed else "a retiré un accès",
+                         target=f"{kind} {document_id} / adhésion {member_id}")
     db.commit()

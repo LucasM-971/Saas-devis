@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Company, Invoice, Quote
-from app.services import facturx, stripe_connect
+from app.services import facturx
 from app.services.payment_info import payment_lines
 from app.services.quote_pdf import (
     _CSS,
@@ -239,9 +239,6 @@ def render_invoice_html(
         else _payment_mentions(invoice, quote)
     ) + _company_mentions(company)
     pay = payment_lines(company) if invoice.status == "issued" and not is_credit else []
-    card_url = stripe_connect.card_payment_url(company, invoice) if invoice.status == "issued" else None
-    if card_url:
-        pay = [f"Carte bancaire en ligne : {card_url}", *pay]
     payment = (
         "<div class='block-title'>Règlement</div><div>"
         + "<br/>".join(_esc(line) for line in pay)

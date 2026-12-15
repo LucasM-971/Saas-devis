@@ -17,7 +17,7 @@ def test_compte_demo_en_lecture_seule(client):
         client.patch("/api/v1/auth/me", json={"first_name": "Pirate"}, headers=headers),
         client.post("/api/v1/auth/logout-all", headers=headers),
         client.request(
-            "DELETE", "/api/v1/auth/me", json={"password": "motdepasse12!"}, headers=headers
+            "DELETE", "/api/v1/auth/me", json={"password": "motdepasse1234!"}, headers=headers
         ),
         client.post(
             "/api/v1/widget/preview/message", json={"message": "Bonjour"}, headers=headers
@@ -38,7 +38,7 @@ def test_compte_demo_jamais_bloque(client):
             "/api/v1/auth/login", json={"email": DEMO_EMAIL, "password": "mauvais-mdp"}
         )
         assert r.status_code == 401
-    r = client.post("/api/v1/auth/login", json={"email": DEMO_EMAIL, "password": "motdepasse12!"})
+    r = client.post("/api/v1/auth/login", json={"email": DEMO_EMAIL, "password": "motdepasse1234!"})
     assert r.status_code == 200, r.text
 
 

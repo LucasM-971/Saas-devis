@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StripeConnectSettings } from '@/components/StripeConnectSettings';
-import type { PaymentMethod } from '@/types';
+import type { Company, PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -194,7 +194,8 @@ const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
 function CompanySection() {
   const { activeMembership, refreshSession } = useAuth();
   const [paymentPassword, setPaymentPassword] = useState('');
-  const canEditPayments = activeMembership?.role === 'owner';
+  const { data: paymentSettings, refetch } = useApi<Company>('/api/v1/companies/current');
+  const canEditPayments = activeMembership?.role === 'owner' && paymentSettings != null;
   const {
     register,
     handleSubmit,
@@ -222,20 +223,20 @@ function CompanySection() {
       insuranceCoverage: activeMembership?.company.insuranceCoverage ?? '',
       mediatorName: activeMembership?.company.mediatorName ?? '',
       mediatorUrl: activeMembership?.company.mediatorUrl ?? '',
-      paymentMethods: activeMembership?.company.paymentMethods ?? [],
-      bankHolder: activeMembership?.company.bankHolder ?? '',
-      iban: activeMembership?.company.iban ?? '',
-      bic: activeMembership?.company.bic ?? '',
-      checkPayableTo: activeMembership?.company.checkPayableTo ?? '',
-      paymentLinkUrl: activeMembership?.company.paymentLinkUrl ?? '',
-      paymentInstructions: activeMembership?.company.paymentInstructions ?? '',
+      paymentMethods: paymentSettings?.paymentMethods ?? [],
+      bankHolder: paymentSettings?.bankHolder ?? '',
+      iban: paymentSettings?.iban ?? '',
+      bic: paymentSettings?.bic ?? '',
+      checkPayableTo: paymentSettings?.checkPayableTo ?? '',
+      paymentLinkUrl: paymentSettings?.paymentLinkUrl ?? '',
+      paymentInstructions: paymentSettings?.paymentInstructions ?? '',
     },
   });
   const methods = watch('paymentMethods') ?? [];
 
   const { saving, saved, save } = useSave(async () => {
     const v = getValues();
-    const company = activeMembership?.company;
+    const company = paymentSettings;
     const paymentFields = {
       paymentMethods: v.paymentMethods ?? [],
       bankHolder: v.bankHolder ?? '',
@@ -275,6 +276,7 @@ function CompanySection() {
       ...(paymentChanged ? { ...paymentFields, paymentPassword } : {}),
     });
     setPaymentPassword('');
+    refetch();
     await refreshSession();
   });
 

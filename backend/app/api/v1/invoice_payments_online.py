@@ -2,6 +2,10 @@
 paiement publique du client, webhook Connect."""
 
 import logging
+from hashlib import sha256
+from datetime import UTC, datetime, timedelta
+
+from app.services.permissions import require_writer, require_verified_email
 
 import stripe
 from fastapi import APIRouter, Header, HTTPException, Request, status
@@ -121,52 +125,106 @@ async def connect_webhook(
 class PublicInvoiceOut(BaseModel):
     reference: str
     companyName: str
-    clientName: str
-    amount: float
     amountDue: float
-    issuedOn: str
-    dueOn: str | None = None
-    state: str  # "a_payer" | "payee" | "annulee"
-    cardPayment: bool  # paiement par carte disponible
 
 
-def _load(db, request: Request, token: str, *, lock: bool = False) -> tuple[Invoice, Company]:
-    check_rate_limit(PUBLIC_PAY_LIMITER, _client_ip(request))
-    statement = select(Invoice).where(Invoice.payment_token == token, Invoice.kind != "credit")
-    invoice = db.scalar(statement.with_for_update() if lock else statement) if len(token) <= 64 else None
-    company = db.get(Company, invoice.company_id) if invoice else None
-    if invoice is None or company is None or not company.is_active:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lien de paiement invalide")
-    return invoice, company
+links_router = APIRouter(prefix="/api/v1/invoices", tags=["invoices"])
+
+
+def _now():
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _digest(token):
+    return sha256(token.encode()).hexdigest()
+
+
+def _invalid():
+    return HTTPException(404, "Lien de paiement invalide")
+
+
+@links_router.post("/{invoice_id}/payment-link", response_model=UrlOut)
+def issue_link(invoice_id: int, db: DbSession, membership: ActiveMembership, user: CurrentUser):
+    require_writer(membership)
+    require_verified_email(user)
+    company = db.get(Company, membership.company_id, with_for_update=True, populate_existing=True)
+    invoice = db.scalar(select(Invoice).where(
+        Invoice.id == invoice_id, Invoice.company_id == membership.company_id
+    ).with_for_update())
+    if (not invoice or invoice.kind == "credit" or invoice.status != "issued"
+            or not company.is_active or not stripe_connect.card_payment_available(company)
+            or stripe_connect.amount_due(db, invoice) < stripe_connect.MIN_AMOUNT):
+        raise _invalid()
+    token = stripe_connect.new_token()
+    invoice.payment_token = _digest(token)
+    invoice.payment_expires_at = _now() + timedelta(days=7)
+    invoice.payment_revoked_at = None
+    db.commit()
+    return UrlOut(url=f"{settings.frontend_url.rstrip('/')}/payer/{token}")
+
+
+@links_router.delete("/{invoice_id}/payment-link", status_code=204)
+def revoke_link(invoice_id: int, db: DbSession, membership: ActiveMembership) -> None:
+    require_writer(membership)
+    invoice = db.scalar(select(Invoice).where(
+        Invoice.id == invoice_id, Invoice.company_id == membership.company_id
+    ).with_for_update())
+    if not invoice:
+        raise _invalid()
+    invoice.payment_revoked_at = _now()
+    db.commit()
+
+
+def _load(db, token):
+    digest = _digest(token)
+    company_id = db.scalar(select(Invoice.company_id).where(Invoice.payment_token == digest))
+    if not company_id:
+        raise _invalid()
+    company = db.get(Company, company_id, with_for_update=True, populate_existing=True)
+    invoice = db.scalar(select(Invoice).where(
+        Invoice.payment_token == digest, Invoice.company_id == company_id,
+        Invoice.kind != "credit", Invoice.status == "issued",
+        Invoice.payment_revoked_at.is_(None),
+    ).with_for_update().execution_options(populate_existing=True))
+    if (not invoice or not company or not company.is_active or not invoice.payment_expires_at
+            or invoice.payment_expires_at <= _now() or not stripe_connect.card_payment_available(company)):
+        raise _invalid()
+    due = stripe_connect.amount_due(db, invoice)
+    if due < stripe_connect.MIN_AMOUNT:
+        raise _invalid()
+    return invoice, company, due
 
 
 @public_router.get("/{token}", response_model=PublicInvoiceOut)
 def public_invoice(token: str, request: Request, db: DbSession) -> PublicInvoiceOut:
-    invoice, company = _load(db, request, token)
-    due = stripe_connect.amount_due(db, invoice) if invoice.status == "issued" else 0
-    state = {"issued": "a_payer", "paid": "payee", "cancelled": "annulee"}[invoice.status]
-    if state == "a_payer" and due <= 0:
-        state = "payee"
-    return PublicInvoiceOut(
-        reference=invoice.reference, companyName=company.name,
-        clientName=invoice.customer_name or "Client", amount=float(invoice.amount),
-        amountDue=float(due), issuedOn=invoice.issued_on.isoformat(),
-        dueOn=invoice.due_on.isoformat() if invoice.due_on else None, state=state,
-        cardPayment=stripe_connect.card_payment_available(company) and state == "a_payer",
-    )
+    check_rate_limit(PUBLIC_PAY_LIMITER, _client_ip(request))
+    db.connection(execution_options={"isolation_level": "READ COMMITTED"})
+    invoice, company, due = _load(db, token)
+    return PublicInvoiceOut(reference=invoice.reference, companyName=company.name, amountDue=float(due))
 
 
-# Crée la session Stripe Checkout du reste dû et renvoie son URL.
 @public_router.post("/{token}/checkout", response_model=UrlOut)
 def public_checkout(token: str, request: Request, db: DbSession) -> UrlOut:
-    invoice, company = _load(db, request, token)
-    if not stripe_connect.card_payment_available(company):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Paiement par carte indisponible")
-    due = stripe_connect.amount_due(db, invoice) if invoice.status == "issued" else 0
-    if due < stripe_connect.MIN_AMOUNT:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette facture n'est plus à régler")
+    check_rate_limit(PUBLIC_PAY_LIMITER, _client_ip(request))
+    db.connection(execution_options={"isolation_level": "READ COMMITTED"})
+    invoice, company, due = _load(db, token)
+    cents = int(due * 100)
+    if (invoice.checkout_cents != cents or not invoice.checkout_created_at
+            or invoice.checkout_created_at <= _now() - timedelta(hours=24)):
+        invoice.checkout_key = stripe_connect.new_token()
+        invoice.checkout_created_at = _now()
+        invoice.checkout_cents = cents
+        invoice.checkout_session_id = None
+        # La clé survit à la perte de la réponse du prestataire.
+        db.commit()
+        db.connection(execution_options={"isolation_level": "READ COMMITTED"})
+        invoice, company, due = _load(db, token)
+        if invoice.checkout_cents != int(due * 100):
+            raise _invalid()
     try:
-        return UrlOut(url=stripe_connect.checkout_url(invoice, company, due))
+        url = stripe_connect.checkout_url(invoice, company, due)
+        db.commit()
+        return UrlOut(url=url)
     except stripe.StripeError:
-        log.exception("Stripe Connect : échec du paiement (facture %s)", invoice.id)
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Paiement par carte momentanément indisponible") from None
+        log.warning("Connect : échec du paiement (facture %s)", invoice.id)
+        raise HTTPException(502, "Paiement par carte momentanément indisponible") from None

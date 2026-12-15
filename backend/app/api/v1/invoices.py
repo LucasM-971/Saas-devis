@@ -20,16 +20,20 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.api.deps import ActiveMembership, CurrentUser, DbSession
+from fastapi import Depends
+from app.services.permissions import document_allowed
+from app.api.deps import require_recent_auth, ActiveMembership, CurrentUser, DbSession
 from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
 from app.models import Company, Invoice, InvoicePayment, Quote, User
-from app.services import audit_service, invoice_export, stripe_connect
+from app.services import audit_service, invoice_export
 from app.services.invoice_mailer import send_invoice_email
 from app.services.invoice_pdf import previous_deposits, render_invoice_pdf
 from app.services.late_penalties import late_penalty
 from app.services.payment_info import online_payment_url, payment_lines
 from app.services.permissions import (
+    authorize_sender,
+    require_admin,
     require_owner_password,
     require_verified_email,
     require_writer,
@@ -89,7 +93,6 @@ class InvoiceOut(BaseModel):
     documentArchived: bool
     customerAddress: str | None = None
     recurringId: str | None = None
-    paymentToken: str | None = None  # lien public /payer/<jeton>
 
 
 class InvoiceCreate(BaseModel):
@@ -184,7 +187,6 @@ def _serialize(
         documentArchived=invoice.document_snapshot is not None,
         customerAddress=invoice.customer_address,
         recurringId=str(invoice.recurring_id) if invoice.recurring_id else None,
-        paymentToken=invoice.payment_token if invoice.kind != "credit" else None,
     )
 
 
@@ -230,6 +232,9 @@ def _payments(db: Session, invoice_id: int, *, lock: bool = False) -> list[Invoi
 # Statut déduit des encaissements et des avoirs : payée quand ils couvrent le montant
 # (avec au moins un encaissement), annulée quand les avoirs seuls la compensent.
 def _settle(invoice: Invoice, credited: Decimal, payments: list[InvoicePayment]) -> None:
+    # Un retour au même montant après annulation reste une nouvelle tentative.
+    invoice.checkout_key = invoice.checkout_session_id = None
+    invoice.checkout_cents = invoice.checkout_created_at = None
     paid = sum((p.amount for p in payments), Decimal(0))
     if paid > 0 and paid + credited >= invoice.amount:
         invoice.status = "paid"
@@ -286,12 +291,13 @@ def list_invoices(db: DbSession, membership: ActiveMembership) -> list[InvoiceOu
 
 
 # Export comptable des factures émises sur la période (et des encaissements pour le FEC).
-@router.get("/export")
+@router.get("/export", dependencies=[Depends(require_recent_auth)])
 def export_invoices(
     db: DbSession, membership: ActiveMembership,
     format: Literal["csv", "fec"] = "csv",
     start: date | None = None, end: date | None = None,
 ) -> Response:
+    require_admin(membership)
     today = date.today()
     start = start or date(today.year, 1, 1)
     end = end or today
@@ -352,7 +358,6 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
         issued_on=date.today(),
         due_on=body.dueOn,
         notes=body.notes,
-        payment_token=stripe_connect.new_token(),
         created_by=membership.user_id,
     )
     db.add(invoice)
@@ -363,7 +368,7 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
         "client_email": quote.customer_email,
         "reply_to": company.contact_email,
         "payment_lines": payment_lines(company),
-        "payment_link": stripe_connect.card_payment_url(company, invoice) or online_payment_url(company),
+        "payment_link": online_payment_url(company),
     }
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
@@ -562,6 +567,8 @@ def _render_document(
 @router.get("/{invoice_id}/pdf")
 def invoice_pdf(invoice_id: int, db: DbSession, membership: ActiveMembership) -> Response:
     invoice = _get_invoice(db, invoice_id, membership.company_id)
+    if not document_allowed(db, membership, "invoice", invoice.id):
+        raise HTTPException(403, "Accès au document refusé")
     pdf = _archived_pdf(invoice)
     return Response(
         content=pdf,
@@ -595,6 +602,8 @@ def archive_legacy_invoice(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Fournissez le PDF original de la facture")
     company = db.get(Company, membership.company_id)
     quote = db.get(Quote, invoice.quote_id) if invoice.quote_id else None
+    from app.services.archive_check import check_archive
+    check_archive(pdf)
     invoice.document_pdf = pdf
     invoice.document_snapshot = {
         "company_name": company.name,
@@ -631,7 +640,6 @@ def send_invoice(
             "Aucun e-mail client : renseignez l'adresse du destinataire.",
         )
     company = db.get(Company, membership.company_id)
-    stripe_connect.refresh_payment_link(company, invoice)
     reserve_email(company.id, idempotency_key=f"invoice:{invoice.id}:{idempotency_key}" if idempotency_key else None)
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
@@ -649,6 +657,7 @@ def send_invoice(
         ) from exc
 
     invoice.sent_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    authorize_sender(invoice, sender)
     invoice.sent_to = to
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",

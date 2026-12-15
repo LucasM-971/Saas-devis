@@ -10,6 +10,7 @@ from app.models.base import CreatedMixin, IdMixin, fk_column
 class PasswordResetToken(IdMixin, CreatedMixin, Base):
     __tablename__ = "password_reset_tokens"
 
+    recovery_version: Mapped[int | None]
     user_id: Mapped[int] = fk_column("users.id", nullable=False, ondelete="CASCADE")
     token_hash: Mapped[str] = mapped_column(CHAR(64), unique=True)
     expires_at: Mapped[datetime]

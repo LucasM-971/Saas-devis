@@ -14,6 +14,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.services.export_cells import safe_cell, fec_cell
 from app.models import Company, Invoice, InvoicePayment, Quote
 from app.services.invoice_pdf import invoice_vat
 
@@ -77,13 +78,13 @@ def export_csv(db: Session, company: Company, start: date, end: date) -> str:
         )
         corrected = db.get(Invoice, invoice.credited_invoice_id) if invoice.credited_invoice_id else None
         writer.writerow([
-            invoice.reference, _KIND_LABEL[invoice.kind], _STATUS_LABEL[invoice.status],
-            invoice.customer_name or "", invoice.issued_on.strftime("%d/%m/%Y"),
+            safe_cell(invoice.reference), _KIND_LABEL[invoice.kind], _STATUS_LABEL[invoice.status],
+            safe_cell(invoice.customer_name or ""), invoice.issued_on.strftime("%d/%m/%Y"),
             invoice.due_on.strftime("%d/%m/%Y") if invoice.due_on else "",
             _fr(sign * sum((b for _, b, _ in lines), Decimal(0))),
             _fr(sign * sum((v for _, _, v in lines), Decimal(0))),
             _fr(sign * Decimal(invoice.amount)), _fr(paid),
-            corrected.reference if corrected else "",
+            safe_cell(corrected.reference) if corrected else "",
         ])
     # BOM : Excel ouvre le fichier en UTF-8 (accents).
     return "﻿" + out.getvalue()
@@ -149,7 +150,7 @@ def export_fec(db: Session, company: Company, start: date, end: date) -> str:
     out = io.StringIO()
     out.write("\t".join(FEC_COLUMNS) + "\r\n")
     for row in rows:
-        out.write("\t".join(c.replace("\t", " ") for c in row) + "\r\n")
+        out.write("\t".join(fec_cell(c) for c in row) + "\r\n")
     return out.getvalue()
 
 

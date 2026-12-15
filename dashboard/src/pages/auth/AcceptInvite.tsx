@@ -155,7 +155,7 @@ export default function AcceptInvite() {
           hint={
             invite.userExists
               ? 'Un compte existe déjà avec cet email : confirmez votre mot de passe.'
-              : '8 caractères minimum.'
+              : '15 caractères minimum.'
           }
         >
           <Input

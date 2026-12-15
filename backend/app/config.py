@@ -1,3 +1,6 @@
+from typing import Literal
+from urllib.parse import urlsplit
+from sqlalchemy.engine import make_url
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,7 +14,8 @@ class Settings(BaseSettings):
     # Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     field_encryption_key: str = ""
     # "dev" ou "prod" ; en prod, les comptes seedés à privilèges ont un mot de passe aléatoire
-    environment: str = "dev"
+    environment: Literal["dev", "test", "demo", "prod"] = "dev"
+    service_role: Literal["api", "migrations", "relances"] = "api"
     # Taux de refinancement BCE (en %) servant aux pénalités de retard des factures
     # (C. com. L441-10 : taux BCE + 10 points). À mettre à jour chaque semestre.
     ecb_refi_rate: float = 2.15
@@ -75,16 +79,33 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_secret_key(self) -> "Settings":
         if self.environment == "prod":
+            database = make_url(self.database_url)
+            def placeholder(value):
+                return not value or not value.strip() or any(
+                    mark in value.lower() for mark in ("changer-moi", "change-me", "changeme", "example", "replace-me")
+                )
+
+            if placeholder(database.password) or database.password == "devis":
+                raise ValueError("Identifiants SQL de production requis")
+            if self.stripe_simulation_enabled:
+                raise ValueError("Simulation Stripe interdite en production")
+            if self.service_role == "migrations":
+                return self
+            url = urlsplit(self.frontend_url)
+            if url.scheme != "https" or not url.hostname or url.username or url.hostname == "votre-domaine.fr":
+                raise ValueError("FRONTEND_URL HTTPS de production requise")
             if not self.rate_limit_enabled:
                 raise ValueError("RATE_LIMIT_ENABLED doit rester actif en production.")
             key = self.secret_key
             weak = key.lower() in {"change-me", "changeme", "secret"} or "changer-moi" in key.lower()
-            if weak or len(key) < 32:
+            if weak or placeholder(key) or len(key.strip()) < 32:
                 raise ValueError(
                     "SECRET_KEY faible ou par défaut en production : définir une clé "
                     "aléatoire d'au moins 32 caractères (python -c \"import secrets; print(secrets.token_urlsafe(48))\")."
                 )
             # En console, le contenu complet des e-mails (données clients) part dans les logs.
+            if not self.smtp_host.strip() or not self.smtp_user.strip() or placeholder(self.smtp_password):
+                raise ValueError("Identifiants SMTP requis")
             if self.email_mode != "smtp":
                 raise ValueError("EMAIL_MODE=smtp obligatoire en production (console = données dans les logs).")
         return self

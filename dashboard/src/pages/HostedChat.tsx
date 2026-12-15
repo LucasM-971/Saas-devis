@@ -107,8 +107,11 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
   const [callbackForm, setCallbackForm] = useState(false);
   // Formulaire affiché sous la dernière réponse de l'IA qui demande les coordonnées.
   const lastBot = [...messages].reverse().find((m) => m.role === 'bot' && !m.loading);
+  // Fin de conversation proche ou limite atteinte : le formulaire transmet directement en prospect.
+  const limitReached = messages.some((m) => m.limitReached);
+  const asCallback = callbackForm || (Boolean(lastBot?.callbackForm) && !hasContact);
   const showContactForm =
-    canQuote && !alreadyQuoted && !busy && (callbackForm || Boolean(lastBot?.contactForm));
+    canQuote && !alreadyQuoted && !busy && (asCallback || Boolean(lastBot?.contactForm));
 
   const handleSend = (text: string) => {
     setInput('');
@@ -130,7 +133,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
 
   const submitContact = (c: ContactInfo) => {
     const text = contactMessage(c);
-    if (callbackForm) {
+    if (asCallback) {
       setCallbackForm(false);
       void requestQuote(text, text, true);
     } else {
@@ -172,6 +175,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
           onInput={setInput}
           onSend={handleSend}
           starters={starters}
+          inputDisabled={limitReached}
           onPhotos={canQuote ? sendPhotos : undefined}
           footer={
             <>
@@ -192,7 +196,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
               {showContactForm && (
                 <ContactForm
                   busy={busy}
-                  submitLabel={callbackForm ? 'Être recontacté' : 'Envoyer mes coordonnées'}
+                  submitLabel={asCallback ? 'Être recontacté' : 'Envoyer mes coordonnées'}
                   onSubmit={submitContact}
                 />
               )}

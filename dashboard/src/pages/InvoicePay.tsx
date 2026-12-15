@@ -1,21 +1,15 @@
 // Page publique envoyée au client : régler sa facture par carte (Stripe Checkout).
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, CreditCard, Lock } from 'lucide-react';
+import { CreditCard, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { api, ApiError, userMessage } from '@/lib/api';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency } from '@/lib/format';
 
 type PublicInvoice = {
   reference: string;
   companyName: string;
-  clientName: string;
-  amount: number;
   amountDue: number;
-  issuedOn: string;
-  dueOn: string | null;
-  state: 'a_payer' | 'payee' | 'annulee';
-  cardPayment: boolean;
 };
 
 const base = '/api/v1/public/invoices';
@@ -30,6 +24,7 @@ export default function InvoicePay() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (token === 'retour') return;
     let active = true;
     api
       .get<PublicInvoice>(`${base}/${encodeURIComponent(token)}`)
@@ -58,6 +53,9 @@ export default function InvoicePay() {
     }
   };
 
+  if (token === 'retour') {
+    return <Shell>{justPaid ? 'Paiement en cours de validation.' : 'Paiement interrompu. Vous pouvez rouvrir votre lien.'}</Shell>;
+  }
   if (notFound)
     return (
       <Shell>
@@ -74,37 +72,15 @@ export default function InvoicePay() {
       </Shell>
     );
 
-  const paid = invoice.state === 'payee' || justPaid;
+
   return (
     <Shell>
       <p className="text-sm text-slate-500">{invoice.companyName}</p>
       <h1 className="mt-1 text-xl font-semibold text-slate-900">Facture {invoice.reference}</h1>
       <dl className="mt-5 space-y-2 text-sm">
-        <Row label="Client">{invoice.clientName}</Row>
-        <Row label="Émise le">{formatDate(invoice.issuedOn)}</Row>
-        {invoice.dueOn && <Row label="Échéance">{formatDate(invoice.dueOn)}</Row>}
-        <Row label="Montant TTC">{formatCurrency(invoice.amount)}</Row>
-        {!paid && invoice.state === 'a_payer' && invoice.amountDue !== invoice.amount && (
-          <Row label="Reste à payer">{formatCurrency(invoice.amountDue)}</Row>
-        )}
+        <Row label="Reste à payer">{formatCurrency(invoice.amountDue)}</Row>
       </dl>
-
       <div className="mt-6 border-t border-slate-100 pt-6">
-        {paid ? (
-          <div className="flex items-start gap-3 text-sm text-slate-700">
-            <CheckCircle2 className="size-5 shrink-0 text-emerald-600" />
-            <p>
-              {justPaid && invoice.state !== 'payee'
-                ? 'Merci, votre paiement est en cours de validation. Vous recevrez un reçu de Stripe par e-mail.'
-                : 'Cette facture est réglée. Merci !'}
-            </p>
-          </div>
-        ) : invoice.state === 'annulee' ? (
-          <p className="text-sm text-slate-600">
-            Cette facture a été annulée : il n'y a rien à régler.
-          </p>
-        ) : invoice.cardPayment ? (
-          <>
             <Button className="w-full" size="lg" disabled={busy} onClick={pay}>
               <CreditCard className="size-4" />
               {busy ? 'Redirection…' : `Payer ${formatCurrency(invoice.amountDue)} par carte`}
@@ -113,13 +89,6 @@ export default function InvoicePay() {
               <Lock className="size-3" />
               Paiement sécurisé par Stripe, versé directement à {invoice.companyName}.
             </p>
-          </>
-        ) : (
-          <p className="text-sm text-slate-600">
-            Le paiement par carte n'est pas disponible pour cette facture. Reportez-vous aux
-            modalités de règlement indiquées sur la facture.
-          </p>
-        )}
         {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
       </div>
     </Shell>

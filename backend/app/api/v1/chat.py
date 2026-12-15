@@ -8,6 +8,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, EmailStr, Field, TypeAdapter, ValidationError
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.dialects.mysql import insert
 
 from app.api.deps import DbSession
@@ -81,6 +82,19 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
 MAX_TRANSCRIPT_TURNS = 120
+# Messages du prospect par conversation. Une qualification prend 5 à 10 échanges :
+# 30 laisse de la marge tout en bornant le coût IA d'une conversation qui tourne en rond.
+MAX_USER_MESSAGES = 30
+# Dès qu'il reste ce nombre de messages, l'IA propose le formulaire de rappel (prospect).
+CALLBACK_WARNING_MESSAGES = 3
+_LIMIT_MESSAGE = (
+    "Nous avons atteint la limite d'échanges pour cette conversation. "
+    "Laissez vos coordonnées ci-dessous : un conseiller vous recontactera rapidement."
+)
+_LIMIT_SENT_MESSAGE = (
+    "Nous avons atteint la limite d'échanges pour cette conversation. "
+    "Votre demande est bien transmise : un conseiller vous recontactera rapidement."
+)
 
 
 class ChatSessionIn(BaseModel):
@@ -195,6 +209,13 @@ def _get_company(db: DbSession, public_id: str) -> Company:
     )
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
+    if app_settings.environment == "prod":
+        from app.models import Membership, User
+        demo = db.scalar(select(Membership.id).join(User, User.id == Membership.user_id).where(
+            Membership.company_id == company.id, User.email == app_settings.demo_account_email,
+        ))
+        if demo:
+            raise HTTPException(404, "Entreprise introuvable")
     # Essai terminé sans abonnement : le widget ne s'affiche plus, la page hébergée
     # indique que l'assistant est indisponible.
     if not has_access(db, company):
@@ -243,6 +264,16 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         and transcript[-1]["role"] == "user"
         and transcript[-1]["content"] == payload.message
     )
+    user_count = _user_message_count(conversation) + (0 if is_replay else 1)
+    if user_count > MAX_USER_MESSAGES:
+        db.commit()
+        sent = _request_sent(db, conversation)
+        return ChatResponse(
+            answer=_LIMIT_SENT_MESSAGE if sent else _LIMIT_MESSAGE, buttons=[],
+            callback_form=not sent, limit_reached=True,
+            session_uid=conversation.session_uid, session_token=session_token,
+        )
+    remaining = MAX_USER_MESSAGES - user_count
     if not is_replay:
         _ensure_turn_slots(conversation, 2)
         _append_turns(conversation, [("user", payload.message)])
@@ -296,12 +327,17 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         # 503 → le front affiche une erreur avec réessai (page hébergée).
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
-    _append_turns(conversation, [("assistant", reply.answer)])
+    answer = reply.answer
+    callback = not sent and remaining < CALLBACK_WARNING_MESSAGES
+    if callback:
+        answer += f"\n\n{_remaining_notice(remaining)}"
+    _append_turns(conversation, [("assistant", answer)])
     db.commit()
     return ChatResponse(
-        answer=reply.answer,
-        buttons=_ensure_quote_button(reply.answer, reply.buttons, request_sent=sent),
-        contact_form=reply.contact_form,
+        answer=answer,
+        buttons=_ensure_quote_button(answer, reply.buttons, request_sent=sent),
+        contact_form=reply.contact_form and not callback,
+        callback_form=callback,
         session_uid=conversation.session_uid, session_token=session_token,
     )
 
@@ -337,22 +373,22 @@ def chat_config(company_public_id: str, db: DbSession) -> WidgetConfigOut:
     dependencies=[Depends(rate_limited(CHAT_QUOTE_LIMITER))],
 )
 def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteResponse:
-    # Après attente du verrou de conversation, relire aussi les lignes et versions
-    # du brouillon créées par la demande précédente dans une autre transaction.
-    db.connection(execution_options={"isolation_level": "READ COMMITTED"})
-    company = _get_company(db, payload.company_public_id)
-    conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token)
+    # Reprendre uniquement la phase SQL qui précède tout appel au fournisseur.
+    for attempt in range(3):
+        try:
+            company, conversation, session_token, existing = _lock_draft(payload, db)
+            break
+        except OperationalError as error:
+            db.rollback()
+            if error.orig.args[0] != 1213 or attempt == 2:
+                raise
     response_session = dict(session_uid=conversation.session_uid, session_token=session_token)
-    _ensure_turn_slots(conversation, 1)
-
-    # Un devis engagé ou retouché par l'artisan n'est jamais écrasé
-    existing = db.scalar(
-        select(Quote)
-        .where(Quote.company_id == company.id, Quote.conversation_id == conversation.id)
-        .order_by(Quote.id.desc())
-        .limit(1)
-        .with_for_update()
-    )
+    transcript = conversation.transcript or []
+    if (existing and existing.status == "draft" and not existing.artisan_edited
+            and not payload.callback and conversation.status == "completed" and transcript
+            and transcript[-1]["role"] == "user" and transcript[-1]["content"] == payload.message):
+        return ChatQuoteResponse(outcome="quote", **response_session, quote=_quote_result_from_quote(existing),
+                                 message=_quote_message(existing, company.name))
     if existing is not None and (existing.status != "draft" or existing.artisan_edited):
         db.commit()
         return ChatQuoteResponse(
@@ -770,8 +806,27 @@ def _flow_turn(
 
 
 # Récupère ou crée la conversation (session_uid unique par entreprise).
+def _lock_draft(payload, db):
+    # Après attente du verrou de conversation, relire aussi les lignes et versions
+    # du brouillon créées par la demande précédente dans une autre transaction.
+    db.connection(execution_options={"isolation_level": "READ COMMITTED"})
+    company = _get_company(db, payload.company_public_id)
+    conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token, reserve=True)
+    _ensure_turn_slots(conversation, 1)
+
+    # Un devis engagé ou retouché par l'artisan n'est jamais écrasé
+    existing = db.scalar(
+        select(Quote)
+        .where(Quote.company_id == company.id, Quote.conversation_id == conversation.id)
+        .order_by(Quote.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    return company, conversation, session_token, existing
+
+
 def _get_or_create_conversation(
-    db: DbSession, company: Company, session_uid: str | None, token: str | None,
+    db: DbSession, company: Company, session_uid: str | None, token: str | None, *, reserve: bool = False,
 ) -> tuple[Conversation, str]:
     if not session_uid and not token:
         session_uid, token = chat_sessions.new_session(company.public_id)
@@ -784,10 +839,31 @@ def _get_or_create_conversation(
         check_rate_limit(CHAT_SESSION_LIMITER, f"company:{company.id}")
         create = insert(Conversation).values(company_id=company.id, session_uid=session_uid, status="open")
         db.execute(create.on_duplicate_key_update(session_uid=create.inserted.session_uid))
+        if reserve:
+            # Libérer les verrous de clé étrangère avant la numérotation du devis.
+            db.commit()
+            db.connection(execution_options={"isolation_level": "READ COMMITTED"})
     conversation = db.scalar(statement.with_for_update())
     if conversation is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Session de chat invalide ou expirée")
     return conversation, token
+
+
+def _user_message_count(conversation: Conversation) -> int:
+    return sum(1 for e in conversation.transcript or [] if e.get("role") == "user")
+
+
+def _remaining_notice(remaining: int) -> str:
+    if remaining <= 0:
+        return (
+            "C'était le dernier message de cette conversation. Laissez vos coordonnées "
+            "ci-dessous : un conseiller vous recontactera rapidement."
+        )
+    plural = "s" if remaining > 1 else ""
+    return (
+        f"Il vous reste {remaining} message{plural} dans cette conversation. Pour ne rien perdre, "
+        "laissez vos coordonnées ci-dessous : un conseiller vous recontactera."
+    )
 
 
 def _ensure_turn_slots(conversation: Conversation, count: int) -> None:

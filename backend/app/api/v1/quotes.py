@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.core.legal import missing_quote_mentions
 from app.core.rate_limit import IMPORT_LIMITER, check_rate_limit, llm_capacity
+from app.services.permissions import document_allowed
 from app.api.deps import ActiveMembership, DbSession
 from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
@@ -361,6 +362,8 @@ def quote_document(
     quote_id: int, version: Literal["issued", "accepted"], db: DbSession, membership: ActiveMembership
 ) -> Response:
     quote = db.scalar(select(Quote).where(Quote.id == quote_id, Quote.company_id == membership.company_id))
+    if quote and not document_allowed(db, membership, "quote", quote.id):
+        raise HTTPException(403, "Accès au document refusé")
     pdf = (quote.sent_pdf if version == "issued" else quote.accepted_pdf) if quote else None
     if pdf is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cette version du devis n'est pas archivée")

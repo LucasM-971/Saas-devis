@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/react';
 // À importer en premier dans main.tsx, avant tout autre code de l'app.
 const dsn = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
-if (dsn) {
+if (dsn && !/^\/payer\//i.test(location.pathname)) {
   Sentry.init({
     dsn,
     environment:
@@ -21,7 +21,7 @@ if (dsn) {
     },
     integrations: (defaults) => defaults.filter(({ name }) => name !== 'Breadcrumbs'),
     beforeSend(event) {
-      if (/^\/(?:d(?:\/|$)|reset-password\/?$|verify-email\/?$|accept-invite\/?$)/i.test(location.pathname)) {
+      if (/^\/(?:payer\/|d(?:\/|$)|reset-password\/?$|verify-email\/?$|accept-invite\/?$)/i.test(location.pathname)) {
         return null;
       }
       delete event.request;

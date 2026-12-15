@@ -39,6 +39,8 @@ export type ChatMsg = {
   imageUrl?: string; // photo du chantier jointe par le prospect
   sent?: boolean; // demande transmise (devis ou prospect)
   contactForm?: boolean; // l'IA demande les coordonnées : formulaire affiché sous la bulle
+  callbackForm?: boolean; // fin de conversation proche : formulaire de rappel (prospect)
+  limitReached?: boolean; // limite de messages atteinte : saisie désactivée
 };
 
 export type ChatConfig = {
@@ -121,6 +123,8 @@ type MessageApiResponse = {
   answer: string;
   buttons: string[];
   contact_form?: boolean;
+  callback_form?: boolean;
+  limit_reached?: boolean;
   session_uid?: string | null;
 };
 
@@ -205,7 +209,7 @@ export function useChatConversation(cfg: ChatConfig) {
             history: historyForApi,
             ...await getSession(cfg.companyPublicId),
           });
-          reply = { id: loadingId, role: 'bot', content: result.answer, buttons: result.buttons, contactForm: result.contact_form, via: 'api', source: local.source };
+          reply = { id: loadingId, role: 'bot', content: result.answer, buttons: result.buttons, contactForm: result.contact_form, callbackForm: result.callback_form, limitReached: result.limit_reached, via: 'api', source: local.source };
         } else {
           const result = await api.post<MessageApiResponse>('/api/v1/widget/preview/message', {
             message: trimmed,

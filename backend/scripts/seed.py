@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from sqlalchemy import delete
 
+from scripts.disposable import require_disposable
 from app.config import settings
 from app.core.security import hash_password
 from app.database import SessionLocal
@@ -182,6 +183,7 @@ def _generic_quote_conv(first: str, last: str, email: str | None, lines: list) -
 def run() -> None:
     db = SessionLocal()
     try:
+        require_disposable(db.connection(), "demo")
         # Réinitialisation (les FK ON DELETE CASCADE nettoient le reste).
         db.execute(delete(Company))
         db.execute(delete(User))

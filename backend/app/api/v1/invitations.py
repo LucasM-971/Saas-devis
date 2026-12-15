@@ -156,7 +156,7 @@ def invite(payload: InviteIn, db: DbSession, membership: ActiveMembership) -> In
     reserve_email(company_id, invitations=True)
     send_email(
         to=payload.email,
-        subject=f"Invitation à rejoindre {company.name} sur Quottra",
+        subject="Invitation à rejoindre une équipe sur Quottra",
         html=render_template(
             "invite_user.html",
             company_name=html.escape(company.name),

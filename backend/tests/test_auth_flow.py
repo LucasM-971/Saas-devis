@@ -33,7 +33,7 @@ def client():
     drop_test_tables(engine)
 
 
-def _register(client, email="alice@acme.fr", password="motdepasse12!"):
+def _register(client, email="alice@acme.fr", password="motdepasse1234!"):
     return client.post(
         "/api/v1/auth/register",
         json={"accept_terms": True, "email": email, "password": password, "company_name": "Acme"},
@@ -53,7 +53,7 @@ def test_register_then_me(client):
 def test_login_returns_token(client):
     _register(client)
     r = client.post(
-        "/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12!"}
+        "/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse1234!"}
     )
     assert r.status_code == 200
     assert r.json()["token_type"] == "bearer"

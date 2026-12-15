@@ -281,7 +281,7 @@ def test_envoi_devis_par_email(client, monkeypatch):
     assert r.json()["status"] == "envoye"
     assert len(sent) == 1
     assert sent[0]["to"] == "client@example.fr"
-    assert quote["reference"] in sent[0]["subject"]
+    assert quote["reference"] not in sent[0]["subject"]
     # Le PDF (LE document) est joint à l'e-mail d'accompagnement.
     assert sent[0]["attachments"][0][0] == f"devis-{quote['reference']}.pdf"
 
@@ -315,9 +315,9 @@ def test_reset_password_flow(client, monkeypatch):
     assert r.status_code == 204
 
     # L'ancien mot de passe ne marche plus, le nouveau oui, le token est consommé.
-    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse12!"}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse1234!"}).status_code == 401
     assert client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "nouveau-mdp-123"}).status_code == 200
-    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "autre-mdp-1234"}).status_code == 400
+    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "autre-mdp-12345"}).status_code == 400
 
 
 def test_reset_password_token_invalide(client):
@@ -554,9 +554,9 @@ def test_reset_password_accepte_la_regle_d_inscription(client, monkeypatch):
     emails.clear()
     client.post("/api/v1/auth/forgot-password", json={"email": "alice@acme.fr"})
     token = emails[0]["html"].split("token=")[1].split('"')[0]
-    # 8 caractères sans spécial : refusé ; 9 avec spécial : accepté (même règle qu'à l'inscription).
+    # 8 caractères sans spécial : refusé ; 15 avec spécial : accepté (même règle qu'à l'inscription).
     assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "abcdefgh"}).status_code == 422
-    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "abcdefg!9"}).status_code == 204
+    assert client.post("/api/v1/auth/reset-password", json={"token": token, "password": "abcdefghijklm!9"}).status_code == 204
 
 
 def test_forgot_password_smtp_en_panne_repond_204(client, monkeypatch):

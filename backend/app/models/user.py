@@ -12,6 +12,7 @@ from app.models.base import IdMixin, TimestampMixin
 class User(IdMixin, TimestampMixin, Base):
     __tablename__ = "users"
 
+    recovery_version: Mapped[int] = mapped_column(server_default="1")
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     first_name: Mapped[str | None] = mapped_column(String(100))
