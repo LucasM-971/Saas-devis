@@ -12,6 +12,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
+import { Pagination, usePagination } from '@/components/Pagination';
 import { FilterPills } from '@/components/FilterPills';
 import type { Tab } from '@/components/Tabs';
 import { CustomActivityField } from '@/components/CustomActivityField';
@@ -475,6 +476,8 @@ export function CatalogSection() {
   const hasSelection = metiers.length > 0 || !!customActivity;
   const hasCustomChoice = draftChoices.includes('autre');
   const [items, setItems] = useState<CatalogItem[]>([]);
+  const [pageSize, setPageSize] = useState(10);
+  const pager = usePagination(items, pageSize);
   const [saved, setSaved] = useState(false);
   const setSaveError = (msg: string) => { toast.error(msg); };
   const [saving, setSaving] = useState(false);
@@ -527,6 +530,7 @@ export function CatalogSection() {
   };
   const addItem = () => {
     setItems((prev) => [...prev, { id: uid(), label: '', unit: 'unit', unitPrice: 0 }]);
+    pager.setPage(Math.ceil((items.length + 1) / pageSize));
     touch();
   };
   const removeItem = (id: string) => {
@@ -629,6 +633,25 @@ export function CatalogSection() {
         </button>
       </div>
 
+      <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3 text-sm text-slate-600">
+        <label htmlFor="catalog-page-size">Afficher</label>
+        <Select
+          id="catalog-page-size"
+          value={pageSize}
+          onChange={(event) => {
+            setPageSize(Number(event.target.value));
+            pager.setPage(1);
+          }}
+          aria-label="Éléments par page"
+          className="w-24"
+        >
+          {[10, 50, 100].map((size) => (
+            <option key={size} value={size}>{size}</option>
+          ))}
+        </Select>
+        <span>éléments par page</span>
+      </div>
+
       {items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 border-t border-slate-100 px-5 py-10 text-center">
           <p className="text-sm text-slate-600">Votre liste est vide.</p>
@@ -640,6 +663,7 @@ export function CatalogSection() {
           )}
         </div>
       ) : (
+        <>
         <div role="table" aria-label="Vos prix" className="px-5">
           <div
             role="row"
@@ -650,7 +674,7 @@ export function CatalogSection() {
             <span role="columnheader" className="text-right pr-7">Prix HT</span>
             <span role="columnheader" className="sr-only">Supprimer</span>
           </div>
-          {items.map((it) => (
+          {pager.pageItems.map((it) => (
             <div
               key={it.id}
               role="row"
@@ -705,6 +729,8 @@ export function CatalogSection() {
             </div>
           ))}
         </div>
+        <Pagination {...pager} onPageChange={pager.setPage} noun="éléments" />
+        </>
       )}
 
       <div className="px-5 py-2">
