@@ -167,12 +167,21 @@ def test_invitation_bloquee_en_gratuit(client, no_email):
     assert r.json()["code"] == 12008
 
 
-def test_pro_limite_a_trois_utilisateurs(client, no_email):
+def test_essentiel_limite_a_cinq_utilisateurs(client, no_email):
+    headers = register(client)
+    _set_plan(client, headers, "essentiel")
+    for i in range(4):  # le propriétaire occupe la 1re place
+        assert _invite(client, headers, f"u{i}@acme.fr").status_code == 201
+    r = _invite(client, headers, "trop@acme.fr")
+    assert r.status_code == 403 and r.json()["code"] == 12008
+
+
+def test_pro_limite_a_dix_utilisateurs(client, no_email):
     headers = register(client)
     _set_plan(client, headers, "pro")
-    assert _invite(client, headers, "b@acme.fr").status_code == 201
-    assert _invite(client, headers, "c@acme.fr").status_code == 201
-    r = _invite(client, headers, "d@acme.fr")
+    for i in range(9):  # le propriétaire occupe la 1re place
+        assert _invite(client, headers, f"u{i}@acme.fr").status_code == 201
+    r = _invite(client, headers, "trop@acme.fr")
     assert r.status_code == 403 and r.json()["code"] == 12008
 
 
