@@ -86,7 +86,7 @@ export function QuoteTemplateEditor() {
   const sessionPlan = activeMembership?.company.plan;
   const canCustomize = planInfo
     ? Boolean(planInfo.features.quote_customization)
-    : sessionPlan === 'pro' || sessionPlan === 'entreprise';
+    : sessionPlan === 'pro';
   const { data: savedTpl } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const [tab, setTab] = useState<EditorTab>('style');
@@ -418,7 +418,7 @@ export function QuoteTemplateEditor() {
 
   if (canCustomize) return editor;
 
-  // Hors Pro/Entreprise : éditeur visible mais flouté et inactif, avec invitation à changer d'offre.
+  // Hors Pro : éditeur visible mais flouté et inactif, avec invitation à changer d'offre.
   return (
     <div className="relative">
       <div inert aria-hidden="true" className="pointer-events-none select-none blur-md">
@@ -434,7 +434,7 @@ export function QuoteTemplateEditor() {
             <Crown className="size-5 text-amber-600" />
           </span>
           <h2 id="quote-lock-title" className="mt-4 text-base font-semibold text-slate-900">
-            Personnalisation du devis réservée aux offres Pro et Entreprise
+            Personnalisation du devis réservée à l'offre Pro
           </h2>
           <p className="mt-2 text-sm text-slate-500">
             Ajoutez votre logo, vos couleurs et votre propre mise en page sur les devis envoyés à vos clients.

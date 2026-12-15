@@ -9,9 +9,11 @@ from app.database import Base
 from app.models.base import IdMixin, TimestampMixin
 
 # Offres d'abonnement ; payées via Stripe quand STRIPE_SECRET_KEY est défini.
-PLANS = ("gratuit", "essentiel", "pro", "entreprise")
+PLANS = ("gratuit", "essentiel", "pro")
 # Offres payantes (souscrites via Stripe) ; "gratuit" ne demande aucun abonnement.
-PAID_PLANS = ("essentiel", "pro", "entreprise")
+PAID_PLANS = ("essentiel", "pro")
+# Ancienne offre fusionnée dans Pro : ses abonnements Stripe restent rattachés à Pro.
+LEGACY_PLANS = {"entreprise": "pro"}
 
 # Essai gratuit offert à chaque nouvel espace entreprise, sans moyen de paiement.
 TRIAL_DAYS = 14

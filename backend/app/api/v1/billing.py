@@ -78,11 +78,6 @@ _PLAN_MARKETING: dict[str, dict] = {
     "gratuit": {"name": "Gratuit", "tagline": "Pour essayer sans engagement", "featured": False},
     "essentiel": {"name": "Essentiel", "tagline": "Pour l'artisan qui se lance", "featured": False},
     "pro": {"name": "Pro", "tagline": "Pour la plupart des artisans", "featured": True},
-    "entreprise": {
-        "name": "Entreprise",
-        "tagline": "Pour les PME et structures multi-sociétés",
-        "featured": False,
-    },
 }
 
 
@@ -95,6 +90,8 @@ def _plan_feature_labels(plan: str) -> list[str]:
         "Factures et relances automatiques",
         "Zones d'intervention illimitées"
         if zone_limit(plan) is None
+        else "1 zone d'intervention"
+        if zone_limit(plan) == 1
         else f"Jusqu'à {zone_limit(plan)} zones d'intervention",
         "1 utilisateur" if seat_limit(plan) == 1 else f"Jusqu'à {seat_limit(plan)} utilisateurs",
     ]
@@ -104,7 +101,7 @@ def _plan_feature_labels(plan: str) -> list[str]:
         labels.append("Personnalisation du modèle de devis")
     if flags.get("multi_company"):
         labels.append("Plusieurs espaces entreprise")
-    if plan in ("pro", "entreprise"):
+    if plan == "pro":
         labels.append("Support prioritaire")
     return labels
 

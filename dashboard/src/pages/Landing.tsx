@@ -1023,7 +1023,7 @@ function Pricing() {
           </div>
         </Reveal>
 
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4">
+        <div className="mt-8 grid gap-6 md:grid-cols-3 lg:mt-12 lg:gap-8">
           {plans.map((plan) => {
             const free = plan.priceMonthly === 0;
             const price = interval === 'yearly' ? plan.priceYearly : plan.priceMonthly;

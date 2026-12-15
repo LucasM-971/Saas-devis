@@ -74,7 +74,7 @@ const MESSAGES: Record<number, string> = {
   11009: 'Seul le propriétaire de l’entreprise peut effectuer cette opération.',
   12001: 'Quota du mois atteint. Passez à une offre supérieure dans Paramètres pour continuer.',
   12002: 'Fonctionnalité non incluse : passez à l\'offre Pro dans Paramètres.',
-  12003: 'Gérer plusieurs entreprises nécessite l\'offre Entreprise.',
+  12003: 'Gérer plusieurs entreprises nécessite l\'offre Pro.',
   12005: "Limite quotidienne d'envois atteinte. Réessayez demain ou contactez le support.",
   12006:
     'Votre essai gratuit est terminé : votre espace est en lecture seule. Choisissez une offre dans Abonnement pour continuer.',

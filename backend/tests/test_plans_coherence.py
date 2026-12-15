@@ -99,9 +99,9 @@ def test_gratuit_garde_l_acces_apres_l_essai(client, stripe_on, db_sessionmaker)
     assert r.status_code == 201
 
 
-def test_support_prioritaire_seulement_pro_et_entreprise(client):
+def test_support_prioritaire_seulement_pro(client):
     plans = {p["id"]: p for p in client.get("/api/v1/billing/plans").json()}
-    for plan_id, has in {"gratuit": False, "essentiel": False, "pro": True, "entreprise": True}.items():
+    for plan_id, has in {"gratuit": False, "essentiel": False, "pro": True}.items():
         assert any("Support prioritaire" in f for f in plans[plan_id]["features"]) is has
 
 

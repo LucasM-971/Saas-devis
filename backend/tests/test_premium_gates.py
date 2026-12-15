@@ -35,16 +35,14 @@ def test_passage_pro_debloque_la_personnalisation(client):
     body = client.get("/api/v1/billing/plan", headers=headers).json()
     assert body["plan"] == "pro"
     assert body["features"]["quote_customization"] is True
-    assert body["features"]["multi_company"] is False
-    assert body["quoteQuota"]["limit"] is None
-
-
-def test_passage_entreprise_debloque_tout(client):
-    headers = register(client)
-    _set_plan(client, headers, "entreprise")
-    body = client.get("/api/v1/billing/plan", headers=headers).json()
     assert all(body["features"].values())
     assert body["quoteQuota"]["limit"] is None
+
+
+def test_offre_entreprise_retiree(client):
+    headers = register(client)
+    r = client.post("/api/v1/billing/plan", json={"plan": "entreprise"}, headers=headers)
+    assert r.status_code == 422
 
 
 def test_plan_inconnu_rejete(client):
@@ -68,9 +66,9 @@ def test_quota_gratuit_bloque_le_31e_devis(client):
     assert quota == {"used": 30, "limit": 30}
 
 
-def test_quota_entreprise_illimite(client):
+def test_quota_pro_illimite(client):
     headers = register(client)
-    _set_plan(client, headers, "entreprise")
+    _set_plan(client, headers, "pro")
     for _ in range(41):
         assert client.post("/api/v1/quotes", json=QUOTE_BODY, headers=headers).status_code == 201
 
@@ -101,17 +99,17 @@ def test_template_lecture_libre_en_essentiel(client):
 # ─── Multi-entreprises ────────────────────────────────────────────────────────
 
 
-def test_deuxieme_entreprise_bloquee_en_pro(client):
+def test_deuxieme_entreprise_bloquee_en_essentiel(client):
     headers = register(client)
-    _set_plan(client, headers, "pro")
+    _set_plan(client, headers, "essentiel")
     r = client.post("/api/v1/companies", json={"name": "Deuxième"}, headers=headers)
     assert r.status_code == 403
     assert r.json()["code"] == 12003
 
 
-def test_deuxieme_entreprise_autorisee_en_entreprise(client):
+def test_deuxieme_entreprise_autorisee_en_pro(client):
     headers = register(client)
-    _set_plan(client, headers, "entreprise")
+    _set_plan(client, headers, "pro")
     r = client.post("/api/v1/companies", json={"name": "Deuxième", "metier": "peinture"}, headers=headers)
     assert r.status_code == 201
     assert r.json()["name"] == "Deuxième"

@@ -87,7 +87,7 @@ const TOUR_STEPS: TourStep[] = [
     section: 'Accueil',
     icon: Building2,
     title: 'Votre entreprise',
-    body: 'Basculez entre vos entreprises (offre Entreprise).',
+    body: 'Basculez entre vos entreprises (offre Pro).',
   },
   {
     route: '/dashboard',

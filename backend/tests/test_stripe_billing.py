@@ -145,7 +145,7 @@ def test_webhook_active_puis_resilie(client, stripe_on, monkeypatch):
 
     assert _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "entreprise")).status_code == 200
     body = client.get("/api/v1/billing/plan", headers=headers).json()
-    assert body["plan"] == "entreprise"
+    assert body["plan"] == "pro"  # ancienne offre Entreprise rattachée à Pro
     assert body["hasSubscription"] is True
 
     _send(client, monkeypatch, "customer.subscription.updated", _sub(cid, "pro"))
@@ -413,12 +413,12 @@ def test_impaye_apres_essai_repasse_en_gratuit(client, stripe_on, monkeypatch, d
     assert _rename(client, headers).status_code == 200
 
 
-def test_espace_supplementaire_couvert_par_l_offre_entreprise(
+def test_espace_supplementaire_couvert_par_l_offre_pro(
     client, stripe_on, monkeypatch, db_sessionmaker
 ):
     headers = register(client)
     cid = _company_id(client, headers)
-    _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "entreprise"))
+    _send(client, monkeypatch, "customer.subscription.created", _sub(cid, "pro"))
     r = client.post("/api/v1/companies", json={"name": "Filiale"}, headers=headers)
     assert r.status_code == 201, r.text
     second = r.json()["id"]
@@ -472,14 +472,14 @@ def test_changement_offre_encaisse_le_prorata(client, db_sessionmaker, stripe_on
     monkeypatch.setattr(stripe_billing.stripe, "Subscription", fake)
     monkeypatch.setattr(stripe_billing, "has_live_subscription", lambda c: True)
     monkeypatch.setattr(stripe_billing, "_price_id", lambda plan, interval: f"price_{plan}")
-    r = client.post("/api/v1/billing/checkout", json={"plan": "entreprise"}, headers=headers)
+    r = client.post("/api/v1/billing/checkout", json={"plan": "pro"}, headers=headers)
     assert r.status_code == 200
     assert r.json()["url"] is None
     (call,) = fake.calls
     # Facturé tout de suite, et appliqué seulement si le paiement passe.
     assert call["proration_behavior"] == "always_invoice"
     assert call["payment_behavior"] == "pending_if_incomplete"
-    assert call["items"] == [{"id": "si_1", "price": "price_entreprise"}]
+    assert call["items"] == [{"id": "si_1", "price": "price_pro"}]
 
 
 def test_changement_offre_paiement_a_regler(client, db_sessionmaker, stripe_on, monkeypatch):
@@ -489,7 +489,7 @@ def test_changement_offre_paiement_a_regler(client, db_sessionmaker, stripe_on, 
     monkeypatch.setattr(stripe_billing.stripe, "Subscription", fake)
     monkeypatch.setattr(stripe_billing, "has_live_subscription", lambda c: True)
     monkeypatch.setattr(stripe_billing, "_price_id", lambda plan, interval: f"price_{plan}")
-    r = client.post("/api/v1/billing/checkout", json={"plan": "entreprise"}, headers=headers)
+    r = client.post("/api/v1/billing/checkout", json={"plan": "pro"}, headers=headers)
     assert r.status_code == 200
     # Paiement non abouti : le client est envoyé sur la facture à régler.
     assert r.json()["url"] == "https://invoice.stripe.com/i/x"
