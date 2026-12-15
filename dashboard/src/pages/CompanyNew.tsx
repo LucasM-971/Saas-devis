@@ -16,7 +16,7 @@ import { toast } from '@/lib/toast';
 export default function CompanyNew() {
   const { addCompany, memberships } = useAuth();
   const canAddCompany = memberships.some(
-    (m) => m.role === 'owner' && m.company.plan === 'entreprise',
+    (m) => m.role === 'owner' && m.company.plan === 'pro',
   );
   const navigate = useNavigate();
   const setApiError = (msg: string) => { toast.error(msg); };
@@ -36,12 +36,12 @@ export default function CompanyNew() {
       // Nouvel espace sans métier : on enchaîne sur l'onboarding.
       navigate('/onboarding');
     } catch (e) {
-      // Notamment la gate multi-entreprises : réservée à l'offre Entreprise.
+      // Notamment la gate multi-entreprises : réservée à l'offre Pro.
       setApiError(userMessage(e));
     }
   };
 
-  // Accès direct par URL sans l'offre Entreprise : renvoi vers l'abonnement.
+  // Accès direct par URL sans l'offre Pro : renvoi vers l'abonnement.
   if (!canAddCompany) return <Navigate to="/dashboard/subscription" replace />;
 
   return (

@@ -67,7 +67,7 @@ CATALOG: list[tuple[str, int]] = [
     # 12xxx abonnement
     ("Quota atteint", 12001),
     ("Fonctionnalité non incluse : passez à l'offre Pro pour personnaliser", 12002),
-    ("Fonctionnalité non incluse : passez à l'offre Entreprise pour gérer plusieurs", 12003),
+    ("Fonctionnalité non incluse : passez à l'offre Pro pour gérer plusieurs", 12003),
     ("Plan inconnu", 12004),
     ("Limite quotidienne d'envois atteinte", 12005),
     ("Abonnement requis", 12006),

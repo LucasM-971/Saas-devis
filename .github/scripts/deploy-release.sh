@@ -64,7 +64,20 @@ compose "$release" "$image" run -T --rm --no-deps migrations </dev/null
 changed=true
 compose "$release" "$image" up -d --wait --no-deps --no-build backend
 curl -fsS --retry 4 --retry-delay 2 http://127.0.0.1:8000/health/db
-compose "$release" "$image" up -d --wait --no-deps --no-build caddy relances backup
+compose "$release" "$image" up -d --wait --no-deps --no-build caddy relances
+compose "$release" "$image" up -d --no-deps --no-build backup
+
+# Une première sauvegarde peut dépasser le délai de démarrage du healthcheck.
+# On attend explicitement qu'elle soit prête au lieu de laisser `compose --wait`
+# déclencher un rollback prématuré de la version déjà saine.
+backup_container=$(compose "$release" "$image" ps -q backup)
+for _ in {1..60}; do
+  backup_status=$(docker inspect --format '{{.State.Health.Status}}' "$backup_container" 2>/dev/null || true)
+  [[ "$backup_status" == healthy ]] && break
+  [[ "$backup_status" == unhealthy ]] && docker logs --tail 40 "$backup_container" >&2 || true
+  sleep 5
+done
+[[ "$backup_status" == healthy ]]
 curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "${health_url%/}/health/db"
 
 printf '%s\n' "$image" > "$release/.backend-image"

@@ -11,17 +11,15 @@ FREE_MAX_OWNED_COMPANIES = 1
 # Devis créables par mois calendaire ; None = illimité.
 _QUOTE_LIMITS: dict[str, int | None] = {
     "gratuit": 30,
-    "essentiel": 500,
+    "essentiel": 150,
     "pro": None,
-    "entreprise": None,
 }
 
 # Utilisateurs (membres + invitations en attente) par espace entreprise.
 _SEAT_LIMITS: dict[str, int] = {
     "gratuit": 1,
-    "essentiel": 1,
-    "pro": 3,
-    "entreprise": 10,
+    "essentiel": 5,
+    "pro": 10,
 }
 
 # Zones d'intervention actives (codes postaux, rayons, villes/départements) ; None = illimité.
@@ -29,16 +27,14 @@ _ZONE_LIMITS: dict[str, int | None] = {
     "gratuit": 1,
     "essentiel": 3,
     "pro": None,
-    "entreprise": None,
 }
 
 # Prix HT en euros : mensuel sans engagement, et équivalent mensuel en annuel
-# (annuel = 10 mois facturés, soit 2 mois offerts : 290 / 590 / 1 190 € par an).
+# (annuel = 10 mois facturés, soit 2 mois offerts : 290 / 590 € par an).
 PLAN_PRICES: dict[str, dict[str, int]] = {
     "gratuit": {"monthly": 0, "yearly": 0},
     "essentiel": {"monthly": 29, "yearly": 24},
     "pro": {"monthly": 59, "yearly": 49},
-    "entreprise": {"monthly": 119, "yearly": 99},
 }
 
 # Drapeaux par plan. Chaque clé correspond à une gate serveur ET un verrou UI.
@@ -56,12 +52,6 @@ _FEATURES: dict[str, dict[str, bool]] = {
         "white_label": False,  # retire « Propulsé par Quottra » du widget
     },
     "pro": {
-        "quote_customization": True,
-        "unlimited_quotes": True,
-        "multi_company": False,
-        "white_label": True,
-    },
-    "entreprise": {
         "quote_customization": True,
         "unlimited_quotes": True,
         "multi_company": True,

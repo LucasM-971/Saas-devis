@@ -11,7 +11,6 @@ import type { PlanInfo } from '@/types';
 const PLAN_NAMES: Record<string, string> = {
   essentiel: 'Essentiel',
   pro: 'Pro',
-  entreprise: 'Entreprise',
 };
 
 type Confirmation = { status: 'complete' | 'pending'; plan: PlanInfo };

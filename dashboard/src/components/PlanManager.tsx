@@ -39,12 +39,12 @@ const PLANS: {
     price: 29,
     yearly: 24,
     includes: [
-      '500 devis par mois',
+      '150 devis par mois',
       'Assistant IA qui qualifie vos demandes',
       'Page de demande de devis en ligne',
       'Factures et relances automatiques',
       "Jusqu'à 3 zones d'intervention",
-      '1 utilisateur',
+      "Jusqu'à 5 utilisateurs",
     ],
   },
   {
@@ -58,20 +58,9 @@ const PLANS: {
       'Page de demande de devis en ligne',
       'Factures et relances automatiques',
       "Zones d'intervention illimitées",
-      "Jusqu'à 3 utilisateurs",
+      "Jusqu'à 10 utilisateurs",
       'Devis à vos couleurs, avec votre logo',
       'Widget sans la mention Quottra',
-      'Support prioritaire',
-    ],
-  },
-  {
-    id: 'entreprise',
-    name: 'Entreprise',
-    price: 119,
-    yearly: 99,
-    includes: [
-      'Tout le contenu de Pro',
-      "Jusqu'à 10 utilisateurs",
       'Plusieurs espaces entreprise',
       'Un seul compte pour toutes vos sociétés',
       'Support prioritaire',
@@ -265,7 +254,7 @@ export function PlanManager() {
       </div>
 
       {/* Mobile : offres empilées ; ≥ md : 3 colonnes de largeur égale. */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-4 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 [&>*]:min-w-0">
         {PLANS.map((p, index) => {
           const isCurrent = p.id === current.id && (!firstSubscription || p.id === 'gratuit');
           const upgrade = index > currentIndex;

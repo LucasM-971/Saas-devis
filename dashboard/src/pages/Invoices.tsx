@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Link2, Mail, Receipt } from 'lucide-react';
+import { Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { RecurringInvoices } from '@/components/RecurringInvoices';
 import type { ConnectStatus } from '@/components/StripeConnectSettings';
 import { EmptyState } from '@/components/EmptyState';
-import { FilterPills } from '@/components/FilterPills';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { StatCard } from '@/components/StatCard';
 import { Badge, type Tone } from '@/components/ui/Badge';
@@ -46,7 +45,36 @@ const KIND_LABEL: Record<InvoiceKind, string> = {
   avoir: 'Avoir',
 };
 
-type Tab = 'devis' | 'factures' | 'recurrentes';
+type FollowRow = QuoteBilling & { standalone?: boolean };
+
+// Factures sans devis (récurrentes, saisies à part) : une ligne chacune, avec ses avoirs.
+function standaloneRows(invoices: Invoice[]): FollowRow[] {
+  const orphans = invoices.filter((i) => !i.quoteId);
+  return orphans
+    .filter((i) => i.kind !== 'avoir')
+    .map((inv) => {
+      const own = [inv, ...orphans.filter((o) => o.kind === 'avoir' && o.creditedInvoiceReference === inv.reference)];
+      const total = netAmount(inv);
+      return {
+        standalone: true,
+        quote: {
+          id: `inv-${inv.id}`,
+          reference: inv.reference,
+          clientName: inv.clientName,
+          clientEmail: inv.clientEmail ?? undefined,
+          status: 'accepte',
+          lines: [],
+          vatRate: 0,
+          createdAt: inv.issuedOn,
+        } as Quote,
+        total,
+        invoiced: total,
+        paid: paidAmount(inv),
+        remaining: 0,
+        invoices: own,
+      };
+    });
+}
 
 export default function Invoices() {
   const { activeMembership } = useAuth();
@@ -56,7 +84,7 @@ export default function Invoices() {
   const cardPayment = !!connectApi.data?.ready;
   const quotes = useMemo(() => quotesApi.data ?? [], [quotesApi.data]);
   const invoices = useMemo(() => invoicesApi.data ?? [], [invoicesApi.data]);
-  const [tab, setTab] = useState<Tab>('devis');
+  const [recurringOpen, setRecurringOpen] = useState(false);
   const [billing, setBilling] = useState<QuoteBilling | null>(null);
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
   const [sending, setSending] = useState<Invoice | null>(null);
@@ -64,10 +92,12 @@ export default function Invoices() {
   const [crediting, setCrediting] = useState<Invoice | null>(null);
   const [collecting, setCollecting] = useState<Invoice | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [followingId, setFollowingId] = useState<string | null>(null);
   const closeQuote = useCallback(() => setOpenQuoteId(null), []);
 
   const rows = useMemo(() => billingByQuote(quotes, invoices), [quotes, invoices]);
   const summary = useMemo(() => summarize(rows, invoices), [rows, invoices]);
+  const allRows = useMemo<FollowRow[]>(() => [...rows, ...standaloneRows(invoices)], [rows, invoices]);
 
   const refetch = () => {
     quotesApi.refetch();
@@ -94,11 +124,18 @@ export default function Invoices() {
       <PageHeader
         title="Factures"
         action={
-          (activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
-          <Button variant="secondary" onClick={() => setExporting(true)}>
-            <FileSpreadsheet className="size-4" />
-            Export comptable
-          </Button>)
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setRecurringOpen(true)}>
+              <Repeat className="size-4" />
+              Récurrentes
+            </Button>
+            {(activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
+              <Button variant="secondary" onClick={() => setExporting(true)}>
+                <FileSpreadsheet className="size-4" />
+                Export comptable
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -124,34 +161,18 @@ export default function Invoices() {
       <Treasury invoices={invoices} />
 
       <Card className="mt-6" padded={false}>
-        <div className="border-b border-slate-100 p-3 sm:p-4">
-          <FilterPills
-            label="Vue"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { id: 'devis', label: 'Par devis', count: rows.length },
-              { id: 'factures', label: 'Toutes les factures', count: invoices.length },
-              { id: 'recurrentes', label: 'Récurrentes' },
-            ]}
-          />
-        </div>
-
-        {tab === 'recurrentes' ? (
-          <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
-        ) : tab === 'devis' ? (
-          rows.length === 0 ? (
+        {allRows.length === 0 ? (
             <EmptyState
               icon={Receipt}
-              title="Aucun devis accepté"
-              description="Les devis marqués « Accepté » apparaissent ici pour être facturés."
+              title="Rien à facturer pour l'instant"
+              description="Les devis acceptés et les factures apparaissent ici. Cliquez une ligne pour voir son suivi."
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
-                    <th className="px-3 py-2.5 font-medium sm:px-5">Devis</th>
+                    <th className="px-3 py-2.5 font-medium sm:px-5">Devis / facture</th>
                     <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
                     <th className="hidden px-3 py-2.5 font-medium sm:px-5 md:table-cell">
                       Avancement
@@ -164,18 +185,23 @@ export default function Invoices() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
+                  {allRows.map((row) => {
                     const pctInvoiced = row.total > 0 ? Math.min(1, row.invoiced / row.total) : 0;
                     const pctPaid = row.total > 0 ? Math.min(1, row.paid / row.total) : 0;
                     return (
                       <tr
                         key={row.quote.id}
-                        className="border-t border-slate-100 hover:bg-slate-50/60"
+                        onClick={() => setFollowingId(row.quote.id)}
+                        title="Voir le suivi"
+                        className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60"
                       >
                         <td className="px-3 py-3 sm:px-5">
                           <button
                             type="button"
-                            onClick={() => setOpenQuoteId(row.quote.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setFollowingId(row.quote.id);
+                            }}
                             className="font-medium text-slate-700 hover:underline"
                           >
                             {row.quote.reference}
@@ -214,14 +240,20 @@ export default function Invoices() {
                             <Badge tone="green">Soldé</Badge>
                           )}
                         </td>
-                        <td className="px-3 py-3 text-right sm:px-5">
-                          <Button
-                            size="sm"
-                            disabled={row.remaining <= 0}
-                            onClick={() => setBilling(row)}
-                          >
-                            Facturer
-                          </Button>
+                        <td className="px-3 py-3 text-right sm:px-5" onClick={(e) => e.stopPropagation()}>
+                          {row.standalone ? (
+                            <Button size="sm" variant="secondary" onClick={() => setFollowingId(row.quote.id)}>
+                              Suivi
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              disabled={row.remaining <= 0}
+                              onClick={() => setBilling(row)}
+                            >
+                              Facturer
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -229,203 +261,34 @@ export default function Invoices() {
                 </tbody>
               </table>
             </div>
-          )
-        ) : invoices.length === 0 ? (
-          <EmptyState
-            icon={Receipt}
-            title="Aucune facture"
-            description="Facturez un devis accepté depuis la vue « Par devis »."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
-                  <th className="px-3 py-2.5 font-medium sm:px-5">Facture</th>
-                  <th className="hidden px-3 py-2.5 font-medium sm:px-5 md:table-cell">Devis</th>
-                  <th className="hidden px-3 py-2.5 font-medium sm:px-5 lg:table-cell">Émise le</th>
-                  <th className="hidden px-3 py-2.5 font-medium sm:px-5 lg:table-cell">Échéance</th>
-                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
-                  <th className="px-3 py-2.5 font-medium sm:px-5">Statut</th>
-                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((invoice) => (
-                  <tr key={invoice.id} className="border-t border-slate-100 hover:bg-slate-50/60">
-                    <td className="px-3 py-3 sm:px-5">
-                      <p className="font-medium text-slate-700">{invoice.reference}</p>
-                      <p className="text-xs text-slate-400">
-                        {KIND_LABEL[invoice.kind]}
-                        {invoice.kind === 'avoir' && invoice.creditedInvoiceReference
-                          ? ` sur ${invoice.creditedInvoiceReference}`
-                          : ''}{' '}
-                        · {invoice.clientName}
-                      </p>
-                      {invoice.kind !== 'avoir' && !!invoice.creditedAmount && (
-                        <p className="text-xs text-slate-400">
-                          Avoirs : −{formatCurrency(invoice.creditedAmount)}
-                        </p>
-                      )}
-                      {invoice.sentAt && (
-                        <p className="text-xs text-slate-400" title={invoice.sentTo ?? undefined}>
-                          Envoyée le {formatDate(invoice.sentAt)}
-                        </p>
-                      )}
-                      {invoice.recurringId && (
-                        <p className="text-xs text-slate-400">Facture récurrente</p>
-                      )}
-                      {invoice.latePenalty && (
-                        <p
-                          className="text-xs text-rose-600"
-                          title={`Taux ${invoice.latePenalty.rate.toFixed(2)} % l'an. Client professionnel : + ${formatCurrency(invoice.latePenalty.recoveryFee)} d'indemnité forfaitaire.`}
-                        >
-                          {invoice.latePenalty.days} j de retard · pénalités{' '}
-                          {formatCurrency(invoice.latePenalty.interest)}
-                        </p>
-                      )}
-                      {!!invoice.reminderCount && invoice.lastReminderAt && (
-                        <p className="text-xs text-amber-600">
-                          {invoice.reminderCount} relance{invoice.reminderCount > 1 ? 's' : ''} ·
-                          dernière le {formatDate(invoice.lastReminderAt)}
-                        </p>
-                      )}
-                    </td>
-                    <td className="hidden px-3 py-3 text-slate-500 sm:px-5 md:table-cell">
-                      {invoice.quoteId ? (
-                        <button
-                          type="button"
-                          className="hover:underline"
-                          onClick={() => setOpenQuoteId(invoice.quoteId!)}
-                        >
-                          {invoice.quoteReference}
-                        </button>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td className="hidden px-3 py-3 text-slate-500 sm:px-5 lg:table-cell">
-                      {formatDate(invoice.issuedOn)}
-                    </td>
-                    <td className="hidden px-3 py-3 text-slate-500 sm:px-5 lg:table-cell">
-                      {invoice.dueOn ? formatDate(invoice.dueOn) : '—'}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums sm:px-5">
-                      {invoice.kind === 'avoir' ? '−' : ''}
-                      {formatCurrency(invoice.amount)}
-                      {invoice.status === 'emise' && paidAmount(invoice) > 0 && (
-                        <p className="text-xs text-slate-400">
-                          Reste {formatCurrency(amountDue(invoice))}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 sm:px-5">
-                      {invoice.kind === 'avoir' ? (
-                        <Badge tone="slate">Avoir</Badge>
-                      ) : invoice.status === 'emise' && paidAmount(invoice) > 0 ? (
-                        <Badge tone={isOverdue(invoice) ? 'rose' : 'amber'}>
-                          Payée en partie{isOverdue(invoice) ? ' · en retard' : ''}
-                        </Badge>
-                      ) : isOverdue(invoice) ? (
-                        <Badge tone="rose">En retard</Badge>
-                      ) : (
-                        <Badge tone={STATUS_META[invoice.status].tone}>
-                          {STATUS_META[invoice.status].label}
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-right whitespace-nowrap sm:px-5">
-                      <div className="inline-flex gap-2">
-                        {invoice.documentArchived ? <Button
-                          size="sm"
-                          variant="secondary"
-                          title="Télécharger le PDF"
-                          aria-label={`Télécharger le PDF de ${invoice.reference}`}
-                          onClick={() => downloadPdf(invoice)}
-                        >
-                          <Download className="size-4" />
-                          PDF
-                        </Button> : activeMembership?.role === 'owner' ? (
-                          <Button size="sm" variant="secondary" onClick={() => setArchiving(invoice)}>
-                            Archiver le PDF original
-                          </Button>
-                        ) : <span className="self-center text-xs text-slate-500">Original à archiver</span>}
-                        {invoice.documentArchived && invoice.status !== 'annulee' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            aria-label={`Envoyer ${invoice.reference} par e-mail`}
-                            onClick={() => setSending(invoice)}
-                          >
-                            <Mail className="size-4" />
-                            {invoice.sentAt ? 'Renvoyer' : 'Envoyer'}
-                          </Button>
-                        )}
-                        {cardPayment && invoice.status === 'emise' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Copier le lien de paiement par carte à envoyer au client"
-                            aria-label={`Copier le lien de paiement de ${invoice.reference}`}
-                            onClick={async () => {
-                              let url: string;
-                              try {
-                                const link = await api.post<{ url: string }>(
-                                  `/api/v1/invoices/${invoice.id}/payment-link`, {},
-                                );
-                                url = link.url;
-                              } catch (error) {
-                                toast.error(userMessage(error));
-                                return;
-                              }
-                              try {
-                                await navigator.clipboard.writeText(url);
-                                toast.success('Lien copié pour 7 jours. Le précédent est invalidé.');
-                              } catch {
-                                window.prompt('Lien de paiement par carte', url);
-                              }
-                            }}
-                          >
-                            <Link2 className="size-4" />
-                          </Button>
-                        )}
-                        {invoice.kind !== 'avoir' &&
-                          (invoice.status === 'emise' || !!invoice.payments?.length) && (
-                          <Button
-                            size="sm"
-                            variant={invoice.status === 'emise' ? 'primary' : 'secondary'}
-                            onClick={() => setCollecting(invoice)}
-                          >
-                            {invoice.status === 'emise' ? 'Encaisser' : 'Encaissements'}
-                          </Button>
-                        )}
-                        {invoice.documentArchived && netAmount(invoice) > 0 && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Annuler tout ou partie de la facture par un avoir"
-                            onClick={() => setCrediting(invoice)}
-                          >
-                            Faire un avoir
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         )}
       </Card>
 
+      {followingId && (() => {
+        const row = allRows.find((r) => r.quote.id === followingId);
+        if (!row) return null;
+        return (
+          <FollowUpModal
+            row={row}
+            cardPayment={cardPayment}
+            onClose={() => setFollowingId(null)}
+            onOpenQuote={() => setOpenQuoteId(row.quote.id)}
+            onBill={() => { setFollowingId(null); setBilling(row); }}
+            onSend={(i) => setSending(i)}
+            onCollect={(i) => setCollecting(i)}
+            onDownload={downloadPdf}
+            onArchive={activeMembership?.role === 'owner' ? (i) => setArchiving(i) : undefined}
+            onCredit={(i) => setCrediting(i)}
+          />
+        );
+      })()}
       {billing && (
         <InvoiceFormModal
           row={billing}
           onClose={() => setBilling(null)}
           onCreated={() => {
             setBilling(null);
-            setTab('factures');
+            setFollowingId(billing.quote.id);
             invoicesApi.refetch();
           }}
         />
@@ -468,9 +331,237 @@ export default function Invoices() {
           }}
         />
       )}
+      {recurringOpen && (
+        <Modal open size="xl" onClose={() => setRecurringOpen(false)} title="Factures récurrentes">
+          <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
+        </Modal>
+      )}
       {exporting && <ExportModal onClose={() => setExporting(false)} />}
       <QuoteByIdModal quoteId={openQuoteId} onClose={closeQuote} />
     </>
+  );
+}
+
+async function copyPaymentLink(invoice: Invoice) {
+  let url: string;
+  try {
+    const link = await api.post<{ url: string }>(`/api/v1/invoices/${invoice.id}/payment-link`, {});
+    url = link.url;
+  } catch (error) {
+    toast.error(userMessage(error));
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success('Lien copié pour 7 jours. Le précédent est invalidé.');
+  } catch {
+    window.prompt('Lien de paiement par carte', url);
+  }
+}
+
+function daysLate(invoice: Invoice): number {
+  if (!isOverdue(invoice) || !invoice.dueOn) return 0;
+  const ms = Date.now() - new Date(`${invoice.dueOn}T00:00:00`).getTime();
+  return Math.max(0, Math.floor(ms / 86_400_000));
+}
+
+// Suivi d'un devis accepté : factures, retards, encaissements, relances et actions rapides.
+function FollowUpModal({
+  row, cardPayment, onClose, onOpenQuote, onBill, onSend, onCollect, onDownload, onArchive, onCredit,
+}: {
+  row: FollowRow;
+  onArchive?: (invoice: Invoice) => void;
+  onCredit: (invoice: Invoice) => void;
+  cardPayment: boolean;
+  onClose: () => void;
+  onOpenQuote: () => void;
+  onBill: () => void;
+  onSend: (invoice: Invoice) => void;
+  onCollect: (invoice: Invoice) => void;
+  onDownload: (invoice: Invoice) => void;
+}) {
+  const { quote } = row;
+  const billable = row.invoices.filter((i) => i.kind !== 'avoir');
+  const open = billable.filter((i) => i.status === 'emise');
+  const due = open.reduce((s, i) => s + amountDue(i), 0);
+  const late = open.filter((i) => isOverdue(i));
+  const lateDue = late.reduce((s, i) => s + amountDue(i), 0);
+  const maxLate = Math.max(0, ...late.map(daysLate));
+  const penalties = late.reduce((s, i) => s + (i.latePenalty?.interest ?? 0), 0);
+  const email = quote.clientEmail || row.invoices.find((i) => i.clientEmail)?.clientEmail || '';
+
+  const mailto = () => {
+    const lines = late.length
+      ? [
+          `Bonjour,`,
+          ``,
+          `Sauf erreur de notre part, ${late.length > 1 ? 'les factures suivantes restent' : 'la facture suivante reste'} impayée${late.length > 1 ? 's' : ''} :`,
+          ...late.map((i) => `- ${i.reference} : ${formatCurrency(amountDue(i))} (échéance ${formatDate(i.dueOn!)})`),
+          ``,
+          `Merci de procéder au règlement dans les meilleurs délais.`,
+          ``,
+          `Cordialement,`,
+        ]
+      : [`Bonjour,`, ``, `Je reviens vers vous au sujet du devis ${quote.reference}.`, ``, `Cordialement,`];
+    const subject = late.length ? `Relance de paiement – ${quote.reference}` : `Devis ${quote.reference}`;
+    return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  };
+
+  const pct = (v: number) => (row.total > 0 ? Math.min(100, Math.round((v / row.total) * 100)) : 0);
+
+  return (
+    <Modal open size="lg" onClose={onClose} title={`Suivi · ${quote.reference}`}>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-medium text-slate-900">{quote.clientName || '—'}</p>
+            {email && <p className="text-sm text-slate-500">{email}</p>}
+            {quote.siteAddress && <p className="text-xs text-slate-400">{quote.siteAddress}</p>}
+          </div>
+          {late.length > 0 ? (
+            <Badge tone="rose">En retard · {maxLate} j</Badge>
+          ) : due > 0 ? (
+            <Badge tone="amber">Paiement en attente</Badge>
+          ) : row.remaining <= 0 && billable.length > 0 ? (
+            <Badge tone="green">Soldé</Badge>
+          ) : (
+            <Badge tone="slate">À facturer</Badge>
+          )}
+        </div>
+
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          {[
+            ['Montant TTC', formatCurrency(row.total), `${pct(row.invoiced)} % facturé`],
+            ['Encaissé', formatCurrency(row.paid), `${pct(row.paid)} % du devis`],
+            ['Reste dû', formatCurrency(due), late.length ? `dont ${formatCurrency(lateDue)} en retard` : 'Aucun retard'],
+            ['Reste à facturer', formatCurrency(row.remaining), ''],
+          ].map(([label, value, hint]) => (
+            <div key={label} className="rounded-lg border border-slate-200 p-3">
+              <dt className="text-xs text-slate-500">{label}</dt>
+              <dd className="mt-1 font-semibold tabular-nums text-slate-900">{value}</dd>
+              {hint && <p className={`text-xs ${label === 'Reste dû' && late.length ? 'text-rose-600' : 'text-slate-400'}`}>{hint}</p>}
+            </div>
+          ))}
+        </dl>
+
+        {late.length > 0 && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            {late.length} facture{late.length > 1 ? 's' : ''} en retard (jusqu'à {maxLate} jour{maxLate > 1 ? 's' : ''}).
+            {penalties > 0 && <> Pénalités de retard calculées : {formatCurrency(penalties)}.</>}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {email && (
+            <a
+              href={mailto()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <MessageSquare className="size-4" />
+              {late.length ? 'Envoyer une relance' : 'Envoyer un message'}
+            </a>
+          )}
+          {cardPayment && open.length > 0 && (
+            <Button size="sm" variant="secondary" onClick={() => copyPaymentLink(late[0] ?? open[0])}>
+              <Link2 className="size-4" />
+              Lien de paiement {(late[0] ?? open[0]).reference}
+            </Button>
+          )}
+          {!row.standalone && (
+            <Button size="sm" variant="secondary" onClick={onOpenQuote}>
+              Voir le devis
+            </Button>
+          )}
+          {!row.standalone && row.remaining > 0 && (
+            <Button size="sm" onClick={onBill}>
+              Facturer
+            </Button>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-2 text-sm font-semibold text-slate-900">Factures et avoirs</p>
+          {row.invoices.length === 0 ? (
+            <p className="text-sm text-slate-500">Aucune facture émise pour ce devis.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+              {row.invoices.map((i) => {
+                const d = daysLate(i);
+                return (
+                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-700">
+                        {i.reference} <span className="font-normal text-slate-400">· {KIND_LABEL[i.kind]}</span>
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        Émise le {formatDate(i.issuedOn)}
+                        {i.dueOn && <> · échéance {formatDate(i.dueOn)}</>}
+                        {i.sentAt && <> · envoyée le {formatDate(i.sentAt)}</>}
+                      </p>
+                      {d > 0 && (
+                        <p className="text-xs text-rose-600">
+                          {d} j de retard
+                          {i.latePenalty && <> · pénalités {formatCurrency(i.latePenalty.interest)}</>}
+                        </p>
+                      )}
+                      {!!i.reminderCount && i.lastReminderAt && (
+                        <p className="text-xs text-amber-600">
+                          {i.reminderCount} relance{i.reminderCount > 1 ? 's' : ''} · dernière le {formatDate(i.lastReminderAt)}
+                        </p>
+                      )}
+                      {!!i.payments?.length && (
+                        <p className="text-xs text-slate-500">
+                          {i.payments.map((p) => `${formatCurrency(p.amount)} le ${formatDate(p.paidOn)} (${METHOD_LABEL[p.method]})`).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="tabular-nums">
+                        {i.kind === 'avoir' ? '−' : ''}
+                        {formatCurrency(i.amount)}
+                      </span>
+                      {i.kind === 'avoir' ? (
+                        <Badge tone="slate">Avoir</Badge>
+                      ) : d > 0 ? (
+                        <Badge tone="rose">En retard</Badge>
+                      ) : (
+                        <Badge tone={STATUS_META[i.status].tone}>{STATUS_META[i.status].label}</Badge>
+                      )}
+                      {i.documentArchived && (
+                        <Button size="sm" variant="ghost" aria-label={`PDF ${i.reference}`} onClick={() => onDownload(i)}>
+                          <Download className="size-4" />
+                        </Button>
+                      )}
+                      {i.documentArchived && i.status !== 'annulee' && (
+                        <Button size="sm" variant="secondary" onClick={() => onSend(i)}>
+                          <Mail className="size-4" />
+                          {i.sentAt ? 'Renvoyer' : 'Envoyer'}
+                        </Button>
+                      )}
+                      {!i.documentArchived && onArchive && (
+                        <Button size="sm" variant="secondary" onClick={() => onArchive(i)}>
+                          Archiver le PDF
+                        </Button>
+                      )}
+                      {i.kind !== 'avoir' && (i.status === 'emise' || !!i.payments?.length) && (
+                        <Button size="sm" variant={i.status === 'emise' ? 'primary' : 'secondary'} onClick={() => onCollect(i)}>
+                          {i.status === 'emise' ? 'Encaisser' : 'Encaissements'}
+                        </Button>
+                      )}
+                      {i.documentArchived && netAmount(i) > 0 && (
+                        <Button size="sm" variant="ghost" title="Annuler tout ou partie par un avoir" onClick={() => onCredit(i)}>
+                          Avoir
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Modal>
   );
 }
 

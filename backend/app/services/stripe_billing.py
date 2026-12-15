@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Company, StripeEvent
-from app.models.company import PLANS
+from app.models.company import LEGACY_PLANS, PLANS
 from app.services import audit_service
 from app.services.features import DEFAULT_PLAN
 
@@ -252,10 +252,11 @@ def _plan_of(subscription) -> str | None:
         return None
     price = items[0]["price"]
     plan = (price.get("metadata") or {}).get("plan")
-    if plan not in PLANS:
+    if plan not in PLANS and plan not in LEGACY_PLANS:
         key = price.get("lookup_key") or ""
-        plan = next((p for p in PLANS if key.startswith(f"quotra_{p}_")), None)
-    return plan
+        known = (*PLANS, *LEGACY_PLANS)
+        plan = next((p for p in known if key.startswith(f"quotra_{p}_")), None)
+    return LEGACY_PLANS.get(plan, plan)
 
 
 def _sync_subscription(db: Session, subscription, deleted: bool, *, commit: bool = True) -> None:
