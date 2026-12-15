@@ -81,6 +81,19 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
 MAX_TRANSCRIPT_TURNS = 120
+# Messages du prospect par conversation. Une qualification prend 5 à 10 échanges :
+# 30 laisse de la marge tout en bornant le coût IA d'une conversation qui tourne en rond.
+MAX_USER_MESSAGES = 30
+# Dès qu'il reste ce nombre de messages, l'IA propose le formulaire de rappel (prospect).
+CALLBACK_WARNING_MESSAGES = 3
+_LIMIT_MESSAGE = (
+    "Nous avons atteint la limite d'échanges pour cette conversation. "
+    "Laissez vos coordonnées ci-dessous : un conseiller vous recontactera rapidement."
+)
+_LIMIT_SENT_MESSAGE = (
+    "Nous avons atteint la limite d'échanges pour cette conversation. "
+    "Votre demande est bien transmise : un conseiller vous recontactera rapidement."
+)
 
 
 class ChatSessionIn(BaseModel):
@@ -243,6 +256,16 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         and transcript[-1]["role"] == "user"
         and transcript[-1]["content"] == payload.message
     )
+    user_count = _user_message_count(conversation) + (0 if is_replay else 1)
+    if user_count > MAX_USER_MESSAGES:
+        db.commit()
+        sent = _request_sent(db, conversation)
+        return ChatResponse(
+            answer=_LIMIT_SENT_MESSAGE if sent else _LIMIT_MESSAGE, buttons=[],
+            callback_form=not sent, limit_reached=True,
+            session_uid=conversation.session_uid, session_token=session_token,
+        )
+    remaining = MAX_USER_MESSAGES - user_count
     if not is_replay:
         _ensure_turn_slots(conversation, 2)
         _append_turns(conversation, [("user", payload.message)])
@@ -296,12 +319,17 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         # 503 → le front affiche une erreur avec réessai (page hébergée).
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
-    _append_turns(conversation, [("assistant", reply.answer)])
+    answer = reply.answer
+    callback = not sent and remaining < CALLBACK_WARNING_MESSAGES
+    if callback:
+        answer += f"\n\n{_remaining_notice(remaining)}"
+    _append_turns(conversation, [("assistant", answer)])
     db.commit()
     return ChatResponse(
-        answer=reply.answer,
-        buttons=_ensure_quote_button(reply.answer, reply.buttons, request_sent=sent),
-        contact_form=reply.contact_form,
+        answer=answer,
+        buttons=_ensure_quote_button(answer, reply.buttons, request_sent=sent),
+        contact_form=reply.contact_form and not callback,
+        callback_form=callback,
         session_uid=conversation.session_uid, session_token=session_token,
     )
 
@@ -788,6 +816,23 @@ def _get_or_create_conversation(
     if conversation is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Session de chat invalide ou expirée")
     return conversation, token
+
+
+def _user_message_count(conversation: Conversation) -> int:
+    return sum(1 for e in conversation.transcript or [] if e.get("role") == "user")
+
+
+def _remaining_notice(remaining: int) -> str:
+    if remaining <= 0:
+        return (
+            "C'était le dernier message de cette conversation. Laissez vos coordonnées "
+            "ci-dessous : un conseiller vous recontactera rapidement."
+        )
+    plural = "s" if remaining > 1 else ""
+    return (
+        f"Il vous reste {remaining} message{plural} dans cette conversation. Pour ne rien perdre, "
+        "laissez vos coordonnées ci-dessous : un conseiller vous recontactera."
+    )
 
 
 def _ensure_turn_slots(conversation: Conversation, count: int) -> None:

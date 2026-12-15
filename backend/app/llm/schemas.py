@@ -74,6 +74,10 @@ class ChatResponse(BaseModel):
     buttons: list[str] = Field(default_factory=list)
     # Le front affiche le formulaire de coordonnées sous la réponse.
     contact_form: bool = False
+    # Fin de conversation proche : formulaire « Être recontacté » qui crée directement un prospect.
+    callback_form: bool = False
+    # Limite de messages atteinte : le front désactive la saisie.
+    limit_reached: bool = False
     # null pour l'aperçu
     session_uid: str | None = None
     session_token: str | None = None

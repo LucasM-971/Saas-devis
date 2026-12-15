@@ -313,3 +313,43 @@ def test_filter_buttons_drops_fake_contacts():
     asks = "Pouvez-vous me donner votre prénom et vos coordonnées ?"
     assert filter_buttons(asks, ["Jean Dupont", "06 12 34 56 78"]) == []
     assert filter_buttons("Quelle surface ?", ["19 m²", "a@b.fr", "06 12 34 56 78"]) == ["19 m²"]
+
+
+# ─── Limite de messages par conversation ─────────────────────────────────────
+
+
+def test_limite_de_messages_propose_le_rappel_puis_bloque(env, monkeypatch):
+    from app.api.v1 import chat as chat_api
+
+    TestingSession, api = env
+    public_id = _seed_company(TestingSession)
+    _fake_llm(monkeypatch, {})
+    monkeypatch.setattr(chat_api, "MAX_USER_MESSAGES", 5)
+    calls = {"n": 0}
+    real = llm.generate_reply
+
+    def counting(**kwargs):
+        calls["n"] += 1
+        return real(**kwargs)
+
+    monkeypatch.setattr(llm, "generate_reply", counting)
+
+    session: dict = {}
+    replies = []
+    for i in range(6):
+        resp = api.post(
+            "/api/v1/chat/message",
+            json={"company_public_id": public_id, "message": f"Question numéro {i} sur ma salle de bain", **session},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        session = {"session_uid": body["session_uid"], "session_token": body["session_token"]}
+        replies.append(body)
+
+    # Messages 1-2 : normaux ; 3-5 : formulaire de rappel ; 6 : bloqué sans appel IA.
+    assert [r["callback_form"] for r in replies] == [False, False, True, True, True, True]
+    assert "Il vous reste 2 messages" in replies[2]["answer"]
+    assert "dernier message" in replies[4]["answer"]
+    assert not any(r["limit_reached"] for r in replies[:5])
+    assert replies[5]["limit_reached"] is True
+    assert calls["n"] == 5

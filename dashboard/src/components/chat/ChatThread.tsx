@@ -15,6 +15,7 @@ export function ChatThread({
   footer,
   emptyState,
   placeholder = 'Écrivez votre question…',
+  inputDisabled = false,
   onPhotos,
 }: {
   messages: ChatMsg[];
@@ -27,6 +28,7 @@ export function ChatThread({
   footer?: ReactNode; // ex. bouton « Générer mon devis »
   emptyState?: ReactNode; // affiché tant que l'utilisateur n'a rien envoyé
   placeholder?: string;
+  inputDisabled?: boolean; // limite de messages atteinte
   onPhotos?: (files: File[]) => void; // bouton photo du chantier (page hébergée)
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -141,13 +143,13 @@ export function ChatThread({
           <input
             value={input}
             onChange={(e) => onInput(e.target.value)}
-            placeholder={placeholder}
-            disabled={busy}
+            placeholder={inputDisabled ? 'Limite de messages atteinte' : placeholder}
+            disabled={busy || inputDisabled}
             className="flex-1 rounded-full border border-slate-300 bg-slate-50 px-4 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--chat-accent)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--chat-accent-soft)] disabled:opacity-60"
           />
           <button
             type="submit"
-            disabled={!input.trim() || busy}
+            disabled={!input.trim() || busy || inputDisabled}
             className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--chat-accent)] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
