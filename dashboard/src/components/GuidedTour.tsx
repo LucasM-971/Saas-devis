@@ -183,7 +183,7 @@ const TOUR_STEPS: TourStep[] = [
     section: 'Réglages',
     icon: Settings,
     title: 'Réglages',
-    body: 'Profil, entreprise, catalogue et prix.',
+    body: 'Profil, notifications et données.',
   },
   {
     route: '/dashboard',
