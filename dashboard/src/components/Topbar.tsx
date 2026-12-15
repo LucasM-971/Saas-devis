@@ -18,9 +18,9 @@ type Props = { onMenuToggle: () => void; onStartTour: () => void };
 export function Topbar({ onMenuToggle, onStartTour }: Props) {
   const { user, memberships, activeMembership, switchCompany, logout } = useAuth();
   const navigate = useNavigate();
-  // Multi-entreprises réservé à l'offre Entreprise (sur une entreprise dont l'user est propriétaire).
+  // Multi-entreprises réservé à l'offre Pro (sur une entreprise dont l'user est propriétaire).
   const canAddCompany = memberships.some(
-    (m) => m.role === 'owner' && m.company.plan === 'entreprise',
+    (m) => m.role === 'owner' && m.company.plan === 'pro',
   );
 
   return (
@@ -76,7 +76,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
               {canAddCompany ? <Plus className="size-4" /> : <Lock className="size-4" />}
               <span className="flex-1">Ajouter une entreprise</span>
               {!canAddCompany && (
-                <span className="text-xs font-normal text-slate-400">Offre Entreprise</span>
+                <span className="text-xs font-normal text-slate-400">Offre Pro</span>
               )}
             </DropdownItem>
           </>

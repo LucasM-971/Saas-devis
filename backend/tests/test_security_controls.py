@@ -24,7 +24,7 @@ def test_suspension_et_restitution(client, db_sessionmaker):
         membership = db.scalar(select(Membership))
         membership.status = "suspended"
         company_id = membership.company_id
-        db.get(Company, company_id).plan = "entreprise"
+        db.get(Company, company_id).plan = "pro"
         db.commit()
     assert client.get("/api/v1/quotes", headers=headers).status_code == 403
     assert client.get("/api/v1/auth/me", headers=headers).json()["memberships"] == []

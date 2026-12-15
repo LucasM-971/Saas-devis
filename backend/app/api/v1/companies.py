@@ -232,7 +232,7 @@ def _apply_payment_settings(company: Company, payload: CompanyUpdateIn) -> None:
 def create_company(
     payload: CompanyCreateIn, db: DbSession, current_user: CurrentUser
 ) -> CompanyDetailOut:
-    # Multi-entreprises réservé à l'offre Entreprise, sans exception.
+    # Multi-entreprises réservé à l'offre Pro, sans exception.
     plans = db.scalars(
         select(Company.plan)
         .join(Membership, Membership.company_id == Company.id)
@@ -246,7 +246,7 @@ def create_company(
     if not any(has_feature(p, "multi_company") for p in plans):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Fonctionnalité non incluse : passez à l'offre Entreprise pour gérer plusieurs entreprises.",
+            "Fonctionnalité non incluse : passez à l'offre Pro pour gérer plusieurs entreprises.",
         )
 
     if payload.metier and not is_known_metier(payload.metier):
