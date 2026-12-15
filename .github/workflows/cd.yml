@@ -23,12 +23,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dispatch:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Lancer la CD sur la branche protégée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" == prod || "$BRANCH" == staging ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)
+          [[ "$head" == "$SHA" ]] || { echo "Branche déjà avancée, CD ignorée."; exit 0; }
+          gh workflow run CD --ref "$BRANCH" --repo "$GITHUB_REPOSITORY" -f sha="$SHA" -f branch="$BRANCH"
+
   verify:
     if: >-
-      (github.event_name == 'workflow_dispatch' &&
-       (github.ref == 'refs/heads/main' || github.ref == format('refs/heads/{0}', inputs.branch))) ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref == format('refs/heads/{0}', inputs.branch))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
