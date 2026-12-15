@@ -218,6 +218,8 @@ jobs:
           if [[ "$BRANCH" == prod ]]; then
             [[ "$BACKUP_AGE_RECIPIENT" =~ ^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$ ]] \
               || fail "Secret BACKUP_AGE_RECIPIENT absent ou invalide dans l'environnement production."
+            # La chaîne entre apostrophes est exécutée par bash sur le serveur.
+            # shellcheck disable=SC2016
             printf -v backup_command 'bash -c %q _ %q %q' \
               'file=$1; recipient=$2; test -f "$file"; sed -i "/^BACKUP_AGE_RECIPIENT=/d" "$file"; printf "BACKUP_AGE_RECIPIENT=%s\n" "$recipient" >> "$file"' \
               "${DEPLOY_PATH%/}/backend/.env.backup.prod" "$BACKUP_AGE_RECIPIENT"
