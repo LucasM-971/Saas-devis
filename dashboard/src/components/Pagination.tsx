@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 // Découpe une liste en pages ; revient à la page 1 quand `resetKey` change (filtre, recherche).
@@ -35,27 +36,32 @@ export function Pagination({ page, pageCount, total, pageSize, onPageChange, nou
   return (
     <nav
       aria-label="Pagination"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 text-sm text-slate-500"
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 sm:text-sm"
     >
-      <span className="tabular-nums">
+      <span aria-live="polite" className="tabular-nums">
         {from}–{to} sur {total} {noun}
       </span>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <Button
           variant="secondary"
           size="sm"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
         >
-          Précédent
+          <ChevronLeft className="size-4" />
+          <span className="max-sm:sr-only">Précédent</span>
         </Button>
+        <span className="font-medium tabular-nums">
+          {page} / {pageCount}
+        </span>
         <Button
           variant="secondary"
           size="sm"
           disabled={page >= pageCount}
           onClick={() => onPageChange(page + 1)}
         >
-          Suivant
+          <span className="max-sm:sr-only">Suivant</span>
+          <ChevronRight className="size-4" />
         </Button>
       </div>
     </nav>

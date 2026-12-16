@@ -1,5 +1,13 @@
 import { computeQuoteTotals } from '@/lib/quote-math';
-import type { Invoice, Quote } from '@/types';
+import type { Invoice, InvoicePaymentMethod, Quote } from '@/types';
+
+export const METHOD_LABEL: Record<InvoicePaymentMethod, string> = {
+  virement: 'Virement',
+  cheque: 'Chèque',
+  especes: 'Espèces',
+  carte: 'Carte',
+  autre: 'Autre',
+};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -113,6 +121,16 @@ export function averagePaymentDelay(invoices: Invoice[]): number | null {
   return total > 0 ? Math.round(weighted / total) : null;
 }
 
+// Les anciennes factures soldées peuvent n’avoir qu’une date de règlement.
+export function collectionEntries(invoice: Invoice) {
+  if (invoice.kind === 'avoir') return [];
+  if (invoice.payments?.length) return invoice.payments;
+  const amount = paidAmount(invoice);
+  return invoice.paidOn && amount > 0
+    ? [{ id: invoice.id, paidOn: invoice.paidOn, amount, method: undefined }]
+    : [];
+}
+
 // Encaissements des 12 derniers mois (clé AAAA-MM), du plus ancien au plus récent.
 export function monthlyCollections(
   invoices: Invoice[], today = new Date().toISOString().slice(0, 10),
@@ -124,7 +142,8 @@ export function monthlyCollections(
   });
   const sums = new Map(months.map((k) => [k, 0]));
   for (const invoice of invoices) {
-    for (const p of invoice.payments ?? []) {
+    for (const p of collectionEntries(invoice)) {
+      if (p.paidOn.slice(0, 10) > today) continue;
       const key = p.paidOn.slice(0, 7);
       if (sums.has(key)) sums.set(key, round2(sums.get(key)! + p.amount));
     }
