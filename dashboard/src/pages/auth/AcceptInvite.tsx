@@ -8,6 +8,7 @@ import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from './PasswordInput';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { ROLE_META } from '@/lib/roles';
@@ -158,9 +159,8 @@ export default function AcceptInvite() {
               : '15 caractères minimum.'
           }
         >
-          <Input
+          <PasswordInput
             id="invite-password"
-            type="password"
             autoComplete={invite.userExists ? 'current-password' : 'new-password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
