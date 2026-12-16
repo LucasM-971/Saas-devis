@@ -1,12 +1,13 @@
 """Les migrations Alembic produisent exactement le schéma des modèles."""
 
-from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect
-from tests.conftest import TEST_URL, make_test_engine
 
 import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
+from alembic import command
 from app.database import Base
+from tests.conftest import TEST_URL, make_test_engine
+
 
 def test_migrations_depuis_base_vide(monkeypatch):
     engine = make_test_engine()
@@ -18,20 +19,10 @@ def test_migrations_depuis_base_vide(monkeypatch):
     # alembic/env.py lit settings.database_url : on le pointe sur la base de test.
     monkeypatch.setattr("app.config.settings.database_url", TEST_URL)
     config = Config("alembic.ini")
-    command.upgrade(config, "f7b9c2d5e6a8")
-    from datetime import date
-    from app.models import Company, Invoice
-    with engine.begin() as conn:
-        company_id = conn.execute(Company.__table__.insert().values(
-            name="Fixture", public_id="fixture", slug="fixture",
-        )).inserted_primary_key[0]
-        conn.execute(Invoice.__table__.insert().values(
-            company_id=company_id, reference="OLD", kind="final", status="issued", amount=10,
-            issued_on=date.today(), payment_token="ancien", document_pdf=b"original",
-            document_snapshot={"payment_link": "https://app.test/payer/ancien"},
-        ))
-    command.upgrade(config, "head")
     try:
+        command.upgrade(config, "f7b9c2d5e6a8")
+        _insert_legacy_invoice(engine)
+        command.upgrade(config, "head")
         with engine.connect() as conn:
             row = conn.exec_driver_sql(
                 "SELECT payment_token, document_pdf, document_snapshot FROM invoices WHERE reference='OLD'"
@@ -56,3 +47,24 @@ def test_migrations_depuis_base_vide(monkeypatch):
         with engine.begin() as conn:
             conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
         Base.metadata.drop_all(engine)
+
+
+def _insert_legacy_invoice(engine):
+    """Insère via le schéma réel de la révision intermédiaire, pas via les modèles :
+    les défauts Python des colonnes ajoutées plus tard casseraient l'INSERT."""
+    from datetime import date
+
+    from sqlalchemy import MetaData, Table
+
+    meta = MetaData()
+    companies = Table("companies", meta, autoload_with=engine)
+    invoices = Table("invoices", meta, autoload_with=engine)
+    with engine.begin() as conn:
+        company_id = conn.execute(companies.insert().values(
+            name="Fixture", public_id="fixture", slug="fixture",
+        )).inserted_primary_key[0]
+        conn.execute(invoices.insert().values(
+            company_id=company_id, reference="OLD", kind="final", status="issued", amount=10,
+            issued_on=date.today(), payment_token="ancien", document_pdf=b"original",
+            document_snapshot={"payment_link": "https://app.test/payer/ancien"},
+        ))
