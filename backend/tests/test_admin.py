@@ -7,6 +7,7 @@ from app.api.v1.admin import parse_location
 from app.config import settings
 from app.email import notifications
 from app.models import Company
+
 from tests.conftest import register
 
 
@@ -36,6 +37,7 @@ def test_overview_cache_aux_autres_comptes(client):
     headers = register(client, email="alice@acme.fr")
     assert client.get("/api/v1/admin/overview", headers=headers).status_code == 404
     assert client.get("/api/v1/admin/overview").status_code == 401
+    assert client.get("/api/v1/admin/data?dataset=users", headers=headers).status_code == 404
 
 
 def test_overview_desactive_sans_config(client, monkeypatch):
@@ -51,6 +53,7 @@ def test_overview_donnees_et_alertes(client, monkeypatch, db_sessionmaker):
 
     with db_sessionmaker() as db:
         acme = db.query(Company).filter_by(name="Acme").one()
+        acme_id = acme.id
         acme.subscription_status = "past_due"
         bati = db.query(Company).filter_by(name="Bati").one()
         bati.trial_ends_at = bati.created_at + timedelta(hours=30)
@@ -70,6 +73,16 @@ def test_overview_donnees_et_alertes(client, monkeypatch, db_sessionmaker):
     acme_row = next(c for c in data["companies"] if c["name"] == "Acme")
     assert acme_row["ownerEmail"] == "alice@acme.fr"
     assert acme_row["city"] == "Paris"
+
+    users = client.get("/api/v1/admin/data?dataset=users&page_size=2", headers=admin)
+    assert users.status_code == 200, users.text
+    assert users.json()["total"] == 3
+    assert len(users.json()["items"]) == 2
+    assert "password_hash" not in users.json()["columns"]
+    company = client.get(f"/api/v1/admin/data?dataset=users&company_id={acme_id}", headers=admin)
+    assert company.status_code == 200, company.text
+    assert [item["email"] for item in company.json()["items"]] == ["alice@acme.fr"]
+    assert client.get("/api/v1/admin/data?dataset=unknown", headers=admin).status_code == 404
 
 
 def test_me_indique_superadmin(client, monkeypatch):
