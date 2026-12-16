@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Loader2, Plus, Search, X } from 'lucide-react';
+import { Loader2, Plus, Search, X } from '@/lib/icons';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
 

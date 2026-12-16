@@ -1,14 +1,7 @@
 // Métiers supportés et prestations types par métier.
 
-import {
-  DoorOpen,
-  Droplets,
-  KeyRound,
-  Leaf,
-  PaintRoller,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import type { IconComponent } from './icons';
+import { DoorOpen, Droplets, KeyRound, Leaf, PaintRoller, Zap } from '@/lib/icons';
 
 export type TradeId =
   | 'reno'
@@ -26,7 +19,7 @@ export type Trade = {
   id: TradeId;
   label: string;
   tagline: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   vatRate: number; // TVA conseillée pour le métier
   tint: { icon: string; active: string }; // classes Tailwind (littérales pour le JIT)
   catalog: CatalogSeed[];

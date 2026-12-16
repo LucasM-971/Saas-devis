@@ -1,7 +1,7 @@
 // Page publique envoyée au client : régler sa facture par carte (Stripe Checkout).
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { CreditCard, Lock } from 'lucide-react';
+import { CreditCard, Lock } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 import { api, ApiError, userMessage } from '@/lib/api';
 import { formatCurrency } from '@/lib/format';

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown } from '@/lib/icons';
 import { Card } from '@/components/ui/Card';
 import { buttonClasses } from '@/components/ui/button-variants';
 import { useApi } from '@/hooks/useApi';

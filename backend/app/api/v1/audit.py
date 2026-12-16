@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import date
+from datetime import UTC, date
 
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
@@ -60,7 +60,7 @@ def list_audit(
     require_admin(membership)
     logs = db.scalars(_company_logs(membership).limit(limit).offset(offset)).all()
     return [
-        AuditOut(id=str(log.id), createdAt=log.created_at.date().isoformat(), **_display(log))
+        AuditOut(id=str(log.id), createdAt=log.created_at.replace(tzinfo=UTC).isoformat(), **_display(log))
         for log in logs
     ]
 

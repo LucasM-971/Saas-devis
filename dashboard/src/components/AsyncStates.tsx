@@ -1,4 +1,4 @@
-import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
+import { Loader2, RefreshCw, WifiOff } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 
 // États asynchrones partagés par les pages branchées sur l'API.

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Paperclip, Send, X } from 'lucide-react';
+import { Paperclip, Send, X } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';

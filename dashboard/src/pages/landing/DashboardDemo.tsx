@@ -1,26 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  ArrowRight,
-  Bot,
-  Building2,
-  ChevronDown,
-  ChevronUp,
-  CircleCheck,
-  Download,
-  Info,
-  Lock,
-  Maximize2,
-  MessageSquare,
-  MousePointer2,
-  PanelLeftClose,
-  Pause,
-  Play,
-  Plus,
-  RotateCcw,
-  Send,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowRight, Bot, Building2, ChevronDown, ChevronUp, CircleCheck, Download, Info, Lock, Maximize2, MessageSquare, PanelLeftClose, Plus, RotateCcw, Send, Trash2, X, MousePointer2, Pause, Play } from '@/lib/icons';
 import { accentStyle } from '@/components/chat/accent';
 import {
   ChatBotMessage,

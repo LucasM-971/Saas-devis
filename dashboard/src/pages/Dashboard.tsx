@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
-import { ArrowRight, ChevronRight, Plus, FileText, Wallet, Target, Receipt } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronRight,
+  Search,
+  Plus,
+  FileText,
+  Wallet,
+  Target,
+  Receipt,
+} from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { OnboardingChecklist } from '@/components/OnboardingChecklist';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
@@ -9,6 +18,8 @@ import { StatCard } from '@/components/StatCard';
 import { PipelinePanel, STATUS_DOT } from '@/components/PipelinePanel';
 import { InvoiceForecast } from '@/components/InvoiceForecast';
 import { STATUS_META } from '@/lib/quote-status';
+import { quoteWorklist, worklistFilters, type WorklistFilter } from '@/lib/quote-worklist';
+import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { DocumentStats } from '@/components/DocumentStats';
 import { computeDashboardStats } from '@/lib/stats';
@@ -32,7 +43,18 @@ export default function Dashboard() {
       ['en_attente', 'pret', 'envoye'].includes(q.status) ? sum + computeQuoteTotals(q).total : sum,
     0,
   );
-  const recent = (quotesQuery.data ?? []).slice(0, 5);
+  const [filter, setFilter] = useState<WorklistFilter>('Tous');
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(5);
+  const results = quoteWorklist(quotes, filter, search);
+  const recent = results.slice(0, limit);
+  const following = filter === 'À suivre';
+  const dateLabel = (q: Quote) =>
+    following
+      ? q.validUntil
+        ? formatDate(q.validUntil)
+        : 'Non précisée'
+      : formatDate(q.createdAt);
   const billing = summarize(
     billingByQuote(quotesQuery.data ?? [], invoicesQuery.data ?? []),
     invoicesQuery.data ?? [],
@@ -57,7 +79,9 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="Tableau de bord"
-        subtitle="Vue d’ensemble de votre activité"
+        subtitle={new Date()
+          .toLocaleDateString('fr-FR', { dateStyle: 'full' })
+          .replace(/^./, (c) => c.toUpperCase())}
         action={
           <Link
             data-tour="new-quote"
@@ -73,6 +97,7 @@ export default function Dashboard() {
 
       <div data-tour="stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
+          featured
           icon={FileText}
           label="Devis en cours TTC"
           value={formatCurrency(inProgress)}
@@ -118,11 +143,11 @@ export default function Dashboard() {
         ready={stats.pretAValider}
       />
 
-      {/* Derniers devis */}
+      {/* Suivi des devis */}
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <Card data-tour="recent-quotes" className="min-w-0" padded={false}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
-            <h2 className="text-base font-semibold text-slate-900">Derniers devis</h2>
+            <h2 className="text-base font-semibold text-slate-900">Suivi des devis</h2>
             <Link
               to="/dashboard/quotes"
               className="group text-brand-600 hover:text-brand-700 flex items-center gap-1 text-sm font-medium"
@@ -131,92 +156,155 @@ export default function Dashboard() {
               <ArrowRight className="size-4" />
             </Link>
           </div>
-          {recent.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-slate-400">Aucun devis</p>
-          )}
-          <ul className="divide-y divide-slate-100 sm:hidden">
-            {recent.map((quote) => (
-              <li key={quote.id}>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+            <div
+              role="group"
+              aria-label="Filtrer les devis"
+              className="flex gap-1 rounded-lg bg-slate-100 p-1 max-sm:w-full"
+            >
+              {worklistFilters.map((item) => (
                 <button
                   type="button"
-                  onClick={() => setOpenId(quote.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50"
+                  key={item}
+                  aria-pressed={filter === item}
+                  onClick={() => {
+                    setFilter(item);
+                    setLimit(5);
+                  }}
+                  className="hover:text-brand-700 aria-pressed:text-brand-700 min-h-9 flex-1 cursor-pointer rounded-md px-3 text-xs font-medium whitespace-nowrap text-slate-600 aria-pressed:bg-white aria-pressed:shadow-sm"
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {quote.clientName}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
-                      <span
-                        className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[quote.status]}`}
-                      />
-                      <span className="truncate">
-                        {STATUS_META[quote.status].label} · {formatDate(quote.createdAt)}
-                      </span>
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm font-medium text-slate-900 tabular-nums">
-                    {formatCurrency(computeQuoteTotals(quote).total)}
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-slate-300" />
+                  {item}
                 </button>
-              </li>
-            ))}
-          </ul>
-          <div className="hidden overflow-x-auto sm:block">
-            <table className="w-full text-sm whitespace-nowrap">
-              <thead>
-                <tr className="bg-slate-50/60 text-left text-xs font-medium text-slate-500">
-                  <th className="hidden px-4 py-2.5 font-medium 2xl:table-cell">Référence</th>
-                  <th className="px-4 py-2.5 font-medium">Client</th>
-                  <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Date</th>
-                  <th className="px-4 py-2.5 font-medium">Statut</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Montant TTC</th>
-                  <th className="w-8 py-2.5 pr-4" />
-                </tr>
-              </thead>
-              <tbody>
-                {recent.map((quote) => (
-                  <tr
-                    key={quote.id}
-                    onClick={() => setOpenId(quote.id)}
-                    className="group cursor-pointer border-t border-slate-100 hover:bg-slate-50"
-                  >
-                    <td className="hidden px-4 py-3 font-mono text-xs text-slate-500 2xl:table-cell">
-                      {quote.reference}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">
-                      <button
-                        type="button"
-                        className="group-hover:text-brand-600 block max-w-[13rem] cursor-pointer truncate text-left"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setOpenId(quote.id);
-                        }}
-                      >
-                        {quote.clientName}
-                      </button>
-                    </td>
-                    <td className="hidden px-4 py-3 text-slate-500 lg:table-cell">
-                      {formatDate(quote.createdAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="flex items-center gap-2 whitespace-nowrap text-slate-600">
-                        <span className={`size-2 rounded-full ${STATUS_DOT[quote.status]}`} />
-                        {STATUS_META[quote.status].label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-base font-medium text-slate-900 tabular-nums">
-                      {formatCurrency(computeQuoteTotals(quote).total)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <ChevronRight className="size-4 text-slate-300 transition-colors group-hover:text-slate-500" />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </div>
+            <label className="focus-within:border-brand-500 flex min-h-10 min-w-0 flex-1 basis-48 items-center gap-2 rounded-lg border border-slate-200 px-3 sm:max-w-64">
+              <Search className="size-4 shrink-0 text-slate-500" aria-hidden />
+              <input
+                type="search"
+                aria-label="Rechercher un devis par client ou référence"
+                placeholder="Client ou référence"
+                className="w-full min-w-0 text-sm outline-none"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setLimit(5);
+                }}
+              />
+            </label>
           </div>
+          {following && (
+            <p className="px-4 pb-3 text-xs text-slate-600 sm:px-5">
+              Devis envoyés sans réponse, par fin de validité croissante.
+            </p>
+          )}
+          <span role="status" className="sr-only">
+            {results.length} devis
+          </span>
+          {!recent.length && (
+            <p className="px-5 py-8 text-center text-sm text-slate-500">
+              {quotes.length ? 'Aucun devis ne correspond à ces critères.' : 'Aucun devis'}
+            </p>
+          )}
+          {recent.length > 0 && (
+            <>
+              <ul className="divide-y divide-slate-100 sm:hidden">
+                {recent.map((quote) => (
+                  <li key={quote.id}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenId(quote.id)}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {quote.clientName}
+                        </p>
+                        <p className="text-xs text-slate-500">{quote.reference}</p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                          <span
+                            className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[quote.status]}`}
+                          />
+                          <span className="truncate">
+                            {STATUS_META[quote.status].label} · {following && 'Validité '}{' '}
+                            {dateLabel(quote)}
+                          </span>
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-sm font-medium text-slate-900 tabular-nums">
+                        {formatCurrency(computeQuoteTotals(quote).total)}
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-slate-300" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-sm whitespace-nowrap">
+                  <thead>
+                    <tr className="bg-slate-50/60 text-left text-xs font-medium text-slate-500">
+                      <th className="hidden px-4 py-2.5 font-medium 2xl:table-cell">Référence</th>
+                      <th className="px-4 py-2.5 font-medium">Client</th>
+                      <th className="px-4 py-2.5 font-medium">
+                        {following ? 'Fin de validité' : 'Création'}
+                      </th>
+                      <th className="px-4 py-2.5 font-medium">Statut</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Montant TTC</th>
+                      <th className="w-8 py-2.5 pr-4" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recent.map((quote) => (
+                      <tr
+                        key={quote.id}
+                        onClick={() => setOpenId(quote.id)}
+                        className="group cursor-pointer border-t border-slate-100 hover:bg-slate-50"
+                      >
+                        <td className="hidden px-4 py-3 font-mono text-xs text-slate-500 2xl:table-cell">
+                          {quote.reference}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-900">
+                          <button
+                            type="button"
+                            className="group-hover:text-brand-600 block max-w-[13rem] cursor-pointer truncate text-left"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setOpenId(quote.id);
+                            }}
+                          >
+                            {quote.clientName}
+                          </button>
+                          <span className="text-xs text-slate-500 2xl:hidden">
+                            {quote.reference}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-500">{dateLabel(quote)}</td>
+                        <td className="px-4 py-3">
+                          <Badge tone={STATUS_META[quote.status].tone}>
+                            {STATUS_META[quote.status].label}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right text-base font-medium text-slate-900 tabular-nums">
+                          {formatCurrency(computeQuoteTotals(quote).total)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <ChevronRight className="size-4 text-slate-300 transition-colors group-hover:text-slate-500" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {results.length > limit && (
+                <button
+                  type="button"
+                  onClick={() => setLimit(limit + 10)}
+                  className="text-brand-700 hover:bg-brand-50 w-full cursor-pointer border-t border-slate-100 p-3 text-sm font-medium"
+                >
+                  Voir plus de devis ({limit} sur {results.length})
+                </button>
+              )}
+            </>
+          )}
         </Card>
         <PipelinePanel quotes={quotesQuery.data ?? []} />
       </div>

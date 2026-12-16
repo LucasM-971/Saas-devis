@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, ImageOff, Loader2, MessageSquareOff, User } from 'lucide-react';
+import { Bot, ImageOff, Loader2, MessageSquareOff, User } from '@/lib/icons';
 import { Modal } from '@/components/ui/Modal';
 import { BotText } from '@/components/chat/ChatThread';
 import { accentStyle } from '@/components/chat/accent';

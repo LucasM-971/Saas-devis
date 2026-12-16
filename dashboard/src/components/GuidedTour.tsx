@@ -1,28 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Building2,
-  ChartColumn,
-  Check,
-  CircleHelp,
-  Compass,
-  FileText,
-  ListChecks,
-  Plus,
-  Wallet,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, ChartColumn, Check, FileText, Plus, Wallet, X, CircleHelp, Compass, ListChecks } from '@/lib/icons';
+import type { IconComponent } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 
 export type TourStep = {
   route?: string;
   target?: string;
   section: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   body: string;
 };

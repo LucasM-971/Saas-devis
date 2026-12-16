@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Repeat } from 'lucide-react';
+import { Repeat } from '@/lib/icons';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { Badge } from '@/components/ui/Badge';

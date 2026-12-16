@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, Download, Link2, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronUp, Download, Link2, Plus, Send, Trash2 } from '@/lib/icons';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crown, FileUp, ImagePlus, Pipette, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Crown, FileUp, ImagePlus, Pipette, RotateCcw, Trash2 } from '@/lib/icons';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/button-variants';

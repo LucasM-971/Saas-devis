@@ -1,7 +1,7 @@
 // Console plateforme (réservée aux SUPERADMIN_EMAILS côté serveur ; 404 pour les autres).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/lib/icons';
 import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';

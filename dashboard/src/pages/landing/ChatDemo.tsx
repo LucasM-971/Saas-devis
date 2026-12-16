@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Bot, FileText, Send } from 'lucide-react';
+import { Bot, FileText, Send } from '@/lib/icons';
 import { cn } from '@/lib/cn';
 
 // Morceaux du chat public (balisage de ChatThread et HostedChat), partagés par la démo

@@ -16,12 +16,12 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
     "@hookform/resolvers": "^7.0.12",
+    "@phosphor-icons/react": "^2.1.10",
     "@sentry/react": "^11.26.0",
     "clsx": "^2.1.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "leaflet": "1.9",
-    "lucide-react": "^0.469.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",

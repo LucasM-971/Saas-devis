@@ -1,13 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  FileText,
-  Inbox,
-  MessageSquareText,
-  Trash2,
-  TrendingUp,
-  Users,
-} from 'lucide-react';
+import { CheckCircle2, FileText, Inbox, Trash2, Users, MessageSquareText, TrendingUp } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';

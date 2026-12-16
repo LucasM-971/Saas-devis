@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from 'lucide-react';
+import { ChevronDown, Plus, ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { RecurringInvoices } from '@/components/RecurringInvoices';
@@ -391,7 +391,16 @@ function daysLate(invoice: Invoice): number {
 
 // Suivi d'un devis accepté : factures, retards, encaissements, relances et actions rapides.
 function FollowUpModal({
-  row, cardPayment, onClose, onOpenQuote, onBill, onSend, onCollect, onDownload, onArchive, onCredit,
+  row,
+  cardPayment,
+  onClose,
+  onOpenQuote,
+  onBill,
+  onSend,
+  onCollect,
+  onDownload,
+  onArchive,
+  onCredit,
 }: {
   row: FollowRow;
   onArchive?: (invoice: Invoice) => void;
@@ -414,6 +423,16 @@ function FollowUpModal({
   const penalties = late.reduce((s, i) => s + (i.latePenalty?.interest ?? 0), 0);
   const email = quote.clientEmail || row.invoices.find((i) => i.clientEmail)?.clientEmail || '';
 
+  const paidDeposit =
+    !row.standalone &&
+    row.remaining > 0 &&
+    due === 0 &&
+    row.invoices.length === 1 &&
+    billable[0]?.kind === 'acompte' &&
+    billable[0].status === 'payee' &&
+    row.paid === row.invoiced &&
+    row.paid > 0;
+  const subjectDocument = `${row.standalone ? 'facture' : 'devis'} ${quote.reference}`;
   const mailto = () => {
     const lines = late.length
       ? [
@@ -426,158 +445,241 @@ function FollowUpModal({
           ``,
           `Cordialement,`,
         ]
-      : [`Bonjour,`, ``, `Je reviens vers vous au sujet du devis ${quote.reference}.`, ``, `Cordialement,`];
-    const subject = late.length ? `Relance de paiement – ${quote.reference}` : `Devis ${quote.reference}`;
+      : [
+          `Bonjour,`,
+          ``,
+          `Je reviens vers vous au sujet ${row.standalone ? 'de la' : 'du'} ${subjectDocument}.`,
+          ``,
+          `Cordialement,`,
+        ];
+    const subject = late.length ? `Relance de paiement – ${quote.reference}` : `Suivi de votre ${subjectDocument}`;
     return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
   };
 
-  const pct = (v: number) => (row.total > 0 ? Math.min(100, Math.round((v / row.total) * 100)) : 0);
+  const progress = row.total > 0 ? Math.max(0, Math.min(100, (row.invoiced / row.total) * 100)) : 0;
+  const percent =
+    progress > 99 && progress < 100 ? '> 99' : progress > 0 && progress < 1 ? '< 1' : Math.round(progress);
 
   return (
-    <Modal open size="lg" onClose={onClose} title={`Suivi · ${quote.reference}`}>
-      <div className="space-y-5">
+    <Modal
+      open
+      size="lg"
+      onClose={onClose}
+      title={
+        <>
+          Suivi de facturation
+          <span className="hidden sm:inline"> · </span>
+          <span className="[overflow-wrap:anywhere] max-sm:block max-sm:text-sm max-sm:font-medium max-sm:tracking-normal max-sm:text-slate-600">
+            {quote.reference}
+          </span>
+        </>
+      }
+    >
+      <div className="space-y-5 [overflow-wrap:anywhere] tabular-nums">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-medium text-slate-900">{quote.clientName || '—'}</p>
-            {email && <p className="text-sm text-slate-500">{email}</p>}
-            {quote.siteAddress && <p className="text-xs text-slate-400">{quote.siteAddress}</p>}
+            {email && <p className="text-sm text-slate-600">{email}</p>}
+            {quote.siteAddress && <p className="text-xs text-slate-600">{quote.siteAddress}</p>}
           </div>
-          {late.length > 0 ? (
-            <Badge tone="rose">En retard · {maxLate} j</Badge>
-          ) : due > 0 ? (
-            <Badge tone="amber">Paiement en attente</Badge>
-          ) : row.remaining <= 0 && billable.length > 0 ? (
-            <Badge tone="green">Soldé</Badge>
-          ) : (
-            <Badge tone="slate">À facturer</Badge>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {email && (
+              <a
+                href={mailto()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <MessageSquare className="size-4" />
+                {late.length ? 'Préparer une relance' : 'Écrire au client'}
+              </a>
+            )}
+            {!row.standalone && (
+              <Button size="sm" variant="secondary" onClick={onOpenQuote}>
+                Voir le devis
+              </Button>
+            )}
+          </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          {[
-            ['Montant TTC', formatCurrency(row.total), `${pct(row.invoiced)} % facturé`],
-            ['Encaissé', formatCurrency(row.paid), `${pct(row.paid)} % du devis`],
-            ['Reste dû', formatCurrency(due), late.length ? `dont ${formatCurrency(lateDue)} en retard` : 'Aucun retard'],
-            ['Reste à facturer', formatCurrency(row.remaining), ''],
-          ].map(([label, value, hint]) => (
-            <div key={label} className="rounded-lg border border-slate-200 p-3">
-              <dt className="text-xs text-slate-500">{label}</dt>
-              <dd className="mt-1 font-semibold tabular-nums text-slate-900">{value}</dd>
-              {hint && <p className={`text-xs ${label === 'Reste dû' && late.length ? 'text-rose-600' : 'text-slate-400'}`}>{hint}</p>}
+        <section className="rounded-xl border border-slate-200 text-sm">
+          {!row.standalone && (
+            <div className="bg-brand-50 rounded-t-xl p-4">
+              <dl className="text-brand-900 space-y-2">
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt>Total du devis TTC</dt>
+                  <dd className="font-semibold">{formatCurrency(row.total)}</dd>
+                </div>
+                <div className="text-brand-800 flex flex-wrap justify-between gap-x-3">
+                  <dt>Déjà facturé ({percent} %)</dt>
+                  <dd>− {formatCurrency(row.invoiced)}</dd>
+                </div>
+                <div className="border-brand-200 flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2 font-semibold">
+                  <dt>Reste à facturer</dt>
+                  <dd className="text-xl tracking-tight min-[380px]:text-2xl">{formatCurrency(row.remaining)}</dd>
+                </div>
+              </dl>
+              <div className="bg-brand-200 mt-3 h-2 overflow-hidden rounded-full">
+                <div className="bg-brand-600 h-full rounded-full" style={{ width: `${progress}%` }} />
+              </div>
+              {row.remaining > 0 && (
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+                  {paidDeposit && (
+                    <p className="text-brand-900 min-w-0 flex-[1_1_18rem]">
+                      L’acompte de {formatCurrency(row.paid)} est réglé. Aucun paiement n’est en attente. Le solde de{' '}
+                      {formatCurrency(row.remaining)} reste à facturer.
+                    </p>
+                  )}
+                  <Button size="sm" onClick={onBill}>
+                    <Plus className="size-4" /> {row.invoiced > 0 ? 'Facturer le solde' : 'Créer une facture'}
+                  </Button>
+                </div>
+              )}
             </div>
-          ))}
-        </dl>
+          )}
+          {!paidDeposit && (
+            <div className="p-4">
+              <h3 className="mb-2 font-semibold text-slate-900">
+                {row.standalone ? `Montant net TTC · ${formatCurrency(row.total)}` : 'Paiement des factures émises'}
+              </h3>
+              <dl className="flex flex-wrap gap-y-2">
+                <div className="min-w-0 flex-auto pr-2 min-[480px]:flex-1">
+                  <dt className="text-xs text-slate-600">Encaissé</dt>
+                  <dd className="text-lg font-semibold text-emerald-700">{formatCurrency(row.paid)}</dd>
+                </div>
+                <div className="min-w-0 flex-auto border-slate-200 min-[380px]:border-l min-[380px]:pl-3 min-[480px]:flex-1 sm:pl-5">
+                  <dt className="text-xs text-slate-600">Reste à encaisser</dt>
+                  <dd className={`text-lg font-semibold ${due > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
+                    {formatCurrency(due)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
+        </section>
 
         {late.length > 0 && (
           <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-            {late.length} facture{late.length > 1 ? 's' : ''} en retard (jusqu'à {maxLate} jour{maxLate > 1 ? 's' : ''}).
+            {late.length} facture{late.length > 1 ? 's' : ''} en retard pour un total de {formatCurrency(lateDue)}{' '}
+            (jusqu'à {maxLate} jour{maxLate > 1 ? 's' : ''}).
             {penalties > 0 && <> Pénalités de retard calculées : {formatCurrency(penalties)}.</>}
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2">
-          {email && (
-            <a
-              href={mailto()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <MessageSquare className="size-4" />
-              {late.length ? 'Envoyer une relance' : 'Envoyer un message'}
-            </a>
-          )}
-          {cardPayment && open.length > 0 && (
-            <Button size="sm" variant="secondary" onClick={() => copyPaymentLink(late[0] ?? open[0])}>
-              <Link2 className="size-4" />
-              Lien de paiement {(late[0] ?? open[0]).reference}
-            </Button>
-          )}
-          {!row.standalone && (
-            <Button size="sm" variant="secondary" onClick={onOpenQuote}>
-              Voir le devis
-            </Button>
-          )}
-          {!row.standalone && row.remaining > 0 && (
-            <Button size="sm" onClick={onBill}>
-              Facturer
-            </Button>
-          )}
-        </div>
-
         <div>
           <p className="mb-2 text-sm font-semibold text-slate-900">Factures et avoirs</p>
           {row.invoices.length === 0 ? (
-            <p className="text-sm text-slate-500">Aucune facture émise pour ce devis.</p>
+            <p className="text-sm text-slate-600">Aucune facture émise pour ce devis.</p>
           ) : (
             <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
               {row.invoices.map((i) => {
                 const d = daysLate(i);
                 return (
-                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-700">
-                        {i.reference} <span className="font-normal text-slate-400">· {KIND_LABEL[i.kind]}</span>
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Émise le {formatDate(i.issuedOn)}
-                        {i.dueOn && <> · échéance {formatDate(i.dueOn)}</>}
-                        {i.sentAt && <> · envoyée le {formatDate(i.sentAt)}</>}
-                      </p>
-                      {d > 0 && (
-                        <p className="text-xs text-rose-600">
-                          {d} j de retard
-                          {i.latePenalty && <> · pénalités {formatCurrency(i.latePenalty.interest)}</>}
+                  <li key={i.id}>
+                    <details className="group" open={row.invoices.length === 1}>
+                      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-slate-900">{i.reference}</p>
+                            <p className="text-xs text-slate-600">
+                              {KIND_LABEL[i.kind]} · {formatDate(i.issuedOn)}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 font-medium">
+                            <span className="tabular-nums">
+                              {i.kind === 'avoir' ? '−' : ''}
+                              {formatCurrency(i.amount)}
+                            </span>
+                            {i.kind === 'avoir' ? (
+                              <Badge tone="slate">Avoir</Badge>
+                            ) : i.kind === 'acompte' && i.status === 'payee' ? (
+                              <Badge tone="green">Acompte réglé</Badge>
+                            ) : d > 0 ? (
+                              <Badge tone="rose">En retard</Badge>
+                            ) : (
+                              <Badge tone={STATUS_META[i.status].tone}>{STATUS_META[i.status].label}</Badge>
+                            )}
+                          </div>
+                        </div>
+                        <ChevronDown className="size-4 shrink-0 text-slate-600 group-open:rotate-180" />
+                      </summary>
+                      <div className="space-y-1 px-3 pb-3">
+                        {i.status === 'emise' && i.kind !== 'avoir' && (
+                          <p className="font-medium text-amber-800">À encaisser · {formatCurrency(amountDue(i))}</p>
+                        )}
+                        <p className="text-xs text-slate-600">
+                          {i.dueOn && i.status === 'emise' && <>Échéance {formatDate(i.dueOn)}</>}
+                          {i.sentAt && <> Envoi le {formatDate(i.sentAt)}</>}
                         </p>
-                      )}
-                      {!!i.reminderCount && i.lastReminderAt && (
-                        <p className="text-xs text-amber-600">
-                          {i.reminderCount} relance{i.reminderCount > 1 ? 's' : ''} · dernière le {formatDate(i.lastReminderAt)}
-                        </p>
-                      )}
-                      {!!i.payments?.length && (
-                        <p className="text-xs text-slate-500">
-                          {i.payments.map((p) => `${formatCurrency(p.amount)} le ${formatDate(p.paidOn)} (${METHOD_LABEL[p.method]})`).join(' · ')}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="tabular-nums">
-                        {i.kind === 'avoir' ? '−' : ''}
-                        {formatCurrency(i.amount)}
-                      </span>
-                      {i.kind === 'avoir' ? (
-                        <Badge tone="slate">Avoir</Badge>
-                      ) : d > 0 ? (
-                        <Badge tone="rose">En retard</Badge>
-                      ) : (
-                        <Badge tone={STATUS_META[i.status].tone}>{STATUS_META[i.status].label}</Badge>
-                      )}
-                      {i.documentArchived && (
-                        <Button size="sm" variant="ghost" aria-label={`PDF ${i.reference}`} onClick={() => onDownload(i)}>
-                          <Download className="size-4" />
-                        </Button>
-                      )}
-                      {i.documentArchived && i.status !== 'annulee' && (
-                        <Button size="sm" variant="secondary" onClick={() => onSend(i)}>
-                          <Mail className="size-4" />
-                          {i.sentAt ? 'Renvoyer' : 'Envoyer'}
-                        </Button>
-                      )}
-                      {!i.documentArchived && onArchive && (
-                        <Button size="sm" variant="secondary" onClick={() => onArchive(i)}>
-                          Archiver le PDF
-                        </Button>
-                      )}
-                      {i.kind !== 'avoir' && (i.status === 'emise' || !!i.payments?.length) && (
-                        <Button size="sm" variant={i.status === 'emise' ? 'primary' : 'secondary'} onClick={() => onCollect(i)}>
-                          {i.status === 'emise' ? 'Encaisser' : 'Encaissements'}
-                        </Button>
-                      )}
-                      {i.documentArchived && netAmount(i) > 0 && (
-                        <Button size="sm" variant="ghost" title="Annuler tout ou partie par un avoir" onClick={() => onCredit(i)}>
-                          Avoir
-                        </Button>
-                      )}
-                    </div>
+                        {d > 0 && (
+                          <p className="text-xs text-rose-600">
+                            {d} j de retard
+                            {i.latePenalty && <> · pénalités {formatCurrency(i.latePenalty.interest)}</>}
+                          </p>
+                        )}
+                        {!!i.reminderCount && i.lastReminderAt && (
+                          <p className="text-xs text-amber-700">
+                            {i.reminderCount} relance{i.reminderCount > 1 ? 's' : ''} · dernière le{' '}
+                            {formatDate(i.lastReminderAt)}
+                          </p>
+                        )}
+                        {!!i.payments?.length && (
+                          <p className="text-xs text-slate-600">
+                            {i.payments
+                              .map(
+                                (p) =>
+                                  `${formatCurrency(p.amount)} le ${formatDate(p.paidOn)} (${METHOD_LABEL[p.method]})`,
+                              )
+                              .join(' · ')}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 pt-2">
+                          {cardPayment && i.status === 'emise' && i.kind !== 'avoir' && amountDue(i) > 0 && (
+                            <Button size="sm" variant="secondary" onClick={() => copyPaymentLink(i)}>
+                              <Link2 className="size-4" /> Copier le lien de paiement
+                            </Button>
+                          )}
+                          {i.documentArchived && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`PDF ${i.reference}`}
+                              onClick={() => onDownload(i)}
+                            >
+                              <Download className="size-4" /> PDF
+                            </Button>
+                          )}
+                          {i.documentArchived && i.status !== 'annulee' && (
+                            <Button size="sm" variant="secondary" onClick={() => onSend(i)}>
+                              <Mail className="size-4" />
+                              {i.sentAt ? 'Renvoyer' : 'Envoyer'}
+                            </Button>
+                          )}
+                          {!i.documentArchived && onArchive && (
+                            <Button size="sm" variant="secondary" onClick={() => onArchive(i)}>
+                              Archiver le PDF
+                            </Button>
+                          )}
+                          {i.kind !== 'avoir' && (i.status === 'emise' || !!i.payments?.length) && (
+                            <Button
+                              size="sm"
+                              variant={i.status === 'emise' ? 'primary' : 'secondary'}
+                              onClick={() => onCollect(i)}
+                            >
+                              {i.status === 'emise' ? 'Encaisser' : 'Encaissements'}
+                            </Button>
+                          )}
+                          {i.documentArchived && netAmount(i) > 0 && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Annuler tout ou partie par un avoir"
+                              onClick={() => onCredit(i)}
+                            >
+                              Créer un avoir
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </details>
                   </li>
                 );
               })}
@@ -760,6 +862,10 @@ function InvoiceFormModal({
     String(row.invoiced > 0 ? row.remaining : Math.round(row.total * 30) / 100),
   );
   const [dueOn, setDueOn] = useState('');
+  const localToday = () => new Date().toLocaleDateString('sv-SE');
+  const today = localToday();
+  const dueError = 'L’échéance ne peut pas être antérieure à aujourd’hui.';
+  const pastDue = !!dueOn && dueOn < today;
   const [saving, setSaving] = useState(false);
   const setError = (msg: string) => { toast.error(msg); };
 
@@ -767,6 +873,8 @@ function InvoiceFormModal({
   const invalid = !(value > 0) || value > row.remaining + 0.001;
 
   const submit = async () => {
+    if (invalid || saving) return;
+    if (dueOn && dueOn < localToday()) return setError(dueError);
     setSaving(true);
     try {
       const created = await api.post<Invoice>('/api/v1/invoices', {
@@ -795,7 +903,7 @@ function InvoiceFormModal({
           <Button variant="ghost" onClick={onClose}>
             Annuler
           </Button>
-          <Button loading={saving} disabled={invalid} onClick={submit}>
+          <Button loading={saving} disabled={invalid || pastDue} onClick={submit}>
             Émettre la facture
           </Button>
         </div>
@@ -837,11 +945,14 @@ function InvoiceFormModal({
         <Field
           label="Échéance de paiement"
           htmlFor="inv-due"
+          error={pastDue ? dueError : undefined}
           hint="Facultatif — sert à repérer les retards."
         >
           <Input
             id="inv-due"
             type="date"
+            min={today}
+            invalid={pastDue}
             value={dueOn}
             onChange={(e) => setDueOn(e.target.value)}
           />

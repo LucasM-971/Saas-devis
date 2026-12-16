@@ -1,25 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  BookOpen,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  Download,
-  Layers,
-  MessageCircleQuestion,
-  MessageSquare,
-  MessageSquarePlus,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Play,
-  Share2,
-  Sparkles,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Download, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, BookOpen, Copy, Layers, MessageCircleQuestion, MessageSquarePlus, Pencil, Play, Share2, Upload } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Tabs, type Tab } from '@/components/Tabs';
 import { Button } from '@/components/ui/Button';

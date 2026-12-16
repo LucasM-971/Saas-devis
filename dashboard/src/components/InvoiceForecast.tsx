@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronRight, CircleCheck, FileCheck2, Inbox, Maximize2 } from 'lucide-react';
+import { ArrowRight, ChevronRight, CircleCheck, FileCheck2, Inbox, Maximize2 } from '@/lib/icons';
 import { Card } from '@/components/ui/Card';
 import { DocumentStats } from '@/components/DocumentStats';
 import { StatsChart } from '@/components/StatsChart';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Clock, Lock, X } from 'lucide-react';
+import { Clock, Lock, X } from '@/lib/icons';
 import { buttonClasses } from '@/components/ui/button-variants';
 import { useApi } from '@/hooks/useApi';
 import type { PlanInfo } from '@/types';

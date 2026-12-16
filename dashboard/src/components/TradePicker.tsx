@@ -1,4 +1,4 @@
-import { Check, HelpCircle } from 'lucide-react';
+import { Check, HelpCircle } from '@/lib/icons';
 import { TRADES, type TradeId } from '@/lib/trades';
 import { cn } from '@/lib/cn';
 

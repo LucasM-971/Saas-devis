@@ -1,10 +1,11 @@
-import { FileText, Sparkles, SlidersHorizontal, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { FileText, Sparkles, SlidersHorizontal, UserPlus, Users } from '@/lib/icons';
+import type { IconComponent } from './icons';
 import type { Tone } from '@/components/ui/Badge';
 import type { AuditEntry, AuditType } from '@/types';
 import { formatDate } from './format';
 
 // Icône et couleur associées à chaque type d'événement.
-export const AUDIT_TYPE_META: Record<AuditType, { icon: LucideIcon; tone: Tone }> = {
+export const AUDIT_TYPE_META: Record<AuditType, { icon: IconComponent; tone: Tone }> = {
   quote: { icon: FileText, tone: 'brand' },
   ai: { icon: Sparkles, tone: 'blue' },
   pricing: { icon: SlidersHorizontal, tone: 'amber' },
@@ -31,7 +32,8 @@ export function groupAuditByDay(entries: AuditEntry[], now: Date = new Date()): 
   const sorted = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const groups: AuditGroup[] = [];
   for (const entry of sorted) {
-    const key = entry.createdAt.slice(0, 10);
+    const d = new Date(entry.createdAt);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const last = groups[groups.length - 1];
     if (last?.key === key) last.entries.push(entry);
     else groups.push({ key, label: relativeDayLabel(entry.createdAt, now), entries: [entry] });

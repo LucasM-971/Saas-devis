@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Bot, Camera, Loader2, Send } from 'lucide-react';
+import { Bot, Camera, Loader2, Send } from '@/lib/icons';
 import { formatCurrency } from '@/lib/format';
 import type { ChatMsg, QuoteResult } from '@/lib/chat-engine';
 

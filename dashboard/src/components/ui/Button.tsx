@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, Ref } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/lib/icons';
 import { buttonClasses, type Size, type Variant } from './button-variants';
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {

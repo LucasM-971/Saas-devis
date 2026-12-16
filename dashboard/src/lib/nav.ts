@@ -1,23 +1,7 @@
-import {
-  Bot,
-  Building2,
-  Package,
-  MapPin,
-  ShieldCheck,
-  CreditCard,
-  FileText,
-  LayoutDashboard,
-  LifeBuoy,
-  SwatchBook,
-  Receipt,
-  ScrollText,
-  Settings,
-  UsersRound,
-  ContactRound,
-  type LucideIcon,
-} from 'lucide-react';
+import { Bot, Building2, MapPin, CreditCard, FileText, Receipt, ScrollText, UsersRound, Package, ShieldCheck, LayoutDashboard, LifeBuoy, SwatchBook, Settings, ContactRound } from '@/lib/icons';
+import type { IconComponent } from './icons';
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
+export type NavItem = { to: string; label: string; icon: IconComponent; end?: boolean };
 
 // Navigation principale du dashboard.
 export const NAV_ITEMS: NavItem[] = [

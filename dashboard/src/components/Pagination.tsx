@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 
 // Découpe une liste en pages ; revient à la page 1 quand `resetKey` change (filtre, recherche).

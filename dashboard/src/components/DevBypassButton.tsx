@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Wrench } from 'lucide-react';
+import { Loader2, Wrench } from '@/lib/icons';
 import { useAuth } from '@/hooks/useAuth';
 
 // Connexion 1-clic au compte démo, en dev uniquement.

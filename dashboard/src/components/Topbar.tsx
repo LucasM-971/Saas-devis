@@ -1,15 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  Building2,
-  Check,
-  ChevronDown,
-  CircleHelp,
-  Lock,
-  LogOut,
-  Menu,
-  Plus,
-  UserRound,
-} from 'lucide-react';
+import { Building2, Check, ChevronDown, Lock, Plus, UserRound, CircleHelp, LogOut, Menu } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown';
 import { useAuth } from '@/hooks/useAuth';

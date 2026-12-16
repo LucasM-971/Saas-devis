@@ -1,7 +1,7 @@
-import type { LucideIcon } from 'lucide-react';
+import type { IconComponent } from '@/lib/icons';
 import { cn } from '@/lib/cn';
 
-export type Tab = { id: string; label: string; icon?: LucideIcon };
+export type Tab = { id: string; label: string; icon?: IconComponent };
 
 type Props = { tabs: Tab[]; active: string; onChange: (id: string) => void; className?: string };
 
