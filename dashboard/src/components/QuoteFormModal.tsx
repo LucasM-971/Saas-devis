@@ -104,14 +104,14 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
     setClientName(src?.clientName ?? '');
     setClientEmail(src?.clientEmail ?? '');
     setVatRate(src?.vatRate ?? activeMembership?.company.defaultVatRate ?? 0.2);
-    setDiscountType(quote?.discountType ?? '');
-    setDiscountValue(quote?.discountValue ? String(quote.discountValue) : '');
+    setDiscountType(src?.discountType ?? '');
+    setDiscountValue(src?.discountValue ? String(src.discountValue) : '');
     setNotes(src?.notes ?? '');
-    setClientAddress(quote?.clientAddress ?? '');
-    setSiteAddress(quote?.siteAddress ?? '');
-    setValidUntil(quote?.validUntil ?? defaultValidity());
-    setExecutionDelay(quote?.executionDelay ?? '');
-    setPaymentTerms(quote?.paymentTerms ?? '');
+    setClientAddress(src?.clientAddress ?? '');
+    setSiteAddress(src?.siteAddress ?? '');
+    setValidUntil(src?.validUntil ?? defaultValidity());
+    setExecutionDelay(src?.executionDelay ?? '');
+    setPaymentTerms(src?.paymentTerms ?? '');
     setLines(
       src && src.lines.length
         ? src.lines.map((l) => ({
@@ -506,8 +506,10 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
-                Pour un devis conforme à la loi française, renseignez le SIRET et l'adresse de votre
-                entreprise dans Réglages — ils apparaissent dans les mentions légales du PDF.
+                Pour compléter les mentions du PDF, renseignez le SIRET et l’adresse dans la rubrique{' '}
+                <a className="font-semibold underline underline-offset-2" href="/dashboard/entreprise" target="_blank" rel="noopener noreferrer">
+                  Entreprise<span className="sr-only"> (nouvel onglet)</span>
+                </a>.
               </span>
             </div>
           )}

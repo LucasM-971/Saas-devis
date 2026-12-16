@@ -5,7 +5,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { Input } from '@/components/ui/Input';
+import { PasswordInput } from './PasswordInput';
 import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { ApiError, api, userMessage } from '@/lib/api';
 import { resetSchema, type ResetValues } from '@/lib/validation/auth';
@@ -105,9 +105,8 @@ function ResetPasswordForm({ token }: { token: string }) {
     <AuthCard title="Nouveau mot de passe" subtitle="Choisissez un mot de passe sécurisé">
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field label="Mot de passe" htmlFor="password" required error={errors.password?.message}>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             placeholder="15 caractères dont un spécial"
             invalid={!!errors.password}
@@ -120,9 +119,8 @@ function ResetPasswordForm({ token }: { token: string }) {
           required
           error={errors.confirmPassword?.message}
         >
-          <Input
+          <PasswordInput
             id="confirmPassword"
-            type="password"
             autoComplete="new-password"
             placeholder="••••••••"
             invalid={!!errors.confirmPassword}

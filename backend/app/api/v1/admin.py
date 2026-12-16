@@ -9,20 +9,33 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession, is_demo_account
 from app.config import settings
 from app.models import (
+    AuditLog,
     Company,
     Conversation,
+    Invitation,
+    Invoice,
+    InvoicePayment,
+    Lead,
     Membership,
     PriceItem,
+    Question,
     Quote,
+    QuoteLine,
+    QuoteTemplate,
+    QuoteVersion,
+    RecurringInvoice,
+    Service,
     ServiceZone,
     User,
+    WidgetSettings,
 )
 from app.services.features import PLAN_PRICES
 
@@ -53,6 +66,74 @@ def require_superadmin(user: CurrentUser, request: Request) -> User:
 
 
 Superadmin = Annotated[User, Depends(require_superadmin)]
+
+
+# Entités métier consultables. Les secrets, jetons et données bancaires restent hors console.
+DATASETS = {
+    "companies": Company,
+    "users": User,
+    "memberships": Membership,
+    "invitations": Invitation,
+    "quotes": Quote,
+    "quote_lines": QuoteLine,
+    "quote_versions": QuoteVersion,
+    "quote_templates": QuoteTemplate,
+    "questions": Question,
+    "invoices": Invoice,
+    "invoice_payments": InvoicePayment,
+    "recurring_invoices": RecurringInvoice,
+    "leads": Lead,
+    "conversations": Conversation,
+    "services": Service,
+    "price_items": PriceItem,
+    "service_zones": ServiceZone,
+    "widget_settings": WidgetSettings,
+    "audit_logs": AuditLog,
+}
+HIDDEN_FIELDS = {
+    "password_hash", "token_hash", "iban", "bic", "stripe_payment_intent",
+    "stripe_customer_id", "stripe_subscription_id", "stripe_connect_account_id",
+    "session_uid", "ip_address", "flow_state", "notification_prefs",
+}
+
+
+@router.get("/data")
+def browse_data(
+    db: DbSession,
+    _: Superadmin,
+    dataset: str = Query(default="companies"),
+    company_id: int | None = Query(default=None, ge=1),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+) -> dict:
+    model = DATASETS.get(dataset)
+    if model is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
+    stmt = select(model)
+    count_stmt = select(func.count()).select_from(model)
+    if company_id is not None:
+        if hasattr(model, "company_id"):
+            condition = model.company_id == company_id
+        elif model is Company:
+            condition = Company.id == company_id
+        elif model is User:
+            condition = User.id.in_(select(Membership.user_id).where(Membership.company_id == company_id))
+        elif model in (QuoteLine, QuoteVersion):
+            condition = model.quote_id.in_(select(Quote.id).where(Quote.company_id == company_id))
+        else:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Filtre entreprise indisponible")
+        stmt = stmt.where(condition)
+        count_stmt = count_stmt.where(condition)
+    columns = [attr.key for attr in model.__mapper__.column_attrs if attr.key not in HIDDEN_FIELDS]
+    rows = db.scalars(stmt.order_by(model.id.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    return {
+        "dataset": dataset,
+        "columns": columns,
+        "total": db.scalar(count_stmt) or 0,
+        "page": page,
+        "pageSize": page_size,
+        "items": [jsonable_encoder({key: getattr(row, key) for key in columns}) for row in rows],
+    }
 
 
 class AdminCompany(BaseModel):

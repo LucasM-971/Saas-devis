@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from './PasswordInput';
 import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { useAuth } from '@/hooks/useAuth';
 import { registerSchema, type RegisterValues } from '@/lib/validation/auth';
@@ -62,9 +63,8 @@ export default function Register() {
         </Field>
 
         <Field label="Mot de passe" htmlFor="password" required error={errors.password?.message}>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             placeholder="15 caractères min., dont 1 spécial"
             invalid={!!errors.password}
@@ -78,9 +78,8 @@ export default function Register() {
           required
           error={errors.confirmPassword?.message}
         >
-          <Input
+          <PasswordInput
             id="confirmPassword"
-            type="password"
             autoComplete="new-password"
             placeholder="••••••••"
             invalid={!!errors.confirmPassword}

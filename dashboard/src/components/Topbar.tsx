@@ -1,5 +1,15 @@
-import { useNavigate } from 'react-router-dom';
-import { Building2, Check, ChevronDown, CircleHelp, Lock, LogOut, Menu, Plus, UserRound } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  CircleHelp,
+  Lock,
+  LogOut,
+  Menu,
+  Plus,
+  UserRound,
+} from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,22 +23,25 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-type Props = { onMenuToggle: () => void; onStartTour: () => void };
+type Props = { menuOpen?: boolean; onMenuToggle: () => void; onStartTour: () => void };
 
-export function Topbar({ onMenuToggle, onStartTour }: Props) {
+export function Topbar({ menuOpen, onMenuToggle, onStartTour }: Props) {
   const { user, memberships, activeMembership, switchCompany, logout } = useAuth();
   const navigate = useNavigate();
+  const pathname = useLocation().pathname.replace(/\/$/, '');
+  const showCreate = !['/dashboard', '/dashboard/quotes'].includes(pathname);
   // Multi-entreprises réservé à l'offre Pro (sur une entreprise dont l'user est propriétaire).
-  const canAddCompany = memberships.some(
-    (m) => m.role === 'owner' && m.company.plan === 'pro',
-  );
+  const canAddCompany = memberships.some((m) => m.role === 'owner' && m.company.plan === 'pro');
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-surface px-3 sm:h-16 sm:gap-3 sm:px-6 select-none">
+    <header className="bg-surface flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 px-3 select-none sm:h-16 sm:gap-3 sm:px-6 xl:px-8">
       {/* Hamburger — visible uniquement sur mobile */}
       <button
         type="button"
-        className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden"
+        id="workspace-menu"
+        aria-expanded={menuOpen}
+        aria-controls="workspace-nav"
+        className="grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden"
         onClick={onMenuToggle}
         aria-label="Ouvrir le menu"
       >
@@ -38,10 +51,16 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
       {/* Sélecteur d'entreprise */}
       <Dropdown
         align="left"
+        className="w-[min(19rem,calc(100vw-4.5rem))]"
         trigger={
-          <span data-tour="company-switcher" className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <Building2 className="size-4 shrink-0 text-slate-400" />
-            <span className="max-w-[7.5rem] truncate sm:max-w-[12rem]">
+          <span
+            data-tour="company-switcher"
+            className="flex min-w-0 items-center gap-2.5 rounded-xl py-1 pr-1 text-sm font-semibold text-slate-800 hover:bg-slate-50 sm:pr-2"
+          >
+            <span className="text-brand-600 hidden size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 sm:grid">
+              <Building2 className="size-4" />
+            </span>
+            <span className="max-w-[26vw] truncate sm:max-w-[29vw]">
               {activeMembership?.company.name}
             </span>
             <ChevronDown className="size-4 shrink-0 text-slate-400" />
@@ -50,7 +69,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
       >
         {(close) => (
           <>
-            <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-slate-400">Entreprises</p>
+            <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-slate-400">Entreprises</p>
             {memberships.map((m) => (
               <DropdownItem
                 key={m.company.id}
@@ -61,7 +80,7 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
                 }}
               >
                 <Building2 className="size-4" />
-                <span className="flex-1">{m.company.name}</span>
+                <span className="min-w-0 flex-1 break-words">{m.company.name}</span>
                 {m.company.id === activeMembership?.company.id && <Check className="size-4" />}
               </DropdownItem>
             ))}
@@ -87,53 +106,49 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
       <div className="flex-1" />
 
       {/* Actions droite */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
         {/* Bouton texte sur sm+, icône seule sur xs */}
         <button
           type="button"
           data-tour="help"
           onClick={onStartTour}
-          className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-          aria-label="Visite guidée du dashboard"
-          title="Visite guidée du dashboard"
+          className="flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          aria-label="Visite guidée"
+          title="Visite guidée"
         >
-          <CircleHelp className="size-5" />
+          <CircleHelp className="size-[18px]" />
+          <span className="hidden lg:inline">Visite guidée</span>
         </button>
-        <Button
-          data-tour="new-quote"
-          size="sm"
-          className="hidden sm:inline-flex"
-          onClick={() => navigate('/dashboard/quotes?new=1')}
-        >
-          <Plus className="size-4" />
-          Nouveau devis
-        </Button>
-        <Button
-          data-tour="new-quote"
-          size="sm"
-          className="sm:hidden"
-          onClick={() => navigate('/dashboard/quotes?new=1')}
-          aria-label="Nouveau devis"
-        >
-          <Plus className="size-4" />
-        </Button>
+        {showCreate && (
+          <Button
+            data-tour="new-quote"
+            size="sm"
+            className="h-9 max-sm:w-9 max-sm:p-0"
+            onClick={() => navigate('/dashboard/quotes?new=1')}
+            aria-label="Nouveau devis"
+          >
+            <Plus className="size-4" />
+            <span className="max-sm:sr-only">Nouveau devis</span>
+          </Button>
+        )}
 
         {/* Menu utilisateur */}
         <Dropdown
+          className="w-[min(16rem,calc(100vw-2rem))]"
           trigger={
-            <span className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-slate-100">
-              <span className="grid size-8 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">
+            <span className="flex items-center gap-1.5 rounded-lg p-1 hover:bg-slate-100">
+              <span className="border-brand-100 bg-brand-50 text-brand-700 grid size-9 place-items-center rounded-full border text-xs font-semibold">
                 {initials(user?.name ?? '?')}
               </span>
-              <ChevronDown className="size-4 text-slate-400" />
+              <ChevronDown className="hidden size-4 text-slate-500 sm:block" />
             </span>
           }
         >
           {(close) => (
             <>
-              <div className="px-3 py-2">
+              <div className="max-w-64 px-3 py-2 break-words">
                 <p className="text-sm font-medium text-slate-900">{user?.name}</p>
-                <p className="text-xs text-slate-400">{user?.email}</p>
+                <p className="text-xs text-slate-500">{user?.email}</p>
               </div>
               <div className="my-1 h-px bg-slate-100" />
               <DropdownItem
@@ -147,7 +162,11 @@ export function Topbar({ onMenuToggle, onStartTour }: Props) {
               </DropdownItem>
               <DropdownItem
                 className="text-danger hover:bg-danger-wash"
-                onClick={() => void logout().then((closed) => { if (closed) navigate('/login'); })}
+                onClick={() =>
+                  void logout().then((closed) => {
+                    if (closed) navigate('/login');
+                  })
+                }
               >
                 <LogOut className="size-4" />
                 Se déconnecter

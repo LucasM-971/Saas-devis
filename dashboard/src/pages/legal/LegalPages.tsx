@@ -1,3 +1,5 @@
+import { ArrowLeft } from 'lucide-react';
+import { Logo } from '@/components/Logo';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,13 +11,16 @@ export const TERMS_VERSION = '2026-12-02';
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-stone-50 px-4 py-12">
-      <article className="mx-auto max-w-3xl space-y-6 text-sm leading-relaxed text-stone-700 [&_h2]:mt-8 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-stone-900 [&_ul]:list-disc [&_ul]:pl-5">
-        <Link to="/" className="text-sm text-stone-500 hover:text-stone-800">
-          ← Retour à l'accueil
+    <div className="min-h-dvh bg-canvas px-4 pb-10">
+      <header className="mx-auto flex max-w-3xl items-center justify-between py-5">
+        <Logo />
+        <Link to="/" className="inline-flex min-h-10 items-center gap-2 text-sm text-slate-600 hover:text-brand-600">
+          <ArrowLeft className="size-4" /> Retour à l'accueil
         </Link>
-        <h1 className="text-2xl font-semibold text-stone-900">{title}</h1>
-        <p className="text-xs text-stone-400">Version du {TERMS_VERSION}</p>
+      </header>
+      <article className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-[15px] leading-7 text-slate-700 shadow-card [overflow-wrap:anywhere] sm:p-10 [&_a]:text-brand-600 [&_a]:underline-offset-4 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+        <p className="border-b border-slate-200 pb-6 text-sm text-slate-500">Version du <time dateTime={TERMS_VERSION}>{TERMS_VERSION.split('-').reverse().join('/')}</time></p>
         {children}
       </article>
     </div>

@@ -161,6 +161,17 @@ describe('trésorerie', () => {
     ).toBe(25);
   });
 
+  it('reprend les règlements anciens sans compter deux fois les paiements détaillés', () => {
+    const months = monthlyCollections([
+      inv({ status: 'payee', amount: 120, paidOn: '2026-06-02' }),
+      inv({ status: 'payee', amount: 90, paidOn: '2026-06-12', payments: [
+        { id: 'a', amount: 30, paidOn: '2026-05-01', method: 'carte' },
+        { id: 'b', amount: 60, paidOn: '2026-06-12', method: 'carte' },
+      ] }),
+    ], today);
+    expect(months.slice(-2).map(m => m.amount)).toEqual([30, 180]);
+  });
+
   it('cumule les encaissements par mois', () => {
     const months = monthlyCollections(
       [

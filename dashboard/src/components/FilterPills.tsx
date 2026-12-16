@@ -27,13 +27,19 @@ export function FilterPills<T extends string>({
   tour,
 }: Props<T>) {
   return (
-    <label data-tour={tour} className={cn('flex items-center gap-2 text-sm text-slate-500', className)}>
+    <label
+      data-tour={tour}
+      className={cn(
+        'flex min-w-0 items-center gap-2 text-sm text-slate-600 max-sm:[&>div]:flex-1',
+        className,
+      )}
+    >
       {title && <span className="shrink-0">{title}</span>}
       <Select
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className="min-w-44 font-medium"
+        className="font-medium sm:min-w-44"
       >
         {options.map(({ id, label: optionLabel, count }) => (
           <option key={id} value={id}>

@@ -69,12 +69,12 @@ def upsert_template(
     payload: QuoteTemplateIn, db: DbSession, membership: ActiveMembership
 ) -> QuoteTemplateOut:
     require_admin(membership)
-    # Personnalisation du modèle réservée au premium
+    # Personnalisation du modèle incluse dès l'offre Essentiel.
     company = db.get(Company, membership.company_id)
     if company is None or not has_feature(company.plan, "quote_customization"):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Fonctionnalité non incluse : passez à l'offre Pro pour personnaliser vos devis.",
+            "Fonctionnalité non incluse : passez à l'offre Essentiel pour personnaliser vos devis.",
         )
     t = db.scalars(
         select(QuoteTemplate).where(QuoteTemplate.company_id == membership.company_id)

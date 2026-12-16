@@ -10,20 +10,23 @@ import { useAuth } from '@/hooks/useAuth';
 
 export default function DashboardLayout() {
   const { activeCompanyId, user } = useAuth();
-  const pathname = useLocation().pathname;
+  const { pathname, search } = useLocation();
   const [tourOpen, setTourOpen] = useState(false);
   const tourKey = `tour-seen:${user?.id ?? 'anon'}`;
 
-  // Visite guidée lancée automatiquement à la première arrivée sur l'accueil.
+  // Proposer la visite une fois, sans interrompre une action ouverte par lien direct.
   useEffect(() => {
-    if (pathname !== '/dashboard' || !user) return;
+    if (pathname !== '/dashboard' || search || !user) return;
     try {
       if (localStorage.getItem(tourKey)) return;
     } catch {
       return;
     }
-    setTourOpen(true);
-  }, [pathname, user, tourKey]);
+    const timer = window.requestAnimationFrame(() => {
+      if (!document.querySelector('[aria-modal="true"], dialog[open]')) setTourOpen(true);
+    });
+    return () => window.cancelAnimationFrame(timer);
+  }, [pathname, search, user, tourKey]);
 
   const startTour = () => setTourOpen(true);
   const closeTour = () => {
@@ -47,7 +50,11 @@ export default function DashboardLayout() {
   // Menu mobile ouvert : Échap le ferme, passage en ≥lg aussi.
   useEffect(() => {
     if (!sidebarOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSidebarOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setSidebarOpen(false);
+      requestAnimationFrame(() => document.getElementById('workspace-menu')?.focus());
+    };
     const mq = window.matchMedia('(min-width: 1024px)');
     const onMq = () => mq.matches && setSidebarOpen(false);
     window.addEventListener('keydown', onKey);
@@ -69,12 +76,12 @@ export default function DashboardLayout() {
     });
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="workspace flex h-full flex-col">
       <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Overlay mobile derrière la sidebar */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+            className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-xs lg:hidden"
             onClick={() => setSidebarOpen(false)}
             aria-hidden="true"
           />
@@ -87,12 +94,20 @@ export default function DashboardLayout() {
           onToggleCollapsed={toggleCollapsed}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <Topbar onMenuToggle={() => setSidebarOpen((v) => !v)} onStartTour={startTour} />
+        <div inert={sidebarOpen} className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <Topbar
+            menuOpen={sidebarOpen}
+            onMenuToggle={() => setSidebarOpen((v) => !v)}
+            onStartTour={startTour}
+          />
           <VerifyEmailBanner />
           {/* key = entreprise active : l'essai est propre à chaque entreprise */}
           <TrialBanner key={activeCompanyId ?? 'none'} />
-          <main data-tour="main" className={`flex-1 ${noScroll ? 'lg:overflow-hidden overflow-y-auto' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}>
+          <main
+            data-tour="main"
+            key={pathname}
+            className={`flex-1 ${noScroll ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}
+          >
             <div className="mx-auto max-w-[90rem]">
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}
               <PageTransition key={activeCompanyId ?? 'none'}>

@@ -9,8 +9,8 @@ export default function Company() {
   const companyKey = activeMembership?.company.id ?? 'none';
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title="Entreprise" />
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="Entreprise" subtitle={activeMembership?.company.name} />
       <div className="flex flex-col gap-6">
         <CompanySection key={companyKey} />
         <StripeConnectSettings key={`s-${companyKey}`} />

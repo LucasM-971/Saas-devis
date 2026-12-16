@@ -75,21 +75,21 @@ export default function InvoicePay() {
 
   return (
     <Shell>
-      <p className="text-sm text-slate-500">{invoice.companyName}</p>
-      <h1 className="mt-1 text-xl font-semibold text-slate-900">Facture {invoice.reference}</h1>
-      <dl className="mt-5 space-y-2 text-sm">
+      <p className="text-sm font-semibold text-brand-600">{invoice.companyName}</p>
+      <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Facture {invoice.reference}</h1>
+      <dl className="mt-6 rounded-xl border border-brand-100 bg-brand-50/60 p-5 text-sm">
         <Row label="Reste à payer">{formatCurrency(invoice.amountDue)}</Row>
       </dl>
-      <div className="mt-6 border-t border-slate-100 pt-6">
-            <Button className="w-full" size="lg" disabled={busy} onClick={pay}>
+      <div className="mt-5">
+            <Button className="h-auto min-h-12 w-full whitespace-normal py-3" size="lg" disabled={busy} onClick={pay}>
               <CreditCard className="size-4" />
               {busy ? 'Redirection…' : `Payer ${formatCurrency(invoice.amountDue)} par carte`}
             </Button>
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-              <Lock className="size-3" />
+            <p className="mt-4 flex items-start justify-center gap-2 text-xs leading-relaxed text-slate-600">
+              <Lock className="mt-0.5 size-3.5 shrink-0" />
               Paiement sécurisé par Stripe, versé directement à {invoice.companyName}.
             </p>
-        {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-sm text-rose-600">{error}</p>}
       </div>
     </Shell>
   );
@@ -97,17 +97,17 @@ export default function InvoicePay() {
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="font-medium text-slate-900 tabular-nums">{children}</dd>
+    <div className="flex flex-col gap-1">
+      <dt className="font-medium text-slate-600">{label}</dt>
+      <dd className="text-3xl font-semibold tracking-tight text-brand-800 tabular-nums">{children}</dd>
     </div>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10">
-      <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <main className="grid min-h-dvh place-items-center bg-canvas px-4 py-8">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-card [overflow-wrap:anywhere] sm:p-8">
         {children}
       </div>
     </main>

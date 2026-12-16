@@ -7,7 +7,7 @@ export function Card({ className, padded = true, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        'rounded-card border border-slate-200 bg-surface shadow-card',
+        'rounded-card bg-surface shadow-card border border-slate-200',
         padded && 'p-5',
         className,
       )}
@@ -20,9 +20,9 @@ type CardHeaderProps = { title: ReactNode; subtitle?: ReactNode; action?: ReactN
 
 export function CardHeader({ title, subtitle, action }: CardHeaderProps) {
   return (
-    <div className="mb-4 flex items-start justify-between gap-4">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <h2 className="text-base font-semibold tracking-tight text-slate-900">{title}</h2>
         {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {action}

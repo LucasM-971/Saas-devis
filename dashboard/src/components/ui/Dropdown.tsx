@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 type Props = {
@@ -10,12 +10,31 @@ type Props = {
 
 // Menu déroulant générique : ferme au clic extérieur ou sur un élément.
 export function Dropdown({ trigger, align = 'right', className, children }: Props) {
+  const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="block">
+    <div
+      className="relative min-w-0"
+      onKeyDown={(e) => {
+        if (open && e.key === 'Escape') {
+          e.stopPropagation();
+          close();
+          button.current?.focus();
+        }
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
+      }}
+    >
+      <button
+        ref={button}
+        aria-expanded={open}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="block max-w-full rounded-xl"
+      >
         {trigger}
       </button>
       {open && (
@@ -29,7 +48,7 @@ export function Dropdown({ trigger, align = 'right', className, children }: Prop
           />
           <div
             className={cn(
-              'absolute z-20 mt-2 min-w-56 rounded-xl border border-slate-200 bg-surface p-1.5 shadow-pop',
+              'bg-surface absolute z-20 mt-2 max-h-[65dvh] min-w-56 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 p-1.5 shadow-lg',
               align === 'right' ? 'right-0' : 'left-0',
               className,
             )}
@@ -55,7 +74,7 @@ export function DropdownItem({ onClick, active, className, children }: ItemProps
       type="button"
       onClick={onClick}
       className={cn(
-        'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+        'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
         active ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100',
         className,
       )}

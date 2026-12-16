@@ -1,12 +1,15 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from 'lucide-react';
+import { ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { RecurringInvoices } from '@/components/RecurringInvoices';
 import type { ConnectStatus } from '@/components/StripeConnectSettings';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
+import { StatsChart } from '@/components/StatsChart';
 import { StatCard } from '@/components/StatCard';
+import { DocumentStats } from '@/components/DocumentStats';
 import { Badge, type Tone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -25,6 +28,7 @@ import {
   averagePaymentDelay,
   billingByQuote,
   monthlyCollections,
+  METHOD_LABEL,
   isOverdue,
   netAmount,
   paidAmount,
@@ -84,6 +88,7 @@ export default function Invoices() {
   const cardPayment = !!connectApi.data?.ready;
   const quotes = useMemo(() => quotesApi.data ?? [], [quotesApi.data]);
   const invoices = useMemo(() => invoicesApi.data ?? [], [invoicesApi.data]);
+  const [statsMetric, setStatsMetric] = useState<number | null>(null);
   const [recurringOpen, setRecurringOpen] = useState(false);
   const [billing, setBilling] = useState<QuoteBilling | null>(null);
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
@@ -117,20 +122,21 @@ export default function Invoices() {
   const error = quotesApi.error || invoicesApi.error;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
 
-  const signedRate = summary.signed > 0 ? summary.invoiced / summary.signed : 0;
+  const remainingRate = summary.signed > 0 ? summary.toInvoice / summary.signed : 0;
 
   return (
     <>
       <PageHeader
         title="Factures"
+        subtitle="Suivez les montants facturés, les règlements et les échéances."
         action={
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setRecurringOpen(true)}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setRecurringOpen(true)}>
               <Repeat className="size-4" />
               Récurrentes
             </Button>
             {(activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
-              <Button variant="secondary" onClick={() => setExporting(true)}>
+              <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
                 <FileSpreadsheet className="size-4" />
                 Export comptable
               </Button>
@@ -140,37 +146,53 @@ export default function Invoices() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="CA signé (devis acceptés)" value={formatCurrency(summary.signed)} />
+        <StatCard icon={FilePenLine} label="CA signé" hint="Devis acceptés" value={formatCurrency(summary.signed)} onClick={() => setStatsMetric(0)} />
         <StatCard
+          icon={Receipt}
+          tone="green"
           label="Facturé"
           value={formatCurrency(summary.invoiced)}
-          hint={`${Math.round(signedRate * 100)} % du signé`}
+          hint="Net des avoirs"
+          onClick={() => setStatsMetric(1)}
         />
         <StatCard
+          icon={Clock}
+          tone="amber"
           label="À encaisser"
           value={formatCurrency(summary.outstanding)}
+          onClick={() => setStatsMetric(2)}
           hint={
             summary.overdue > 0
               ? `dont ${formatCurrency(summary.overdue)} en retard`
               : 'Aucun retard'
           }
         />
-        <StatCard label="Reste à facturer" value={formatCurrency(summary.toInvoice)} />
+        <StatCard
+          icon={Wallet}
+          tone="blue"
+          label="Reste à facturer"
+          hint={summary.signed > 0 ? `${Math.round(remainingRate * 100)} % du CA signé` : 'Aucun devis signé'}
+          value={formatCurrency(summary.toInvoice)}
+          onClick={() => setStatsMetric(3)}
+        />
       </div>
 
-      <Treasury invoices={invoices} />
+      {statsMetric !== null && <DocumentStats key={statsMetric} kind="invoices" quotes={quotes} invoices={invoices} open onClose={() => setStatsMetric(null)} initialMetric={statsMetric} />}
+
+      <Treasury invoices={invoices} onMore={() => setStatsMetric(4)} />
 
       <Card className="mt-6" padded={false}>
         {allRows.length === 0 ? (
             <EmptyState
               icon={Receipt}
               title="Rien à facturer pour l'instant"
-              description="Les devis acceptés et les factures apparaissent ici. Cliquez une ligne pour voir son suivi."
+              description="Vous pourrez facturer vos devis dès leur acceptation."
+              action={<Link className="text-sm font-medium text-brand-600 hover:underline" to="/dashboard/quotes">Voir les devis</Link>}
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
+              <table className="w-full text-sm max-sm:block">
+                <thead className="max-sm:sr-only">
                   <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
                     <th className="px-3 py-2.5 font-medium sm:px-5">Devis / facture</th>
                     <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
@@ -184,7 +206,7 @@ export default function Invoices() {
                     <th className="px-3 py-2.5 text-right font-medium sm:px-5">Action</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {allRows.map((row) => {
                     const pctInvoiced = row.total > 0 ? Math.min(1, row.invoiced / row.total) : 0;
                     const pctPaid = row.total > 0 ? Math.min(1, row.paid / row.total) : 0;
@@ -193,7 +215,7 @@ export default function Invoices() {
                         key={row.quote.id}
                         onClick={() => setFollowingId(row.quote.id)}
                         title="Voir le suivi"
-                        className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60"
+                        className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60 max-sm:grid max-sm:grid-cols-2 max-sm:items-center max-sm:p-3 max-sm:[&>td]:p-1"
                       >
                         <td className="px-3 py-3 sm:px-5">
                           <button
@@ -202,13 +224,14 @@ export default function Invoices() {
                               e.stopPropagation();
                               setFollowingId(row.quote.id);
                             }}
-                            className="font-medium text-slate-700 hover:underline"
+                            className="cursor-pointer text-left font-medium text-brand-700 hover:underline [overflow-wrap:anywhere]"
                           >
                             {row.quote.reference}
                           </button>
-                          <p className="text-xs text-slate-400">{row.quote.clientName || '—'}</p>
+                          <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{row.quote.clientName || '—'}</p>
                         </td>
                         <td className="px-3 py-3 text-right tabular-nums sm:px-5">
+                          <span className="block text-xs text-slate-500 sm:hidden">Total TTC</span>
                           {formatCurrency(row.total)}
                         </td>
                         <td className="hidden px-3 py-3 sm:px-5 md:table-cell">
@@ -233,15 +256,16 @@ export default function Invoices() {
                         <td className="hidden px-3 py-3 text-right text-slate-500 tabular-nums sm:px-5 lg:table-cell">
                           {formatCurrency(row.paid)}
                         </td>
-                        <td className="px-3 py-3 text-right font-medium tabular-nums sm:px-5">
+                        <td className="px-3 py-3 font-medium tabular-nums sm:text-right sm:px-5">
+                          <span className="block text-xs font-normal text-slate-500 sm:hidden">Reste à facturer</span>
                           {row.remaining > 0 ? (
                             formatCurrency(row.remaining)
                           ) : (
-                            <Badge tone="green">Soldé</Badge>
+                            <Badge tone="green">Facturé</Badge>
                           )}
                         </td>
                         <td className="px-3 py-3 text-right sm:px-5" onClick={(e) => e.stopPropagation()}>
-                          {row.standalone ? (
+                          {row.standalone || row.remaining<=0 ? (
                             <Button size="sm" variant="secondary" onClick={() => setFollowingId(row.quote.id)}>
                               Suivi
                             </Button>
@@ -565,14 +589,12 @@ function FollowUpModal({
   );
 }
 
-const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
-
 // Trésorerie : balance âgée du reste dû, délai moyen de paiement, encaissements mensuels.
-function Treasury({ invoices }: { invoices: Invoice[] }) {
+function Treasury({ invoices, onMore }: { invoices: Invoice[]; onMore: () => void }) {
   const buckets = useMemo(() => aging(invoices), [invoices]);
   const delay = useMemo(() => averagePaymentDelay(invoices), [invoices]);
   const months = useMemo(() => monthlyCollections(invoices), [invoices]);
-  const max = Math.max(...months.map((m) => m.amount), 1);
+  const collected = months.reduce((sum, month) => sum + month.amount, 0);
   const rows: { label: string; value: number; tone: string }[] = [
     { label: 'Non échu', value: buckets.notDue, tone: 'bg-slate-300' },
     { label: '1 à 30 j de retard', value: buckets.d0_30, tone: 'bg-amber-400' },
@@ -583,52 +605,54 @@ function Treasury({ invoices }: { invoices: Invoice[] }) {
   if (invoices.length === 0) return null;
 
   return (
-    <Card className="mt-3">
-      <div className="grid gap-6 md:grid-cols-2">
-        <div>
-          <p className="text-sm font-semibold text-slate-900">Reste à encaisser par ancienneté</p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Délai moyen de paiement : {delay == null ? '—' : `${delay} jour${delay > 1 ? 's' : ''}`}
-          </p>
-          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
-            {total > 0 &&
-              rows.map((r) => (
-                <div key={r.label} className={r.tone} style={{ width: `${(r.value / total) * 100}%` }} />
-              ))}
-          </div>
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-            {rows.map((r) => (
-              <div key={r.label} className="flex items-center justify-between gap-2">
-                <dt className="flex items-center gap-2 text-slate-500">
-                  <span className={`size-2 rounded-full ${r.tone}`} />
-                  {r.label}
-                </dt>
-                <dd className="font-medium tabular-nums text-slate-900">{formatCurrency(r.value)}</dd>
-              </div>
-            ))}
-          </dl>
+    <Card className="mt-4 grid divide-y divide-slate-200 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:divide-x md:divide-y-0" padded={false}>
+      <section className="min-w-0 p-4 sm:p-5">
+        <h2 className="text-sm font-semibold text-slate-900">Reste à encaisser par ancienneté</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Délai moyen de paiement · {delay == null ? '—' : `${delay} jour${delay > 1 ? 's' : ''}`}
+        </p>
+        <div className="my-4 flex h-2 overflow-hidden rounded-full bg-slate-100">
+          {total > 0 && rows.map((r) => (
+            <div key={r.label} className={r.tone} style={{ width: `${(r.value / total) * 100}%` }} />
+          ))}
         </div>
-        <div>
-          <p className="text-sm font-semibold text-slate-900">Encaissements sur 12 mois</p>
-          <div className="mt-3 flex h-28 items-end gap-1.5">
-            {months.map((m) => (
-              <div
-                key={m.month}
-                className="flex flex-1 flex-col items-center gap-1"
-                title={`${m.month} : ${formatCurrency(m.amount)}`}
-              >
-                <div
-                  className="bg-brand-500 w-full rounded-t"
-                  style={{ height: `${Math.max(m.amount > 0 ? 3 : 0, (m.amount / max) * 96)}px` }}
-                />
-                <span className="text-[10px] text-slate-400">
-                  {MONTH.format(new Date(`${m.month}-01T00:00:00`)).replace('.', '')}
-                </span>
-              </div>
-            ))}
+        <dl className="space-y-2.5 text-sm">
+          {rows.map((r) => (
+            <div key={r.label} className="flex flex-wrap items-center justify-between gap-x-2">
+              <dt className="flex items-center gap-2 text-slate-600">
+                <span className={`size-2 rounded-full ${r.tone}`} />
+                {r.label}
+              </dt>
+              <dd className="font-medium tabular-nums text-slate-900">{formatCurrency(r.value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section className="min-w-0 p-4 sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Encaissements sur 12 mois</h2>
+            <p className="mt-1 text-xs tabular-nums text-slate-600">{formatCurrency(collected)} encaissés</p>
           </div>
+          <button
+            type="button"
+            onClick={onMore}
+            aria-haspopup="dialog"
+            className="group inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-600 hover:bg-brand-50 active:bg-brand-100"
+          >
+            Voir plus
+            <ArrowRight aria-hidden className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+          </button>
         </div>
-      </div>
+        <StatsChart
+          compact
+          chart="barres"
+          unit="currency"
+          label="Encaissements"
+          segments={[]}
+          buckets={months.map(m => [m.month, m.amount])}
+        />
+      </section>
     </Card>
   );
 }
@@ -687,21 +711,19 @@ function ArchiveInvoiceModal({
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   return (
     <Modal open onClose={onClose} title={`Archiver ${invoice.reference}`}>
       <form className="flex flex-col gap-4" onSubmit={async (event) => {
         event.preventDefault();
         if (!file || !password) return;
-        setError(null);
         setBusy(true);
         try {
           await api.upload(`/api/v1/invoices/archive/${invoice.id}`, file, 'file', { password });
           toast.success('PDF original archivé');
           onArchived();
         } catch (e) {
-          setError(userMessage(e));
+          toast.error(userMessage(e));
         } finally {
           setBusy(false);
         }
@@ -718,7 +740,6 @@ function ArchiveInvoiceModal({
           <Input id="invoice-archive-password" type="password" autoComplete="current-password"
             value={password} required onChange={(event) => setPassword(event.target.value)} />
         </Field>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <Button type="submit" disabled={!file || !password} loading={busy}>Archiver l’original</Button>
       </form>
     </Modal>
@@ -977,14 +998,6 @@ function CreditNoteModal({
     </Modal>
   );
 }
-
-const METHOD_LABEL: Record<InvoicePaymentMethod, string> = {
-  virement: 'Virement',
-  cheque: 'Chèque',
-  especes: 'Espèces',
-  carte: 'Carte',
-  autre: 'Autre',
-};
 
 // Encaissements d'une facture : historique, suppression d'une saisie erronée, et saisie
 // d'un encaissement partiel ou du reste dû.

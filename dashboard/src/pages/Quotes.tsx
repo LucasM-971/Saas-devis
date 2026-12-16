@@ -19,11 +19,13 @@ import { EmptyState } from '@/components/EmptyState';
 import { FilterPills } from '@/components/FilterPills';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { StatCard } from '@/components/StatCard';
+import { DocumentStats } from '@/components/DocumentStats';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
-import { api } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { countByGroup, filterQuotes, type QuoteFilter } from '@/lib/quotes';
 import { computeDashboardStats } from '@/lib/stats';
 import { computeQuoteTotals } from '@/lib/quote-math';
@@ -31,6 +33,7 @@ import {
   GROUP_META,
   GROUP_ORDER,
   STATUS_ORDER,
+  STATUS_META,
   groupOf,
   type QuoteGroup,
 } from '@/lib/quote-status';
@@ -44,14 +47,19 @@ const IMPORT_ACCEPT =
 export default function Quotes() {
   const { data, loading, error, refetch } = useApi<Quote[]>('/api/v1/quotes');
   const quotes = useMemo(() => data ?? [], [data]);
+  const [statsMetric, setStatsMetric] = useState<number | null>(null);
   const [filter, setFilter] = useState<QuoteFilter>('a_traiter');
+  const [exactStatus, setExactStatus] = useState<QuoteStatus | null>(null);
+  const changeFilter = (group: QuoteFilter) => {
+    setExactStatus(null);
+    setFilter(group);
+  };
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Quote | null>(null);
   const [creating, setCreating] = useState(false);
   const [importedDraft, setImportedDraft] = useState<QuoteDraft | null>(null);
   const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [params, setParams] = useSearchParams();
 
@@ -68,6 +76,7 @@ export default function Quotes() {
       status &&
       (GROUP_ORDER.includes(status as QuoteGroup) || STATUS_ORDER.includes(status as QuoteStatus))
     ) {
+      setExactStatus(STATUS_ORDER.includes(status as QuoteStatus) ? (status as QuoteStatus) : null);
       setFilter(
         GROUP_ORDER.includes(status as QuoteGroup)
           ? (status as QuoteGroup)
@@ -86,23 +95,25 @@ export default function Quotes() {
   const counts = useMemo(() => countByGroup(quotes), [quotes]);
   const visible = useMemo(
     () =>
-      [...filterQuotes(quotes, filter, search)].sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      ),
-    [quotes, filter, search],
+      filterQuotes(quotes, filter, search)
+        .filter((q) => !exactStatus || q.status === exactStatus)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [quotes, filter, search, exactStatus],
   );
-  const stats = useMemo(() => computeDashboardStats(visible), [visible]);
-  const amount = useMemo(() => {
-    if (filter === 'acceptes' || filter === 'perdus') {
-      return Math.round(visible.reduce((sum, q) => sum + computeQuoteTotals(q).total, 0));
-    }
-    return stats.montantPotentiel;
-  }, [filter, visible, stats]);
-  const amountLabel =
-    filter === 'acceptes' ? 'Montant accepté' : filter === 'perdus' ? 'Montant perdu' : 'Montant en cours';
-  const amountHint =
-    filter === 'acceptes' ? 'Devis acceptés (TTC)' : filter === 'perdus' ? 'Devis refusés ou expirés (TTC)' : 'Devis non clos (TTC)';
-  const pager = usePagination(visible, 10, `${filter}|${search}`);
+  // Les indicateurs et leur fenêtre de détail couvrent la même période, indépendamment de la liste.
+  const stats = useMemo(() => computeDashboardStats(quotes), [quotes]);
+  const amount = useMemo(
+    () =>
+      quotes.reduce(
+        (sum, quote) =>
+          ['en_attente', 'pret', 'envoye'].includes(quote.status)
+            ? sum + computeQuoteTotals(quote).total
+            : sum,
+        0,
+      ),
+    [quotes],
+  );
+  const pager = usePagination(visible, 10, `${filter}|${exactStatus}|${search}`);
   const selected = quotes.find((q) => q.id === selectedId) ?? null;
 
   // Importe un fichier (PDF/DOCX/texte) → brouillon extrait → formulaire pré-rempli.
@@ -111,12 +122,11 @@ export default function Quotes() {
     e.target.value = ''; // autorise le ré-import du même fichier
     if (!file) return;
     setImporting(true);
-    setImportError(null);
     try {
       const draft = await api.upload<QuoteDraft>('/api/v1/quotes/import', file);
       setImportedDraft(draft);
     } catch (err) {
-      setImportError((err as Error).message);
+      toast.error('Import impossible', { description: userMessage(err) });
     } finally {
       setImporting(false);
     }
@@ -155,7 +165,7 @@ export default function Quotes() {
               <Upload className="size-4" />
               Importer
             </Button>
-            <Button size="sm" className="col-span-2" onClick={() => setCreating(true)}>
+            <Button data-tour="new-quote" size="sm" onClick={() => setCreating(true)}>
               <Plus className="size-4" />
               Nouveau devis
             </Button>
@@ -163,45 +173,47 @@ export default function Quotes() {
         }
       />
 
-      {importError && (
-        <div
-          role="alert"
-          className="border-danger-line bg-danger-wash text-danger-deep mt-4 flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
-        >
-          <span>Import impossible : {importError}</span>
-          <button
-            type="button"
-            aria-label="Fermer"
-            onClick={() => setImportError(null)}
-            className="hover:text-danger shrink-0 text-rose-400"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={FileText} tone="brand" label="Total devis" value={String(visible.length)} />
+        <StatCard
+          icon={FileText}
+          tone="brand"
+          label="Total devis"
+          value={String(quotes.length)}
+          onClick={() => setStatsMetric(0)}
+        />
         <StatCard
           icon={Clock}
           tone="amber"
           label="En attente"
           value={String(stats.demandesEnAttente)}
+          onClick={() => setStatsMetric(1)}
         />
         <StatCard
           icon={Euro}
           tone="blue"
-          label={amountLabel}
+          label="Montant en cours"
           value={formatCurrency(amount)}
-          hint={amountHint}
+          onClick={() => setStatsMetric(2)}
         />
         <StatCard
           icon={TrendingUp}
           tone="green"
           label="Taux d'acceptation"
           value={formatPercent(stats.tauxCompletion)}
+          onClick={() => setStatsMetric(3)}
         />
       </div>
+
+      {statsMetric !== null && (
+        <DocumentStats
+          key={statsMetric}
+          kind="quotes"
+          quotes={quotes}
+          open
+          onClose={() => setStatsMetric(null)}
+          initialMetric={statsMetric}
+        />
+      )}
 
       <Card data-tour="quotes-list" className="mt-6" padded={false}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
@@ -215,7 +227,7 @@ export default function Quotes() {
             label="Filtrer par statut"
             title="Statut"
             value={filter}
-            onChange={setFilter}
+            onChange={changeFilter}
             options={[
               { id: 'tous', label: 'Tous', count: quotes.length },
               ...GROUP_ORDER.map((group) => ({
@@ -227,11 +239,42 @@ export default function Quotes() {
           />
         </div>
 
+        {exactStatus && (
+          <div className="border-b border-slate-100 px-4 py-2">
+            <button
+              type="button"
+              onClick={() => setExactStatus(null)}
+              aria-label={`Retirer le filtre ${STATUS_META[exactStatus].label}`}
+              className="bg-brand-50 text-brand-700 hover:bg-brand-100 inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-full px-3 text-xs font-medium"
+            >
+              {STATUS_META[exactStatus].label} <X className="size-3.5" aria-hidden />
+            </button>
+          </div>
+        )}
         {visible.length === 0 ? (
           <EmptyState
             icon={FileText}
             title="Aucun devis"
-            description="Aucun devis ne correspond à votre recherche."
+            description={
+              quotes.length
+                ? 'Aucun devis ne correspond à ces filtres.'
+                : 'Créez un premier devis ou importez un document existant.'
+            }
+            action={
+              quotes.length ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    changeFilter('tous');
+                    setSearch('');
+                  }}
+                >
+                  Afficher tous les devis
+                </Button>
+              ) : (
+                <Button onClick={() => setCreating(true)}>Créer un devis</Button>
+              )
+            }
           />
         ) : (
           <div className="overflow-x-auto">
@@ -260,8 +303,14 @@ export default function Quotes() {
                     <td className="px-3 py-3 text-slate-600 sm:px-5">
                       <div className="flex items-center gap-2">
                         <span className="min-w-0">
-                          <span className="block truncate">{quote.clientName}</span>
-                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-400 sm:hidden">
+                          <button
+                            type="button"
+                            aria-label={`Ouvrir le devis ${quote.reference} de ${quote.clientName}`}
+                            className="hover:text-brand-600 block cursor-pointer text-left font-medium [overflow-wrap:anywhere] text-slate-900"
+                          >
+                            {quote.clientName || quote.reference}
+                          </button>
+                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 sm:hidden">
                             <StatusBadge status={quote.status} />
                             {quote.reference}
                           </span>
@@ -277,7 +326,7 @@ export default function Quotes() {
                               e.stopPropagation();
                               setTranscript(quote);
                             }}
-                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
+                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
                           >
                             <MessageSquareText className="size-3.5" />
                             Chat

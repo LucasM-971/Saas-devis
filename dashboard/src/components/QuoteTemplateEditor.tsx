@@ -80,13 +80,13 @@ export function QuoteTemplateEditor() {
         activeMembership.company.insuranceName ||
         activeMembership.company.vatNumber),
   );
-  // Personnalisation incluse à partir de l'offre Pro. L'offre en session peut être périmée
+  // Personnalisation incluse à partir de l'offre Essentiel. L'offre en session peut être périmée
   // (changement fait ailleurs) : on suit le serveur dès qu'il a répondu.
   const { data: planInfo } = useApi<PlanInfo>('/api/v1/billing/plan');
   const sessionPlan = activeMembership?.company.plan;
   const canCustomize = planInfo
     ? Boolean(planInfo.features.quote_customization)
-    : sessionPlan === 'pro';
+    : sessionPlan === 'essentiel' || sessionPlan === 'pro';
   const { data: savedTpl } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const [tab, setTab] = useState<EditorTab>('style');
@@ -157,15 +157,15 @@ export function QuoteTemplateEditor() {
   const status = saved_
     ? 'Enregistré'
     : !canCustomize
-      ? 'Enregistrement avec l\'offre Pro'
+      ? 'Enregistrement avec l\'offre Essentiel'
       : dirty
         ? 'Modifications non enregistrées'
         : 'Aucune modification';
 
   const actionsBar = (
-    <div className="flex items-center gap-3 text-sm">
+    <div className="flex flex-wrap items-center gap-3 text-sm">
       {(
-        <span className="flex items-center gap-2 text-slate-500">
+        <span role="status" className="flex items-center gap-2 text-xs text-slate-600">
           {!canCustomize ? (
             <Crown className="size-4 text-amber-600" />
           ) : (
@@ -199,8 +199,7 @@ export function QuoteTemplateEditor() {
 
   const editor = (
     <div className="space-y-4">
-      {tab === 'layout' && (
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 lg:sticky lg:top-2 lg:z-10">
         <Segmented
           value={tab}
           options={[
@@ -209,45 +208,33 @@ export function QuoteTemplateEditor() {
           ]}
           onChange={setTab}
         />
-        <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3">
-              {tpl.backgroundImageUrl && (
-                <button
-                  type="button"
-                  onClick={() => set({ backgroundImageUrl: null })}
-                  className="flex items-center gap-1 text-sm text-danger transition-colors hover:text-danger-deep"
-                >
-                  <Trash2 className="size-4" /> Retirer le fond
-                </button>
-              )}
-              <Button variant="secondary" size="sm" onClick={() => bgRef.current?.click()}>
-                <FileUp className="size-4" /> {tpl.backgroundImageUrl ? 'Remplacer le fond' : 'Importer un fond A4'}
-              </Button>
-              <input ref={bgRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onBackground} />
-            </div>
-          {actionsBar}
-        </div>
+        {actionsBar}
       </div>
+      {tab === 'layout' && (
+        <div className="flex flex-wrap items-center gap-3">
+          {tpl.backgroundImageUrl && (
+            <button
+              type="button"
+              onClick={() => set({ backgroundImageUrl: null })}
+              className="flex items-center gap-1 text-sm text-danger transition-colors hover:text-danger-deep"
+            >
+              <Trash2 className="size-4" /> Retirer le fond
+            </button>
+          )}
+          <Button variant="secondary" size="sm" onClick={() => bgRef.current?.click()}>
+            <FileUp className="size-4" /> {tpl.backgroundImageUrl ? 'Remplacer le fond' : 'Importer un fond A4'}
+          </Button>
+          <input ref={bgRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onBackground} />
+        </div>
       )}
 
       {tab === 'style' && (
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          value={tab}
-          options={[
-            { value: 'style', label: 'Réglages rapides' },
-            { value: 'layout', label: 'Éditeur libre' },
-          ]}
-          onChange={setTab}
-        />
-              <div className="lg:hidden">{actionsBar}</div>
-            </div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div className="min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
             <Step n={1} title="Logo">
               {tpl.logoDataUrl ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <img
                       src={tpl.logoDataUrl}
                       alt="Logo"
@@ -278,7 +265,7 @@ export function QuoteTemplateEditor() {
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 py-2 text-sm text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-700"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 py-3 text-sm font-medium text-brand-600 transition-colors hover:border-slate-400 hover:text-slate-700"
                 >
                   <ImagePlus className="size-4" />
                   Ajouter un logo
@@ -373,7 +360,7 @@ export function QuoteTemplateEditor() {
                 maxLength={2000}
                 rows={4}
                 aria-label="Conditions par défaut"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none"
               />
               <p className="text-xs text-slate-500">
                 Ajoutées à tous vos devis. Les conditions saisies sur un devis remplacent ce texte.
@@ -390,9 +377,8 @@ export function QuoteTemplateEditor() {
           </div>
 
           {/* Aperçu, reste visible pendant le défilement */}
-          <div className="lg:sticky lg:top-0 lg:self-start">
-            <div className="mb-3 hidden justify-end lg:flex">{actionsBar}</div>
-            <div className="h-[calc(100vh-150px)] min-h-[400px] overflow-hidden rounded-card border border-slate-200 bg-slate-100">
+          <div className="lg:sticky lg:top-24 lg:self-start">
+            <div className="h-[calc(100dvh-180px)] min-h-[400px] overflow-hidden rounded-card border border-slate-200 bg-slate-100">
               {pdfUrl && (
                 <iframe
                   key={pdfUrl}
@@ -434,7 +420,7 @@ export function QuoteTemplateEditor() {
             <Crown className="size-5 text-amber-600" />
           </span>
           <h2 id="quote-lock-title" className="mt-4 text-base font-semibold text-slate-900">
-            Personnalisation du devis réservée à l'offre Pro
+            Personnalisation du devis disponible dès l'offre Essentiel
           </h2>
           <p className="mt-2 text-sm text-slate-500">
             Ajoutez votre logo, vos couleurs et votre propre mise en page sur les devis envoyés à vos clients.
@@ -452,13 +438,13 @@ type ToggleKey = 'showReference' | 'showDate' | 'showClientEmail' | 'showCompany
 
 function Step({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="flex gap-4">
-      <span className="grid size-6 shrink-0 place-items-center rounded-full border border-slate-300 font-mono text-xs text-slate-500">
+    <section className="flex gap-3 py-5">
+      <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-semibold text-brand-700">
         {n}
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         <div>
-          <h2 className="text-sm font-medium text-slate-900">{title}</h2>
+          <h2 className="text-sm leading-6 font-semibold text-slate-900">{title}</h2>
           {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
         </div>
         {children}
@@ -513,14 +499,15 @@ function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="inline-flex rounded-lg bg-slate-100 p-1">
+    <div className="inline-flex max-w-full flex-wrap rounded-lg bg-slate-100 p-1">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'rounded-md px-3 py-1 text-sm transition-colors',
+            'min-h-9 rounded-md px-2 py-1 text-xs transition-colors sm:px-3 sm:text-sm',
             value === o.value ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700',
           )}
         >

@@ -153,6 +153,13 @@ export type QuoteDraft = {
   clientEmail?: string | null;
   vatRate: number;
   notes?: string | null;
+  clientAddress?: string | null;
+  siteAddress?: string | null;
+  validUntil?: string | null;
+  executionDelay?: string | null;
+  paymentTerms?: string | null;
+  discountType?: DiscountType | null;
+  discountValue?: number;
   lines: { label: string; quantity: number; unitPrice: number; unit: string }[];
   parsed: boolean; // au moins une ligne exploitable a été extraite
 };

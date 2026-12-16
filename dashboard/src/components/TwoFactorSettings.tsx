@@ -19,7 +19,11 @@ export function TwoFactorSettings() {
 
   const needsProfile = !!user && !isDemo && active === undefined;
   useEffect(() => {
-    if (needsProfile) void refreshSession().catch((e) => setError(userMessage(e)));
+    if (needsProfile) void refreshSession().catch((e) => {
+      const message = userMessage(e);
+      setError(message);
+      toast.error(message);
+    });
   }, [needsProfile, refreshSession]);
 
   if (!user || isDemo) return null;
@@ -37,7 +41,9 @@ export function TwoFactorSettings() {
     try {
       await action();
     } catch (e) {
-      setError(userMessage(e));
+      const message = userMessage(e);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }

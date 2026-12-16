@@ -5,20 +5,20 @@
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Surfaces neutres */
-  --color-canvas: #f6f7f9;
+  --color-canvas: #f5f7fa;
   --color-surface: #ffffff;
 
   /* Accent de marque (bleu encre) */
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7f5;
-  --color-brand-200: #c7d2e6;
-  --color-brand-300: #9fb0d4;
-  --color-brand-400: #5b72b0;
-  --color-brand-500: #2f4a94;
-  --color-brand-600: #1e3a8a;
-  --color-brand-700: #172f73;
-  --color-brand-800: #13265c;
-  --color-brand-900: #0f1d45;
+  --color-brand-50: #eff4fb;
+  --color-brand-100: #e0eaf7;
+  --color-brand-200: #c3d6ee;
+  --color-brand-300: #99b7df;
+  --color-brand-400: #648fca;
+  --color-brand-500: #3e6eaf;
+  --color-brand-600: #28548f;
+  --color-brand-700: #214575;
+  --color-brand-800: #203b61;
+  --color-brand-900: #1e324f;
 
   /* Erreur et actions destructives (DESIGN.md : danger) */
   --color-danger: #e11d48;
@@ -182,3 +182,51 @@
 }
 .tour-icon { animation: tour-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 80ms both; }
 @media (prefers-reduced-motion: reduce) { .tour-bubble, .tour-icon { animation: none; } }
+
+/* Espace de travail connecté */
+@layer components {
+  .workspace {
+    --radius-card: 0.75rem;
+    --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04);
+  }
+
+  .workspace :where(button:enabled, select:enabled, [role='button']) {
+    cursor: pointer;
+  }
+
+  .workspace :where(table) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .workspace :where(thead) {
+    background-color: var(--color-slate-50);
+    color: var(--color-slate-600);
+  }
+
+  .workspace :where(tbody tr) {
+    transition: background-color 120ms ease-out;
+  }
+
+  .workspace :where(textarea:enabled:hover) {
+    border-color: var(--color-slate-400);
+  }
+
+  @media (min-width: 1024px) and (max-height: 850px) {
+    .workspace #workspace-nav nav {
+      gap: 0.875rem;
+      padding-block: 0.875rem;
+    }
+    .workspace #workspace-nav section {
+      gap: 0.125rem;
+    }
+    .workspace #workspace-nav nav a {
+      height: 2.125rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .workspace #workspace-nav {
+      transition: none;
+    }
+  }
+}

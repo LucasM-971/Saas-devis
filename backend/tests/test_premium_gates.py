@@ -76,11 +76,21 @@ def test_quota_pro_illimite(client):
 # ─── Personnalisation du modèle de devis ──────────────────────────────────────
 
 
-def test_template_bloque_en_essentiel(client):
+def test_template_bloque_en_gratuit(client):
     headers = register(client)
     r = client.patch("/api/v1/quote-templates", json={"accentColor": "#ff0000"}, headers=headers)
     assert r.status_code == 403
     assert r.json()["code"] == 12002
+
+
+def test_template_autorise_en_essentiel(client):
+    headers = register(client)
+    _set_plan(client, headers, "essentiel")
+    plan = client.get("/api/v1/billing/plan", headers=headers).json()
+    assert plan["features"]["quote_customization"] is True
+    r = client.patch("/api/v1/quote-templates", json={"accentColor": "#ff0000"}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["accentColor"] == "#ff0000"
 
 
 def test_template_autorise_en_pro(client):

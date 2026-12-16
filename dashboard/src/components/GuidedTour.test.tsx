@@ -54,3 +54,32 @@ describe('GuidedTour', () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+it('propose la visite et permet de créer un devis à la fin', () => {
+  const close = vi.fn();
+  render(
+    <MemoryRouter initialEntries={['/dashboard']}>
+      <GuidedTour open onClose={close} />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('button', { name: 'Plus tard' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Commencer' }));
+  for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Suivant' }));
+  expect(screen.getByRole('button', { name: 'Terminer' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Créer un devis' }));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('adapte la visite à la page sans quitter les réglages', () => {
+  const close = vi.fn();
+  render(
+    <MemoryRouter initialEntries={['/dashboard/settings']}>
+      <GuidedTour open onClose={close} />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Commencer' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Suivant' }));
+  expect(screen.getByRole('heading', { name: 'Choisissez vos alertes' })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(close).toHaveBeenCalledOnce();
+});

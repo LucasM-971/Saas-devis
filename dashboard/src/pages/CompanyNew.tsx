@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Building2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -45,24 +45,15 @@ export default function CompanyNew() {
   if (!canAddCompany) return <Navigate to="/dashboard/subscription" replace />;
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="mx-auto max-w-2xl">
       <PageHeader
         title="Nouvelle entreprise"
         subtitle="Créez un espace indépendant avec ses propres devis, prospects et catalogue."
       />
 
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-700"
-      >
-        <ArrowLeft className="size-4" />
-        Retour
-      </button>
-
       <Card>
         <div className="mb-5 flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
             <Building2 className="size-5" />
           </span>
           <div>
@@ -71,8 +62,8 @@ export default function CompanyNew() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-          <Field label="Raison sociale" htmlFor="name" required error={errors.name?.message}>
+        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 sm:grid-cols-2" noValidate>
+          <Field className="sm:col-span-2" label="Raison sociale" htmlFor="name" required error={errors.name?.message}>
             <Input
               id="name"
               autoFocus
@@ -81,7 +72,7 @@ export default function CompanyNew() {
               {...register('name')}
             />
           </Field>
-          <Field label="Adresse" htmlFor="address" error={errors.address?.message}>
+          <Field className="sm:col-span-2" label="Adresse" htmlFor="address" error={errors.address?.message}>
             <Input
               id="address"
               placeholder="12 rue des Artisans, 69001 Lyon"
@@ -98,11 +89,11 @@ export default function CompanyNew() {
             />
           </Field>
           <Field label="Téléphone" htmlFor="contactPhone" error={errors.contactPhone?.message}>
-            <Input id="contactPhone" placeholder="06 12 34 56 78" {...register('contactPhone')} />
+            <Input id="contactPhone" type="tel" autoComplete="tel" placeholder="06 12 34 56 78" {...register('contactPhone')} />
           </Field>
 
 
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:col-span-2 sm:flex-row-reverse">
             <Button type="submit" loading={isSubmitting}>
               Créer l'entreprise
             </Button>

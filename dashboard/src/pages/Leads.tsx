@@ -34,7 +34,6 @@ export default function Leads() {
   const [search, setSearch] = useState('');
   const [transcript, setTranscript] = useState<Lead | null>(null);
   const [convertingId, setConvertingId] = useState<string | null>(null);
-  const [convertError, setConvertError] = useState('');
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
   const closeQuote = useCallback(() => setOpenQuoteId(null), []);
 
@@ -51,7 +50,6 @@ export default function Leads() {
   // Crée un devis brouillon puis l'ouvre
   const convert = async (id: string) => {
     setConvertingId(id);
-    setConvertError('');
     try {
       const updated = await api.post<Lead>(`/api/v1/leads/${id}/convert`);
       toast.success('Devis brouillon créé', {
@@ -60,7 +58,7 @@ export default function Leads() {
       refetch();
       if (updated.quoteId) setOpenQuoteId(updated.quoteId);
     } catch (e) {
-      setConvertError(userMessage(e));
+      toast.error(userMessage(e));
     } finally {
       setConvertingId(null);
     }
@@ -74,13 +72,12 @@ export default function Leads() {
       )
     )
       return;
-    setConvertError('');
     try {
       await api.delete(`/api/v1/leads/${lead.id}`);
       toast.success(`Données de ${lead.name} supprimées`);
       refetch();
     } catch (e) {
-      setConvertError(userMessage(e));
+      toast.error(userMessage(e));
     }
   };
 
@@ -93,9 +90,7 @@ export default function Leads() {
 
   return (
     <>
-      <PageHeader
-        title="Prospects"
-      />
+      <PageHeader title="Prospects" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={Users} tone="brand" label="Total prospects" value={String(stats.total)} />
@@ -113,15 +108,6 @@ export default function Leads() {
           value={formatPercent(stats.tauxConversion)}
         />
       </div>
-
-      {convertError && (
-        <p
-          role="alert"
-          className="border-danger-line bg-danger-wash text-danger-deep mt-4 rounded-lg border px-4 py-2.5 text-sm"
-        >
-          {convertError}
-        </p>
-      )}
 
       <Card data-tour="leads-list" className="mt-6" padded={false}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
@@ -148,7 +134,24 @@ export default function Leads() {
           <EmptyState
             icon={Users}
             title="Aucun prospect"
-            description="Aucun prospect ne correspond à votre recherche."
+            description={
+              leads.length
+                ? 'Aucun prospect ne correspond à ces filtres.'
+                : 'Les coordonnées recueillies par votre assistant apparaîtront ici.'
+            }
+            action={
+              leads.length > 0 && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setFilter('tous');
+                    setSearch('');
+                  }}
+                >
+                  Afficher tous les prospects
+                </Button>
+              )
+            }
           />
         ) : (
           <div className="overflow-x-auto">
@@ -170,26 +173,50 @@ export default function Leads() {
                   <tr key={lead.id} className="border-t border-slate-100 hover:bg-slate-50/60">
                     <td className="px-3 py-3 sm:px-5">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="font-medium text-slate-700">{lead.name}</p>
+                        <p className="font-medium [overflow-wrap:anywhere] text-slate-800">
+                          {lead.name}
+                        </p>
                         {lead.conversationId && (
                           <button
                             type="button"
                             title="Voir la conversation"
                             onClick={() => setTranscript(lead)}
-                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
+                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
                           >
                             <MessageSquareText className="size-3.5" />
                             Chat
                           </button>
                         )}
                       </div>
-                      <p className="text-xs break-all text-slate-400">{lead.email}</p>
+                      <p className="mt-1 text-xs text-slate-500 sm:hidden">
+                        {isConverted(lead) ? 'Converti' : 'À traiter'} ·{' '}
+                        {formatDate(lead.createdAt)}
+                      </p>
+                      <p className="text-xs break-all text-slate-600">
+                        <a className="hover:underline" href={`mailto:${lead.email}`}>
+                          {lead.email}
+                        </a>
+                      </p>
                       {lead.phone && (
-                        <p className="text-xs text-slate-400 lg:hidden">{lead.phone}</p>
+                        <a
+                          className="text-brand-600 block py-1 text-xs lg:hidden"
+                          href={`tel:${lead.phone}`}
+                        >
+                          {lead.phone}
+                        </a>
                       )}
                     </td>
                     <td className="hidden px-3 py-3 text-slate-500 sm:px-5 lg:table-cell">
-                      {lead.phone ?? '—'}
+                      {lead.phone ? (
+                        <a
+                          href={`tel:${lead.phone}`}
+                          className="hover:text-brand-600 hover:underline"
+                        >
+                          {lead.phone}
+                        </a>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                     <td className="hidden px-3 py-3 text-slate-500 sm:px-5 xl:table-cell">
                       {lead.source}
@@ -205,34 +232,38 @@ export default function Leads() {
                       )}
                     </td>
                     <td className="px-3 py-3 text-right sm:px-5">
-                      {isConverted(lead) ? (
+                      <div className="flex items-center justify-end">
+                        {isConverted(lead) ? (
+                          <button
+                            type="button"
+                            title="Ouvrir le devis pour le suivi"
+                            onClick={() => openQuote(lead)}
+                            className="text-brand-700 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium transition-colors"
+                          >
+                            <FileText className="size-4" />
+                            <span className="sm:hidden">Suivi</span>
+                            <span className="hidden sm:inline">Suivre le devis</span>
+                          </button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => convert(lead.id)}
+                            loading={convertingId === lead.id}
+                          >
+                            <span className="sm:hidden">Créer</span>
+                            <span className="hidden sm:inline">Créer un devis</span>
+                          </Button>
+                        )}
                         <button
-                          type="button"
-                          title="Ouvrir le devis pour le suivi"
-                          onClick={() => openQuote(lead)}
-                          className="text-brand-700 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium transition-colors"
+                          title="Supprimer les données de ce prospect"
+                          aria-label={`Supprimer les données de ${lead.name}`}
+                          onClick={() => void remove(lead)}
+                          className="hover:text-danger ml-1 inline-flex size-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-50"
                         >
-                          <FileText className="size-4" />
-                          Suivre le devis
+                          <Trash2 className="size-4" />
                         </button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => convert(lead.id)}
-                          loading={convertingId === lead.id}
-                        >
-                          Créer un devis
-                        </Button>
-                      )}
-                      <button
-                        title="Supprimer les données de ce prospect"
-                        aria-label="Supprimer les données de ce prospect"
-                        onClick={() => void remove(lead)}
-                        className="hover:text-danger ml-1 inline-flex items-center rounded-md p-1 text-slate-400 transition-colors hover:bg-red-50"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

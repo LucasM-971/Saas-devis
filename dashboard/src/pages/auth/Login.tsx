@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { PasswordInput } from './PasswordInput';
 import { useAuth } from '@/hooks/useAuth';
 import { loginSchema, type LoginValues } from '@/lib/validation/auth';
 import { userMessage } from '@/lib/api';
@@ -68,9 +69,8 @@ export default function Login() {
         </Field>
 
         <Field label="Mot de passe" htmlFor="password" required error={errors.password?.message}>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
             placeholder="••••••••"
             invalid={!!errors.password}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/Button';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { userMessage } from '@/lib/api';
@@ -23,22 +24,22 @@ export default function DemoEntry() {
 
   if (error) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-slate-50 px-6 text-center">
-        <div>
+      <div className="grid min-h-dvh place-items-center bg-canvas px-6 text-center">
+        <div role="alert" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-card">
           <p className="text-lg font-semibold text-slate-800">Démo indisponible</p>
           <p className="mt-1 text-sm text-slate-500">
             {error}
           </p>
-          <button
+          <Button
             type="button"
             onClick={() => {
               setError(null);
               setAttempt((n) => n + 1);
             }}
-            className="mt-4 mr-4 inline-block text-sm font-medium text-brand-600 hover:text-brand-700"
+            className="mt-5 w-full"
           >
             Réessayer
-          </button>
+          </Button>
           <Link
             to="/"
             className="mt-4 inline-block text-sm font-medium text-brand-600 hover:text-brand-700"
@@ -51,9 +52,9 @@ export default function DemoEntry() {
   }
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-slate-50 text-slate-400">
-      <div className="flex items-center gap-2 text-sm">
-        <Loader2 className="size-4 animate-spin" /> Ouverture de la démo…
+    <div className="grid min-h-dvh place-items-center bg-canvas text-slate-600">
+      <div role="status" className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-card">
+        <Loader2 className="size-5 animate-spin text-brand-600" /> Ouverture de la démo…
       </div>
     </div>
   );

@@ -1,39 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
-  Bot,
   Building2,
-  ChartBar,
-  CreditCard,
-  ClipboardList,
+  ChartColumn,
+  Check,
+  CircleHelp,
+  Compass,
   FileText,
-  Gauge,
-  LifeBuoy,
-  MapPin,
-  Receipt,
-  ListFilter,
-  Palette,
-  PanelLeft,
-  PartyPopper,
+  ListChecks,
   Plus,
-  ScrollText,
-  Settings,
-  Share2,
-  Sparkles,
-  UserCog,
-  UserPlus,
-  Users,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/cn';
 
-// `route` = page à ouvrir pour l'étape ; `target` = valeur de l'attribut data-tour à mettre en avant.
-// Sans cible (ou cible invisible, ex. menu fermé sur mobile), la bulle s'affiche au centre.
 export type TourStep = {
   route?: string;
   target?: string;
@@ -43,458 +27,454 @@ export type TourStep = {
   body: string;
 };
 
-// `route` = page à ouvrir ; `target` = attribut data-tour à mettre en avant (sinon bulle centrée).
-// Textes volontairement courts : une idée par bulle.
-const TOUR_STEPS: TourStep[] = [
+const welcome: TourStep = {
+  section: 'Visite guidée',
+  icon: Compass,
+  title: 'Bienvenue sur Quottra',
+  body: 'Découvrez où préparer un devis, suivre vos demandes et vérifier vos encaissements.',
+};
+const create: TourStep = {
+  target: 'new-quote',
+  section: 'Devis',
+  icon: FileText,
+  title: 'Préparez un devis',
+  body: 'Renseignez le client, ajoutez des prestations du catalogue et vérifiez le total avant l’envoi.',
+};
+const help: TourStep = {
+  target: 'help',
+  section: 'Aide',
+  icon: CircleHelp,
+  title: 'Retrouvez cette visite',
+  body: 'Le point d’interrogation relance la visite à tout moment. Depuis une autre page, il vous présente les commandes de cette page.',
+};
+const homeSteps: TourStep[] = [
+  welcome,
+  create,
   {
-    route: '/dashboard',
-    section: 'Bienvenue',
-    icon: Sparkles,
-    title: 'On fait le tour ?',
-    body: 'Une minute pour découvrir votre espace, page par page.',
-  },
-  {
-    route: '/dashboard',
-    target: 'nav',
-    section: 'Accueil',
-    icon: PanelLeft,
-    title: 'Le menu',
-    body: 'Toutes vos sections, au même endroit.',
-  },
-  {
-    route: '/dashboard',
     target: 'stats',
-    section: 'Accueil',
-    icon: Gauge,
-    title: 'Vos chiffres clés',
-    body: 'Cliquez sur une carte pour voir les devis concernés.',
+    section: 'Activité',
+    icon: ChartColumn,
+    title: 'Explorez vos chiffres',
+    body: 'Ouvrez un indicateur pour changer de période et retrouver les devis ou factures qui composent le total.',
   },
   {
-    route: '/dashboard',
+    target: 'collections',
+    section: 'Trésorerie',
+    icon: Wallet,
+    title: 'Suivez les paiements',
+    body: 'Comparez les encaissements d’un mois à l’autre. Survolez une barre ou touchez-la pour lire son montant exact.',
+  },
+  {
     target: 'recent-quotes',
-    section: 'Accueil',
-    icon: FileText,
-    title: 'Derniers devis',
-    body: 'Ouvrez-en un d’un clic, sans quitter l’accueil.',
+    section: 'Suivi',
+    icon: ListChecks,
+    title: 'Reprenez un devis',
+    body: 'Ouvrez un devis récent pour le vérifier ou le modifier. « Voir tout » donne accès à la recherche et aux filtres par statut.',
   },
+  help,
   {
-    route: '/dashboard',
-    target: 'pipeline',
-    section: 'Accueil',
-    icon: ChartBar,
-    title: 'Par statut',
-    body: 'Le montant de vos devis à chaque étape.',
-  },
-  {
-    route: '/dashboard',
-    target: 'company-switcher',
-    section: 'Accueil',
-    icon: Building2,
-    title: 'Votre entreprise',
-    body: 'Basculez entre vos entreprises (offre Pro).',
-  },
-  {
-    route: '/dashboard',
-    target: 'new-quote',
-    section: 'Accueil',
-    icon: Plus,
-    title: 'Nouveau devis',
-    body: 'Créez un devis à la main, depuis n’importe où.',
-  },
-  {
-    route: '/dashboard/quotes',
-    target: 'nav-/dashboard/quotes',
-    section: 'Devis',
-    icon: FileText,
-    title: 'Vos devis',
-    body: 'Chaque demande client devient un brouillon chiffré.',
-  },
-  {
-    route: '/dashboard/quotes',
-    target: 'quotes-list',
-    section: 'Devis',
-    icon: ListFilter,
-    title: 'Filtrer et traiter',
-    body: 'Relisez, ajustez, validez, envoyez.',
-  },
-  {
-    route: '/dashboard/invoices',
-    target: 'nav-/dashboard/invoices',
-    section: 'Factures',
-    icon: Receipt,
-    title: 'Vos factures',
-    body: 'Un devis accepté se transforme en facture.',
-  },
-  {
-    route: '/dashboard/quote-template',
-    target: 'main',
-    section: 'Personnaliser',
-    icon: Palette,
-    title: 'Votre style',
-    body: 'Logo, couleurs et mentions de vos devis PDF.',
-  },
-  {
-    route: '/dashboard/leads',
-    target: 'leads-list',
-    section: 'Prospects',
-    icon: Users,
-    title: 'Prospects',
-    body: 'Les demandes non chiffrées, avec la raison.',
-  },
-  {
-    route: '/dashboard/members',
-    target: 'members-list',
-    section: 'Membres',
-    icon: UserCog,
-    title: 'Votre équipe',
-    body: 'Qui a accès à l’espace, et avec quel rôle.',
-  },
-  {
-    route: '/dashboard/members',
-    target: 'page-action',
-    section: 'Membres',
-    icon: UserPlus,
-    title: 'Inviter',
-    body: 'Ajoutez un collègue par e-mail.',
-  },
-  {
-    route: '/dashboard/audit',
-    target: 'audit-filters',
-    section: 'Journal',
-    icon: ScrollText,
-    title: 'Historique',
-    body: 'Qui a fait quoi, et quand.',
-  },
-  {
-    route: '/dashboard/chat',
-    target: 'chat-tabs',
-    section: 'Chat AI',
-    icon: Bot,
-    title: 'Votre assistant',
-    body: 'Sa base de connaissances, et un chat pour le tester.',
-  },
-  {
-    route: '/dashboard/chat',
-    target: 'page-action',
-    section: 'Chat AI',
-    icon: Share2,
-    title: 'Partager',
-    body: 'Le widget pour votre site, ou un lien direct.',
-  },
-  {
-    route: '/dashboard/subscription',
-    target: 'plans',
-    section: 'Abonnement',
-    icon: CreditCard,
-    title: 'Votre offre',
-    body: 'Quotas, facturation, changement d’offre.',
-  },
-  {
-    route: '/dashboard/entreprise',
-    target: 'nav-/dashboard/entreprise',
-    section: 'Entreprise',
-    icon: Building2,
-    title: 'Votre entreprise',
-    body: 'Coordonnées, mentions légales et paiement en ligne.',
-  },
-  {
-    route: '/dashboard/catalogue',
-    target: 'nav-/dashboard/catalogue',
-    section: 'Catalogue',
-    icon: ClipboardList,
-    title: 'Votre catalogue',
-    body: 'Vos prestations et tarifs, utilisés pour chiffrer.',
-  },
-  {
-    route: '/dashboard/zone',
-    target: 'nav-/dashboard/zone',
-    section: 'Secteur d’action',
-    icon: MapPin,
-    title: 'Où intervenez-vous ?',
-    body: 'Cliquez sur une ville, un département ou une région.',
-  },
-  {
-    route: '/dashboard/settings',
-    target: 'settings-tabs',
-    section: 'Réglages',
-    icon: Settings,
-    title: 'Réglages',
-    body: 'Profil, notifications et données.',
-  },
-  {
-    route: '/dashboard/contact',
-    target: 'nav-/dashboard/contact',
-    section: 'Contact',
-    icon: LifeBuoy,
-    title: 'Besoin d’aide ?',
-    body: 'Écrivez-nous, on vous répond vite.',
-  },
-  {
-    route: '/dashboard',
-    target: 'help',
-    section: 'Terminé',
-    icon: PartyPopper,
-    title: 'Vous êtes prêt !',
-    body: 'Relancez la visite ici quand vous voulez.',
+    section: 'Visite terminée',
+    icon: Check,
+    title: 'À vous de jouer',
+    body: 'Vous pouvez préparer un devis maintenant ou poursuivre la configuration depuis le tableau de bord.',
   },
 ];
 
-type Rect = { top: number; left: number; width: number; height: number };
-
-const PAD = 6;
-const GAP = 14;
-const BUBBLE_W = 300;
-const WAIT_MS = 1500;
-
-function findRect(target?: string): Rect | null {
-  if (!target) return null;
-  // Plusieurs éléments peuvent porter la même cible (versions mobile/desktop) : on prend le visible.
-  for (const el of document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`)) {
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth) {
-      // Grande zone (ex. page entière) : on la borne à l'écran.
-      const top = Math.max(r.top, 8);
-      const bottom = Math.min(r.bottom, window.innerHeight - 8);
-      return { top, left: r.left, width: r.width, height: Math.max(0, bottom - top) };
-    }
-  }
-  return null;
-}
-
-function bubblePosition(rect: Rect | null, bubbleH: number) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const w = Math.min(BUBBLE_W, vw - 24);
-  if (!rect) return { top: Math.max(12, (vh - bubbleH) / 2), left: (vw - w) / 2, width: w };
-  const clampX = (x: number) => Math.min(Math.max(12, x), vw - w - 12);
-  const clampY = (y: number) => Math.min(Math.max(12, y), vh - bubbleH - 12);
-  // À droite pour les éléments étroits (menu), sinon dessous, sinon dessus, sinon par-dessus en bas.
-  if (rect.width < vw / 3 && rect.left + rect.width + PAD + GAP + w < vw) {
-    return { top: clampY(rect.top), left: rect.left + rect.width + PAD + GAP, width: w };
-  }
-  const below = rect.top + rect.height + PAD + GAP;
-  if (below + bubbleH < vh - 12) return { top: below, left: clampX(rect.left), width: w };
-  const above = rect.top - PAD - GAP - bubbleH;
-  if (above > 12) return { top: above, left: clampX(rect.left), width: w };
-  return { top: vh - bubbleH - 16, left: clampX(rect.left + rect.width - w), width: w };
+// La visite reste sur la page en cours pour conserver les saisies et l’historique.
+const pageTips: Record<string, [string, string, string?]> = {
+  quotes: [
+    'Retrouvez un devis',
+    'Recherchez le client ou la référence, puis filtrez par statut pour afficher les devis à relancer.',
+    'quotes-list',
+  ],
+  invoices: [
+    'Suivez les règlements',
+    'Ouvrez une ligne pour consulter le solde d’un devis accepté et les paiements déjà reçus.',
+  ],
+  chat: [
+    'Partagez votre assistant',
+    'Vérifiez les réponses du chat, puis ouvrez « Partager & intégrer » pour le proposer à vos clients.',
+    'chat-tabs',
+  ],
+  settings: [
+    'Choisissez vos alertes',
+    'Dans « Notifications », choisissez les événements à suivre, comme l’acceptation d’un devis.',
+    'settings-tabs',
+  ],
+  members: [
+    'Vérifiez les accès',
+    'Consultez la liste des membres et le rôle attribué à chaque personne.',
+    'members-list',
+  ],
+  subscription: [
+    'Comparez les offres',
+    'Repérez les fonctionnalités incluses dans votre abonnement avant de choisir une autre offre.',
+    'plans',
+  ],
+  leads: [
+    'Organisez vos relances',
+    'Recherchez un prospect et ouvrez sa fiche pour retrouver ses coordonnées.',
+    'leads-list',
+  ],
+  audit: [
+    'Retracez une action',
+    'Filtrez le journal pour retrouver les opérations réalisées sur votre espace.',
+    'audit-filters',
+  ],
+  entreprise: [
+    'Vérifiez vos coordonnées',
+    'Complétez les informations de votre entreprise pour les faire apparaître sur vos devis.',
+  ],
+  catalogue: [
+    'Fixez vos tarifs',
+    'Pour chaque prestation, vérifiez l’unité et le prix à reprendre dans vos devis.',
+  ],
+  zone: [
+    'Délimitez votre secteur',
+    'Ajoutez les communes ou les codes postaux où vous intervenez.',
+  ],
+  'quote-template': [
+    'Personnalisez vos devis',
+    'Ajustez les couleurs et la mise en page, puis vérifiez l’aperçu avant d’enregistrer.',
+    'main',
+  ],
+  contact: [
+    'Décrivez votre demande',
+    'Indiquez la page concernée et le résultat attendu pour faciliter la réponse de l’équipe.',
+  ],
+  admin: [
+    'Consultez la console',
+    'Vérifiez l’entreprise sélectionnée avant toute action d’administration.',
+  ],
+};
+function localSteps(path: string): TourStep[] {
+  const tip = pageTips[path.split('/')[2]];
+  return [
+    {
+      ...welcome,
+      title: 'Les commandes de votre espace',
+      body: 'Découvrez les raccourcis disponibles sans quitter cette page. Vos modifications restent en place.',
+    },
+    {
+      target: 'company-switcher',
+      section: 'Entreprise',
+      icon: Building2,
+      title: 'Vérifiez votre entreprise',
+      body: 'Ce menu indique l’entreprise active. Avant d’en changer, enregistrez vos modifications.',
+    },
+    tip
+      ? {
+          icon: ListChecks,
+          section: 'Sur cette page',
+          target: tip[2] ?? 'page-header',
+          title: tip[0],
+          body: tip[1],
+        }
+      : create,
+    {
+      ...help,
+      title: 'Découvrir le tableau de bord',
+      body: 'Pour explorer les statistiques et les encaissements, ouvrez l’accueil puis relancez la visite avec ce bouton.',
+    },
+  ];
 }
 
 type Props = { open: boolean; onClose: () => void; steps?: TourStep[] };
+type Position = { top: number; left: number; width: number; height: number };
 
-export function GuidedTour({ open, onClose, steps = TOUR_STEPS }: Props) {
+function visibleTarget(target?: string) {
+  if (!target) return null;
+  return (
+    Array.from(document.querySelectorAll<HTMLElement>('[data-tour]')).find((el) => {
+      if (el.dataset.tour !== target) return false;
+      const rect = el.getBoundingClientRect();
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.right > 0 &&
+        rect.left < window.innerWidth &&
+        getComputedStyle(el).visibility !== 'hidden'
+      );
+    }) ?? null
+  );
+}
+
+function measure(el: HTMLElement | null): Position | null {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const viewport = el.closest('main')?.getBoundingClientRect();
+  const top = Math.max(6, viewport?.top ?? 0, r.top);
+  const bottom = Math.min(
+    window.innerHeight - 6,
+    viewport?.bottom ?? Infinity,
+    r.bottom,
+    top + Math.max(80, window.innerHeight - 350),
+  );
+  const left = Math.max(6, r.left);
+  const right = Math.min(window.innerWidth - 6, r.right);
+  return top < bottom && left < right
+    ? { top, left, width: right - left, height: bottom - top }
+    : null;
+}
+
+function position(rect: Position | null, height: number, wide: boolean) {
+  const vw = window.innerWidth,
+    vh = window.innerHeight;
+  const width = Math.min(vw - 24, wide ? 450 : 360);
+  const center = (vw - width) / 2;
+  if (!rect) return { width, left: center, top: Math.max(12, (vh - height) / 2) };
+  const left =
+    vw < 640
+      ? center
+      : Math.max(12, Math.min(vw - width - 12, rect.left + (rect.width - width) / 2));
+  const below = rect.top + rect.height + 18;
+  const above = rect.top - height - 18;
+  const low = vh - height - 12;
+  const top =
+    below <= low ? below : above >= 12 ? above : rect.top + rect.height / 2 < vh / 2 ? low : 12;
+  return { width, left, top: Math.max(12, top) };
+}
+
+export function GuidedTour({ open, ...props }: Props) {
+  return open && props.steps?.length !== 0 ? <TourSession {...props} /> : null;
+}
+
+function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
+  const location = useLocation();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const [origin] = useState(location);
+  const home = origin.pathname.replace(/\/$/, '') === '/dashboard';
+  const [defaults] = useState(() => (home ? homeSteps : localSteps(origin.pathname)));
+  const steps = custom ?? defaults;
   const [index, setIndex] = useState(0);
-  const [dir, setDir] = useState<1 | -1>(1);
-  const [rect, setRect] = useState<Rect | null>(null);
-  const [ready, setReady] = useState(false);
-  const [bubble, setBubble] = useState<HTMLDivElement | null>(null);
-  const [bubbleH, setBubbleH] = useState(200);
-  const [, setTick] = useState(0);
   const step = steps[index];
   const last = index === steps.length - 1;
+  const intro = !custom && index === 0;
+  const finish = !custom && home && last;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<{ rect: Position | null; height: number }>({
+    rect: null,
+    height: 280,
+  });
+  const Icon = step.icon;
+  const duration = steps.length - 1 - (home ? 1 : 0);
 
-  useEffect(() => {
-    if (open) setIndex(0);
-  }, [open]);
-
-  // Ouvre la page de l'étape si besoin.
-  useEffect(() => {
-    if (open && step?.route && pathname !== step.route) navigate(step.route);
-  }, [open, step, pathname, navigate]);
-
-  // Attend que la cible apparaisse (page qui charge ses données), la fait défiler à l'écran, puis la mesure.
-  useEffect(() => {
-    if (!open || !step) return;
-    setReady(false);
-    if (step.route && pathname !== step.route) return;
-    let raf = 0;
-    const start = performance.now();
-    const look = () => {
-      const el = step.target
-        ? document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`)
-        : null;
-      const found = step.target ? findRect(step.target) : null;
-      // Élément présent mais masqué (menu fermé sur mobile) : inutile d'attendre, bulle centrée.
-      // Cible absente de la page (ex. bouton réservé à un rôle) : on saute l'étape dans le sens du parcours.
-      const timedOut = performance.now() - start > WAIT_MS;
-      const skipTo = index + dir;
-      if (step.target && !el && timedOut && skipTo >= 0 && skipTo < steps.length) {
-        setIndex(skipTo);
-        return;
-      }
-      if (!step.target || found || el || timedOut) {
-        el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-        setRect(found);
-        setReady(true);
-        return;
-      }
-      raf = requestAnimationFrame(look);
-    };
-    raf = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(raf);
-  }, [open, step, index, pathname, dir, steps.length]);
-
-  // Suit la cible au défilement / redimensionnement.
-  useEffect(() => {
-    if (!open || !ready || !step) return;
-    const measure = () => {
-      setRect(findRect(step.target));
-      setTick((t) => t + 1);
-    };
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
-    const id = window.setTimeout(measure, 350); // après le défilement doux
-    return () => {
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
-      window.clearTimeout(id);
-    };
-  }, [open, ready, step]);
+  const close = () => {
+    if (custom && location.pathname !== origin.pathname)
+      navigate(origin, { replace: true, state: origin.state });
+    onClose();
+  };
+  const next = () => (last ? close() : setIndex((i) => Math.min(i + 1, steps.length - 1)));
+  const previous = () => setIndex((i) => Math.max(0, i - 1));
 
   useLayoutEffect(() => {
-    if (bubble) setBubbleH(bubble.offsetHeight);
-  }, [bubble, index, rect, ready]);
-
-  const next = useCallback(() => {
-    if (last) return onClose();
-    setDir(1);
-    setIndex((i) => i + 1);
-  }, [last, onClose]);
-  const prev = useCallback(() => {
-    setDir(-1);
-    setIndex((i) => Math.max(0, i - 1));
+    const node = dialog.current!;
+    const before = document.activeElement;
+    const main = document.querySelector('main');
+    const scroll = main?.scrollTop ?? 0;
+    if (node.showModal) node.showModal();
+    else node.open = true;
+    return () => {
+      node.close?.();
+      if (main) main.scrollTop = scroll;
+      if (before instanceof HTMLElement && before.isConnected)
+        before.focus({ preventScroll: true });
+    };
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowRight' || e.key === 'Enter') next();
-      else if (e.key === 'ArrowLeft') prev();
+    if (step.route && step.route !== location.pathname) navigate(step.route, { replace: true });
+    if (!custom && location.key !== origin.key) onClose();
+  }, [custom, origin.key, location.key, location.pathname, step.route, navigate, onClose]);
+
+  useLayoutEffect(() => {
+    const box = panel.current!;
+    box.querySelector<HTMLButtonElement>('[data-primary]')?.focus({ preventScroll: true });
+    const update = () => {
+      const el = visibleTarget(step.target);
+      setLayout({ rect: measure(el), height: box.offsetHeight });
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose, next, prev]);
+    const reveal = () => {
+      const el = visibleTarget(step.target);
+      const main = el?.closest('main');
+      if (el && main) {
+        const r = el.getBoundingClientRect();
+        const bounds = main.getBoundingClientRect();
+        // Laisser de la place à la bulle sous la cible, ou au-dessus en fin de page.
+        const space = Math.max(12, (bounds.height - r.height - box.offsetHeight - 20) / 2);
+        main.scrollTop += r.top - bounds.top - space;
+      }
+      update();
+    };
+    reveal();
+    const observer = new MutationObserver(() => {
+      if (visibleTarget(step.target)) {
+        observer.disconnect();
+        reveal();
+      }
+    });
+    if (step.target && !visibleTarget(step.target))
+      observer.observe(document.body, { childList: true, subtree: true });
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    resize?.observe(box);
+    window.addEventListener('resize', reveal);
+    window.addEventListener('scroll', update, true);
+    const timer = window.setTimeout(update, 360);
+    return () => {
+      observer.disconnect();
+      resize?.disconnect();
+      window.removeEventListener('resize', reveal);
+      window.removeEventListener('scroll', update, true);
+      window.clearTimeout(timer);
+    };
+  }, [step, location.pathname]);
 
-  if (!open || !step) return null;
-  const pos = bubblePosition(ready ? rect : null, bubbleH);
-  const Icon = step.icon;
-  const sections = [...new Set(steps.map((st) => st.section))];
-  const sectionIndex = sections.indexOf(step.section);
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      } else if (event.key === 'ArrowRight') next();
+      else if (event.key === 'ArrowLeft') previous();
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  });
 
+  const { rect, height } = layout;
   return createPortal(
-    <div className="fixed inset-0 z-[70]" aria-live="polite">
-      {/* Fond assombri, percé autour de la cible ; le trou glisse d'une cible à l'autre */}
+    <dialog
+      ref={dialog}
+      aria-labelledby="tour-title"
+      aria-describedby="tour-description"
+      aria-modal="true"
+      className="fixed inset-0 z-[70] m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden overscroll-none bg-transparent p-0 text-slate-900 backdrop:bg-transparent"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
       <div
-        className="pointer-events-none fixed rounded-xl transition-all duration-300 ease-out motion-reduce:transition-none"
+        aria-hidden
+        className="pointer-events-none fixed rounded-2xl shadow-[0_0_0_9999px_rgb(15_23_42_/_0.56)]"
         style={
-          ready && rect
+          rect
             ? {
-                top: rect.top - PAD,
-                left: rect.left - PAD,
-                width: rect.width + PAD * 2,
-                height: rect.height + PAD * 2,
-                boxShadow: '0 0 0 9999px rgb(15 23 42 / 0.55)',
+                top: rect.top - 5,
+                left: rect.left - 5,
+                width: rect.width + 10,
+                height: rect.height + 10,
+                outline: '2px solid white',
               }
-            : {
-                top: window.innerHeight / 2,
-                left: window.innerWidth / 2,
-                width: 0,
-                height: 0,
-                boxShadow: '0 0 0 9999px rgb(15 23 42 / 0.55)',
-              }
+            : { top: 0, left: 0, width: 0, height: 0 }
         }
-      >
-        {ready && rect && (
-          <span className="ring-brand-400 absolute inset-0 animate-ping rounded-xl ring-2 [animation-duration:1.6s] [animation-iteration-count:2] motion-reduce:hidden" />
-        )}
-        {ready && rect && <span className="ring-brand-400 absolute inset-0 rounded-xl ring-2" />}
-      </div>
-      {/* Bloque les clics sur l'app pendant la visite */}
-      <div className="fixed inset-0" />
-
+      />
       <div
+        ref={panel}
         key={index}
-        ref={setBubble}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tour-title"
-        className="tour-bubble bg-surface shadow-pop fixed rounded-2xl p-1.5 ring-1 ring-slate-900/5 transition-[top,left,opacity] duration-300 ease-out motion-reduce:transition-none"
-        style={{ top: pos.top, left: pos.left, width: pos.width, opacity: ready ? 1 : 0 }}
+        className="tour-bubble fixed max-h-[calc(100dvh-24px)] overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6"
+        style={position(rect, height, intro || finish)}
       >
-        {/* En-tête teinté : icône de l'étape + section + progression par section */}
-        <div className="from-brand-50 relative overflow-hidden rounded-xl bg-gradient-to-br to-white px-3.5 pt-3 pb-3">
-          <Icon
-            aria-hidden="true"
-            className="text-brand-600/[0.07] pointer-events-none absolute -top-3 -right-3 size-20"
-            strokeWidth={1.5}
-          />
-          <div className="flex items-center justify-between">
-            <span className="tour-icon bg-brand-600 grid size-9 place-items-center rounded-xl text-white shadow-sm">
-              <Icon className="size-[18px]" />
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fermer la visite"
-              className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-white hover:text-slate-700"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-          <p className="text-brand-600 mt-3 text-xs font-medium">{step.section}</p>
-          <h2
-            id="tour-title"
-            className="mt-0.5 text-base leading-snug font-semibold text-slate-900"
+        <div className="flex items-center gap-3">
+          <div
+            className={
+              finish
+                ? 'grid size-10 place-items-center rounded-2xl bg-teal-50 text-teal-700'
+                : 'bg-brand-50 text-brand-600 grid size-10 place-items-center rounded-2xl'
+            }
           >
-            {step.title}
-          </h2>
-          <p className="mt-1 text-sm leading-snug text-slate-600">{step.body}</p>
-        </div>
-
-        <div className="flex items-center gap-1 px-2 pt-2.5" aria-hidden="true">
-          {sections.map((name, i) => (
-            <span
-              key={name}
-              className={cn(
-                'h-1 flex-1 rounded-full transition-colors duration-300',
-                i < sectionIndex
-                  ? 'bg-brand-300'
-                  : i === sectionIndex
-                    ? 'bg-brand-600'
-                    : 'bg-slate-200',
-              )}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-2 pt-2.5 pb-1">
-          {last ? (
-            <span />
-          ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md px-1 text-sm whitespace-nowrap text-slate-500 hover:text-slate-900"
-            >
-              Passer
-            </button>
-          )}
-          <div className="flex items-center gap-1.5">
-            {index > 0 && (
-              <Button size="sm" variant="ghost" onClick={prev} aria-label="Précédent">
-                <ArrowLeft className="size-4" />
-              </Button>
+            <Icon className="size-5" aria-hidden />
+          </div>
+          <div className="text-brand-600 flex-1 text-xs font-semibold">
+            {step.section}
+            {!intro && !finish && (
+              <span className="ml-2 font-medium text-slate-500 tabular-nums">
+                {custom ? index + 1 : index} / {custom ? steps.length : duration}
+              </span>
             )}
-            <Button size="sm" onClick={next} autoFocus>
-              {last ? 'Terminer' : index === 0 ? "C'est parti" : 'Suivant'}
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Fermer la visite"
+            className="-mr-1 grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+        <h2 id="tour-title" className="mt-4 text-xl leading-tight font-semibold tracking-tight">
+          {step.title}
+        </h2>
+        <p id="tour-description" className="mt-2 text-sm leading-relaxed text-slate-600">
+          {step.body}
+        </p>
+        {intro ? (
+          <p className="mt-4 text-xs font-medium text-slate-500">
+            {duration} étapes · Moins d’une minute
+          </p>
+        ) : (
+          !finish && (
+            <div aria-hidden className="mt-5 flex gap-1">
+              {Array.from({ length: custom ? steps.length : duration }, (_, i) => (
+                <span
+                  key={i}
+                  className={
+                    'h-1 flex-1 rounded-full ' +
+                    (i < (custom ? index + 1 : index) ? 'bg-brand-500' : 'bg-slate-200')
+                  }
+                />
+              ))}
+            </div>
+          )
+        )}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+          {intro ? (
+            <Button type="button" variant="ghost" onClick={close}>
+              Plus tard
+            </Button>
+          ) : index > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={previous}
+              aria-label="Précédent"
+              className="px-2"
+            >
+              <ArrowLeft className="size-4" />
+              {!finish && 'Retour'}
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" onClick={close}>
+              Passer
+            </Button>
+          )}
+          {finish ? (
+            <>
+              <Button type="button" data-primary variant="secondary" onClick={close}>
+                Terminer
+              </Button>
+              <Button
+                type="button"
+                className="max-sm:order-first max-sm:w-full"
+                onClick={() => {
+                  navigate('/dashboard/quotes?new=1');
+                }}
+              >
+                <Plus className="size-4" />
+                Créer un devis
+              </Button>
+            </>
+          ) : (
+            <Button data-primary type="button" onClick={next}>
+              {last ? 'Terminer' : intro ? 'Commencer' : index === 0 ? "C'est parti" : 'Suivant'}
               {!last && <ArrowRight className="size-4" />}
             </Button>
-          </div>
+          )}
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

@@ -79,11 +79,9 @@ export default function Contact() {
   };
 
   return (
-    <>
-      <div className="pt-8 sm:pt-12">
-        <PageHeader title="Contact" centered />
-      </div>
-      <Card className="mx-auto w-full max-w-2xl">
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title="Contacter l’équipe Quottra" />
+      <Card>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Sujet" htmlFor="contact-topic">
             <Select id="contact-topic" value={topic} onChange={(e) => setTopic(e.target.value)}>
@@ -101,7 +99,7 @@ export default function Contact() {
               placeholder="Ex. Le PDF du devis ne s'affiche pas"
             />
           </Field>
-          <Field label="Message" htmlFor="contact-message" required hint="10 caractères minimum.">
+          <Field label="Message" htmlFor="contact-message" required hint={`10 caractères minimum · ${message.length.toLocaleString("fr-FR")} / 5 000`}>
             <textarea
               id="contact-message"
               rows={7}
@@ -116,7 +114,7 @@ export default function Contact() {
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="contact-files"
-                className="hover:border-brand-400 focus-within:ring-brand-500 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-600 focus-within:ring-2 hover:text-slate-800"
+                className="hover:border-brand-400 focus-within:ring-brand-500 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 px-3 py-4 text-sm font-medium text-brand-600 focus-within:ring-2 hover:text-slate-800"
               >
                 <Paperclip className="size-4" /> Ajouter des fichiers
                 <input
@@ -142,7 +140,7 @@ export default function Contact() {
                           type="button"
                           aria-label={`Retirer ${f.name}`}
                           onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                          className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                          className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <X className="size-4" />
                         </button>
@@ -154,14 +152,14 @@ export default function Contact() {
               )}
             </div>
           </Field>
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">Réponse envoyée à {user?.email}.</p>
+          <div className="flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+            <p className="text-sm text-slate-600 [overflow-wrap:anywhere]">Réponse envoyée à {user?.email}.</p>
             <Button type="submit" loading={sending} disabled={!subjectOk || !messageOk}>
               <Send className="size-4" /> Envoyer
             </Button>
           </div>
         </form>
       </Card>
-    </>
+    </div>
   );
 }

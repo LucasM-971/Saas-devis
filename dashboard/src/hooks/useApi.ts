@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, userMessage } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
+import { toast } from '@/lib/toast';
 
 type State<T> = { data: T | null; loading: boolean; error: string | null; refetch: () => void };
 
@@ -17,7 +18,7 @@ export function useApi<T>(path: string): State<T> {
     api
       .get<T>(path)
       .then(setData)
-      .catch((e: unknown) => setError(userMessage(e)))
+      .catch((e: unknown) => { const message = userMessage(e); setError(message); toast.error(message); })
       .finally(() => setLoading(false));
     // activeCompanyId : recharge quand on change d'entreprise (en-tête X-Company-Id).
     void activeCompanyId;

@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, X, MapPin } from 'lucide-react';
 import { ZoneMap, type Granularity } from '@/components/ZoneMap';
 import { PlacePicker, type Place } from '@/components/PlacePicker';
+import { ErrorState, LoadingState } from '@/components/AsyncStates';
 import { Button } from '@/components/ui/Button';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
@@ -28,13 +29,15 @@ export type ZoneActions = {
 };
 
 export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNode }) {
-  const { data: apiZones, loading, error } = useApi<Zone[]>('/api/v1/zones');
+  const { data: apiZones, loading, error, refetch } = useApi<Zone[]>('/api/v1/zones');
   const [places, setPlaces] = useState<Place[]>([]);
   const [level, setLevel] = useState<Granularity>('departement');
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const setSaveError = (msg: string) => { toast.error(msg); };
+  const setSaveError = (msg: string) => {
+    toast.error(msg);
+  };
 
   useEffect(() => {
     if (!apiZones) return;
@@ -104,7 +107,11 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
       .catch(() => [] as Hit[]);
     const c = hits[0];
     if (!c) return;
-    togglePlace({ type: 'commune', code: c.code, label: `${c.nom} (${c.departement?.code ?? ''})` });
+    togglePlace({
+      type: 'commune',
+      code: c.code,
+      label: `${c.nom} (${c.departement?.code ?? ''})`,
+    });
   };
 
   const removePlace = (p: Place) => {
@@ -112,36 +119,69 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
     touch();
   };
 
-  // Réglages : la grille au-dessus affiche déjà l'état d'erreur. Onboarding : on garde les
-  // boutons pour que « Plus tard » reste possible.
   if (loading || error) {
-    if (!actions) return null;
     return (
       <>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            Impossible de charger votre zone. Vous pourrez la définir plus tard dans les réglages.
-          </p>
+        {loading ? (
+          <LoadingState label="Chargement des zones…" />
+        ) : (
+          <ErrorState message={error} onRetry={refetch} />
         )}
-        {actions({ save: async () => false, saving: false, dirty: false, empty: true })}
+        {actions?.({ save: async () => false, saving: false, dirty: false, empty: true })}
       </>
     );
   }
 
   const empty = places.length === 0;
-
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">
-          {level === 'commune'
-            ? 'Les limites des villes s’affichent sur la carte : cliquez sur une ville pour la sélectionner ou la retirer.'
-            : 'Cliquez sur la carte pour sélectionner un lieu, cliquez à nouveau pour le retirer.'}
-        </p>
+      <div className="mb-4">
+        <div className="mb-2 flex items-center justify-between gap-2 text-sm">
+          <p className="font-medium text-slate-900">Ajouter un lieu</p>
+          <span role="status" className="text-xs text-slate-600 tabular-nums">
+            {empty
+              ? 'Aucun lieu sélectionné'
+              : places.length === 1
+                ? '1 lieu sélectionné'
+                : places.length + ' lieux sélectionnés'}
+          </span>
+        </div>
+        <PlacePicker onPick={addPlace} />
+        {empty ? (
+          <p className="mt-2 text-xs leading-5 text-amber-800">
+            Sans zone, le chat ne peut pas chiffrer les demandes.
+          </p>
+        ) : (
+          <ul
+            className="mt-3 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto"
+            aria-label="Lieux couverts"
+          >
+            {places.map((p) => (
+              <li
+                key={p.type + '-' + p.code}
+                className="bg-brand-50 text-brand-800 inline-flex max-w-full items-center gap-1.5 rounded-lg pl-2.5 text-sm font-medium"
+              >
+                <MapPin aria-hidden className="size-3.5 shrink-0" />
+                <span className="[overflow-wrap:anywhere]">{p.label}</span>
+                <button
+                  type="button"
+                  aria-label={`Retirer ${p.label}`}
+                  onClick={() => removePlace(p)}
+                  className="text-brand-600 hover:bg-brand-100 hover:text-danger grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:-outline-offset-2"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <p className="text-sm font-medium text-slate-900">Sélection sur la carte</p>
         <div
-          role="radiogroup"
-          aria-label="Ce que sélectionne un clic"
-          className="inline-flex rounded-lg bg-slate-100 p-1 text-sm"
+          role="group"
+          aria-label="Type de lieu sur la carte"
+          className="grid w-full grid-cols-[1fr_auto_1fr] rounded-lg bg-slate-100 p-1 text-xs min-[500px]:w-auto min-[500px]:text-sm"
         >
           {(
             [
@@ -151,68 +191,45 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
             ] as const
           ).map(([value, label]) => (
             <button
-              key={value}
               type="button"
-              role="radio"
-              aria-checked={level === value}
+              key={value}
+              aria-pressed={level === value}
               onClick={() => setLevel(value)}
-              className={`rounded-md px-3 py-1.5 font-medium focus-visible:outline-2 focus-visible:outline-brand-500 ${
-                level === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-              }`}
+              className={`min-h-9 cursor-pointer rounded-md px-2 font-medium transition-colors sm:px-3 ${level === value ? 'text-brand-700 bg-white shadow-sm' : 'hover:text-brand-700 text-slate-600'}`}
             >
               {label}
             </button>
           ))}
         </div>
       </div>
-
-      <ZoneMap places={places} level={level} onPick={(lat, lng) => void pickAt(lat, lng)} onPickPlace={togglePlace} />
-
-      <div className="mt-5 border-t border-slate-200 pt-4">
-        <p className="mb-2 text-sm font-medium text-slate-700">
-          Ou ajouter une ville, un département, une région, un pays ou un code postal
-        </p>
-        <PlacePicker onPick={addPlace} />
-
-        {places.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Lieux couverts">
-            {places.map((p) => (
-              <li
-                key={`${p.type}-${p.code}`}
-                className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 py-0.5 pl-2 pr-0.5 text-sm tabular-nums text-slate-700"
-              >
-                {p.label}
-                <button
-                  type="button"
-                  aria-label={`Retirer ${p.label}`}
-                  onClick={() => removePlace(p)}
-                  className="grid size-6 place-items-center rounded text-slate-400 hover:bg-slate-200 hover:text-danger focus-visible:outline-2 focus-visible:outline-brand-500"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+      <p className="mb-2 text-xs leading-5 text-slate-600">
+        Touchez un lieu pour l’ajouter ou le retirer.
+      </p>
+      <div
+        className={
+          actions ? 'isolate [&>div]:h-[clamp(210px,32dvh,320px)]' : 'isolate max-sm:[&>div]:h-72'
+        }
+      >
+        <ZoneMap
+          places={places}
+          level={level}
+          onPick={(lat, lng) => void pickAt(lat, lng)}
+          onPickPlace={togglePlace}
+        />
       </div>
 
-      {empty && (
-        <p className="mt-4 text-sm text-amber-700">
-          Aucune zone : le chat ne pourra chiffrer aucune demande.
-        </p>
-      )}
-
       {actions ? (
-        <>
-          {actions({ save, saving, dirty, empty })}
-        </>
+        <>{actions({ save, saving, dirty, empty })}</>
       ) : (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
           <Button onClick={() => void save()} loading={saving} disabled={!dirty && !saving}>
             Enregistrer
           </Button>
           {saved && (
-            <span className="inline-flex items-center gap-1.5 text-sm text-emerald-700" role="status">
+            <span
+              className="inline-flex items-center gap-1.5 text-sm text-emerald-700"
+              role="status"
+            >
               <Check className="size-4" aria-hidden="true" />
               Enregistré
             </span>
