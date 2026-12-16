@@ -40,6 +40,31 @@ services:
       interval: 10s
       retries: 6
 
+  reponses-devis:
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "scripts.reponses_devis"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    build: ./backend
+    profiles: [reponses]
+    environment:
+      DATABASE_URL: mysql+pymysql://devis:devis@db:3306/devis_ai
+    env_file:
+      - ./backend/.env.replies.local
+
+  relances-devis:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: mysql+pymysql://devis:devis@db:3306/devis_ai
+    depends_on:
+      backend:
+        condition: service_healthy
+    entrypoint: ['/bin/sh', '-c', 'while true; do python -m scripts.relancer_devis || echo "relances devis KO"; sleep 86400; done']
+
   # Démo désactivée. Aucun initialiseur dans le réseau de développement.
   dashboard:
     image: node:22-alpine

@@ -9,7 +9,7 @@ export default function Zone() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Zone d’intervention" />
-      <Card key={companyKey}>
+      <Card data-tour="zone-editor" key={companyKey}>
         <ZoneEditor />
       </Card>
     </div>

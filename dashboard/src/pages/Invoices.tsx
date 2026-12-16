@@ -145,7 +145,7 @@ export default function Invoices() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="invoice-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={FilePenLine} label="CA signé" hint="Devis acceptés" value={formatCurrency(summary.signed)} onClick={() => setStatsMetric(0)} />
         <StatCard
           icon={Receipt}
@@ -181,7 +181,7 @@ export default function Invoices() {
 
       <Treasury invoices={invoices} onMore={() => setStatsMetric(4)} />
 
-      <Card className="mt-6" padded={false}>
+      <Card data-tour="invoices-list" className="mt-6" padded={false}>
         {allRows.length === 0 ? (
             <EmptyState
               icon={Receipt}
@@ -708,7 +708,7 @@ function Treasury({ invoices, onMore }: { invoices: Invoice[]; onMore: () => voi
 
   return (
     <Card className="mt-4 grid divide-y divide-slate-200 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:divide-x md:divide-y-0" padded={false}>
-      <section className="min-w-0 p-4 sm:p-5">
+      <section data-tour="invoice-age" className="min-w-0 p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Reste à encaisser par ancienneté</h2>
         <p className="mt-1 text-xs text-slate-500">
           Délai moyen de paiement · {delay == null ? '—' : `${delay} jour${delay > 1 ? 's' : ''}`}
@@ -730,7 +730,7 @@ function Treasury({ invoices, onMore }: { invoices: Invoice[]; onMore: () => voi
           ))}
         </dl>
       </section>
-      <section className="min-w-0 p-4 sm:p-5">
+      <section data-tour="invoice-history" className="min-w-0 p-4 sm:p-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Encaissements sur 12 mois</h2>

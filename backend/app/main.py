@@ -19,6 +19,7 @@ from app.api.v1 import (
     onboarding,
     pricing,
     public_quotes,
+    push,
     quote_templates,
     quotes,
     recurring_invoices,
@@ -98,6 +99,7 @@ app.include_router(companies.router)
 app.include_router(billing.router)
 app.include_router(quotes.router)
 app.include_router(public_quotes.router)
+app.include_router(push.router)
 app.include_router(invoices.router)
 app.include_router(recurring_invoices.router)
 app.include_router(invoice_payments_online.router)

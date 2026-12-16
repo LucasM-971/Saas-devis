@@ -8,7 +8,9 @@ export default function Catalog() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Catalogue" />
-      <CatalogSection key={companyKey} />
+      <div data-tour="catalog-form">
+        <CatalogSection key={companyKey} />
+      </div>
     </div>
   );
 }

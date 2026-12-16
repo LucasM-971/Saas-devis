@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Download, Link2, Plus, Send, Trash2 } from '@/lib/icons';
+import { QuoteReplies } from './QuoteReplies';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -33,6 +34,7 @@ const emptyLine = (): LineDraft => ({
 });
 
 type Props = {
+  showReplies?: boolean;
   open: boolean;
   quote: Quote | null; // null = création
   draft?: QuoteDraft | null; // pré-remplissage après import d'un fichier (création only)
@@ -47,7 +49,7 @@ function defaultValidity() {
   return d.toISOString().slice(0, 10);
 }
 
-export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSaved }: Props) {
+export function QuoteFormModal({ showReplies, open, quote, draft, onClose: closeDialog, onSaved }: Props) {
   const { activeMembership } = useAuth();
   // Objet entreprise complet (identité + mentions légales) transmis au PDF.
   const company: PdfCompany = activeMembership?.company ?? FALLBACK_COMPANY;
@@ -57,7 +59,8 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
   const { data: grille } = useApi<PriceItem[]>('/api/v1/pricing/items');
   const { data: template } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
-  const [tab, setTab] = useState<'edit' | 'preview' | 'chat'>('edit');
+  const hasThread = quote?.emailStatus === 'sent' || !!quote?.emailReplyCount;
+  const [tab, setTab] = useState<'edit' | 'preview' | 'chat' | 'replies'>('edit');
   const [issuedLink, setSharedLink] = useState<{
     quoteId: string;
     url: string;
@@ -97,7 +100,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
   // Initialise le formulaire : devis édité, sinon brouillon importé, sinon vide.
   useEffect(() => {
     if (!open) return;
-    setTab('edit');
+    setTab(showReplies && quote?.emailReplyCount ? 'replies' : 'edit');
     setShowErrors(false);
     // En création, un brouillon importé sert de source de pré-remplissage.
     const src = quote ?? (draft && !quote ? draft : null);
@@ -123,7 +126,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           }))
         : [emptyLine()],
     );
-  }, [open, quote, draft, activeMembership]);
+  }, [open, quote, draft, activeMembership, showReplies]);
 
   const parsed = useMemo(
     () =>
@@ -450,7 +453,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
       title={
         quote ? `Devis ${quote.reference}` : draft ? 'Devis importé — à vérifier' : 'Nouveau devis'
       }
-      footer={footer}
+      footer={tab === 'replies' ? undefined : footer}
     >
       {sharedLink && (
         <div className="mb-4 grid gap-2 rounded-lg border border-slate-200 p-3">
@@ -468,11 +471,12 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
         </div>
       )}
       {/* Onglets */}
-      <div className="mb-3 flex gap-1 rounded-lg bg-slate-100 p-1">
+      <div className={cn("mb-3 flex gap-1 rounded-lg bg-slate-100 p-1", hasThread && "max-sm:grid max-sm:grid-cols-2")}>
         {(['edit', 'preview', 'chat'] as const).map((id) => (
           <button
             key={id}
             type="button"
+            aria-pressed={tab === id}
             onClick={() => setTab(id)}
             className={cn(
               'flex-1 rounded-md py-1 text-sm font-medium transition-colors',
@@ -484,9 +488,22 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             {id === 'edit' ? 'Modifier' : id === 'preview' ? 'Aperçu PDF' : 'Conversation'}
           </button>
         ))}
+        {hasThread && (
+          <button type="button" aria-pressed={tab === 'replies'} onClick={() => setTab('replies')}
+            className="min-h-9 flex-1 rounded-md py-1 text-sm font-medium text-brand-700 hover:text-brand-800 aria-pressed:bg-white aria-pressed:shadow-sm">
+            Échanges{quote?.emailReplyCount ? ` (${quote.emailReplyCount})` : ''}
+          </button>
+        )}
       </div>
 
-      {tab === 'edit' ? (
+      {tab === 'replies' && quote ? (
+        <QuoteReplies
+          key={quote.id}
+          id={quote.id}
+          recipient={activeMembership?.role === 'viewer' ? undefined : quote.clientEmail}
+          reference={quote.reference}
+        />
+      ) : tab === 'edit' ? (
         <div className="grid grid-cols-1 items-start gap-x-4 gap-y-2.5 sm:grid-cols-2 [&>*]:min-w-0">
           {draft && !quote && (
             <div

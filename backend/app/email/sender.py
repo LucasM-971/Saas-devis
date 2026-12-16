@@ -58,6 +58,7 @@ def send_email(
     html: str,
     attachments: list[Attachment] | None = None,
     reply_to: str | None = None,
+    in_reply_to: str | None = None,
 ) -> None:
     to = _header_value(to)
     subject = _header_value(subject)
@@ -78,6 +79,9 @@ def send_email(
     message["Date"] = formatdate(usegmt=True)
     sender_domain = parseaddr(settings.email_from)[1].rpartition("@")[2] or None
     message["Message-ID"] = make_msgid(domain=sender_domain)
+    if in_reply_to:
+        message["In-Reply-To"] = _header_value(in_reply_to)
+        message["References"] = _header_value(in_reply_to)
     if reply_to:
         message["Reply-To"] = reply_to
     body = MIMEMultipart("alternative")

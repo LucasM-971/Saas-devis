@@ -84,7 +84,7 @@ export default function Leads() {
     <>
       <PageHeader title="Prospects" />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="leads-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={Users} tone="brand" label="Total prospects" value={String(stats.total)} />
         <StatCard icon={Inbox} tone="amber" label="À traiter" value={String(stats.aTraiter)} />
         <StatCard
@@ -109,7 +109,7 @@ export default function Leads() {
             placeholder="Rechercher un nom ou un email…"
             className="sm:max-w-sm sm:flex-1"
           />
-          <FilterPills
+          <FilterPills tour="leads-filter"
             label="Filtrer les prospects"
             title="Statut"
             value={filter}

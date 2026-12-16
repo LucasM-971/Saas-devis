@@ -59,6 +59,7 @@ class QuoteOut(BaseModel):
     clientEmail: str | None = None
     status: str
     # Résultat du dernier envoi e-mail : none / sent / failed (badge dashboard).
+    emailReplyCount: int = 0
     emailStatus: str = "none"
     vatRate: float
     discountType: str | None = None

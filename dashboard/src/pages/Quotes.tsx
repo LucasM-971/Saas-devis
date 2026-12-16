@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Clock, FileText, Plus, X, Euro, MessageSquareText, TrendingUp, Upload } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
+import { ReplyCount } from '@/components/ReplyCount';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
 import { SearchInput } from '@/components/SearchInput';
@@ -146,7 +147,7 @@ export default function Quotes() {
               className="hidden"
               onChange={onImportFile}
             />
-            <Button
+            <Button data-tour="quote-import"
               size="sm"
               variant="secondary"
               onClick={() => fileRef.current?.click()}
@@ -164,7 +165,7 @@ export default function Quotes() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="quotes-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           icon={FileText}
           tone="brand"
@@ -214,7 +215,7 @@ export default function Quotes() {
             placeholder="Rechercher une référence ou un client…"
             className="sm:max-w-sm sm:flex-1"
           />
-          <FilterPills
+          <FilterPills tour="quotes-filter"
             label="Filtrer par statut"
             title="Statut"
             value={filter}
@@ -301,6 +302,7 @@ export default function Quotes() {
                           >
                             {quote.clientName || quote.reference}
                           </button>
+                          <ReplyCount count={quote.emailReplyCount} />
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 sm:hidden">
                             <StatusBadge status={quote.status} />
                             {quote.reference}

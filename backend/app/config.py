@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Ollama tourne sur l'hôte : depuis Docker, il est joignable via host.docker.internal.
     ollama_url: str = "http://host.docker.internal:11434"
     ollama_model: str = "qwen2.5:7b"
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_contact: str = "mailto:contact@quottra.fr"
+    resend_webhook_secret: str = ""
     frontend_url: str = "http://localhost:5173"
     # Compte de démonstration public (identifiants affichés sur la landing) :
     # lecture seule côté serveur et jamais bloqué par les échecs de connexion.

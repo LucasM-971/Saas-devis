@@ -217,7 +217,7 @@ function KnowledgeTab({
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] [&>*]:min-w-0">
       {/* Colonne gauche : test du chat, toujours visible pendant l'édition */}
-      <Card
+      <Card data-tour="chat-test"
         padded={false}
         className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100vh-15rem)] lg:min-h-[32rem]"
       >
@@ -253,7 +253,7 @@ function KnowledgeTab({
       {/* Colonne droite : contenu de la base */}
       <div className="flex flex-col gap-6">
         {isEmpty && (
-          <Card>
+          <Card data-tour="chat-knowledge">
             <div className="flex items-start gap-3">
               <SectionIcon icon={Layers} />
               <div className="flex flex-1 flex-col gap-3">

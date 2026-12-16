@@ -254,7 +254,7 @@ export function PlanManager() {
       </div>
 
       {/* Mobile : offres empilées ; ≥ md : 3 colonnes de largeur égale. */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 [&>*]:min-w-0">
+      <div data-tour="plan-options" className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4 [&>*]:min-w-0">
         {PLANS.map((p, index) => {
           const isCurrent = p.id === current.id && (!firstSubscription || p.id === 'gratuit');
           const upgrade = index > currentIndex;

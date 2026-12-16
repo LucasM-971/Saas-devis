@@ -25,7 +25,12 @@ export type User = {
 
 export type Plan = 'gratuit' | 'essentiel' | 'pro';
 
+export type QuoteReminderStep = { days: number; subject: string; message: string };
+
 export type Company = {
+  quoteReplyTracking?: boolean;
+  quoteReminders?: boolean;
+  quoteReminderSteps?: QuoteReminderStep[];
   id: string;
   publicId?: string; // identifiant public (UUID) — lien de chat partageable & widget
   name: string;

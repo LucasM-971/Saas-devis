@@ -72,6 +72,21 @@ services:
 
   # Relances automatiques des factures en retard, une fois par jour.
   # Attend que le backend soit sain : les migrations sont alors appliquées.
+  reponses-devis:
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "scripts.reponses_devis"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    image: ${BACKEND_IMAGE:-quotra-backend:local}
+    profiles: [reponses]
+    environment:
+      ENVIRONMENT: prod
+      SERVICE_ROLE: relances
+    env_file:
+      - ./backend/.env.relances.prod
+      - ./backend/.env.replies.prod
+
   relances:
     image: ${BACKEND_IMAGE:-quotra-backend:local}
     restart: unless-stopped
@@ -81,7 +96,7 @@ services:
       SERVICE_ROLE: relances
       EMAIL_MODE: smtp
     entrypoint:
-      ['/bin/sh', '-c', 'while true; do python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.factures_recurrentes || echo "recurrentes KO"; python -m scripts.relancer_factures || echo "relances KO"; sleep 86400; done']
+      ['/bin/sh', '-c', 'while true; do python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.factures_recurrentes || echo "recurrentes KO"; python -m scripts.relancer_factures || echo "relances KO"; python -m scripts.relancer_devis || echo "relances devis KO"; sleep 86400; done']
     depends_on:
       backend:
         condition: service_healthy
