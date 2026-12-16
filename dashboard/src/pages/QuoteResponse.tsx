@@ -151,32 +151,32 @@ function QuoteResponseForm({ token }: { token: string }) {
   return (
     <Shell>
       <p className="text-sm font-medium text-brand-600">{quote.companyName}</p>
-      <h1 className="mt-1 text-xl font-semibold text-slate-900">Devis {quote.reference}</h1>
+      <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Devis {quote.reference}</h1>
 
-      <table className="mt-6 w-full text-sm">
+      <table className="mt-6 w-full overflow-hidden rounded-xl text-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-left text-slate-500">
-            <th className="py-2 font-medium">Prestation</th>
-            <th className="py-2 text-right font-medium">Qté</th>
-            <th className="py-2 text-right font-medium">Total HT</th>
+          <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-600">
+            <th className="px-3 py-3 font-medium">Prestation</th>
+            <th className="px-2 py-3 text-right font-medium whitespace-nowrap">Qté</th>
+            <th className="px-2 py-3 text-right font-medium whitespace-nowrap">Total HT</th>
           </tr>
         </thead>
         <tbody>
           {quote.lines.map((l, i) => (
             <tr key={i} className="border-b border-slate-100">
-              <td className="py-2 text-slate-800">{l.label}</td>
-              <td className="py-2 text-right tabular-nums text-slate-600">{l.quantity}</td>
-              <td className="py-2 text-right tabular-nums text-slate-800">{formatCurrency(l.total)}</td>
+              <td className="px-3 py-3 text-slate-800">{l.label}</td>
+              <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-slate-600">{l.quantity}</td>
+              <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-slate-800">{formatCurrency(l.total)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="mt-4 flex justify-between text-base font-semibold text-slate-900">
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-brand-50 px-3 py-3 font-semibold text-brand-800">
         <span>Total TTC</span>
-        <span className="tabular-nums">{formatCurrency(quote.total)}</span>
+        <span className="text-xl tracking-tight tabular-nums">{formatCurrency(quote.total)}</span>
       </div>
       {quote.validUntil && (
-        <p className="mt-1 text-xs text-slate-500">Valable jusqu'au {formatDate(quote.validUntil)}</p>
+        <p className="mt-2 text-xs text-slate-600">Valable jusqu'au {formatDate(quote.validUntil)}</p>
       )}
       {quote.hasPdf && quote.state === 'pending' && (
         <Button className="mt-4" variant="secondary" disabled={busy}
@@ -185,7 +185,7 @@ function QuoteResponseForm({ token }: { token: string }) {
         </Button>
       )}
       {access.emailCodeAvailable && quote.state === 'pending' && (
-        <Button className="mt-4 ml-2" variant="ghost" disabled={busy} onClick={() => {
+        <Button className="mt-4 sm:ml-2" variant="ghost" disabled={busy} onClick={() => {
           setQuote(null);
           setCode('');
           setCodeSent(false);
@@ -245,7 +245,7 @@ function QuoteResponseForm({ token }: { token: string }) {
               onChange={(e) => setAgreed(e.target.checked)}
               label={`Bon pour accord : j'accepte le devis ${quote.reference} d'un montant de ${formatCurrency(quote.total)} TTC et ses conditions.`}
             />
-            <div className="mt-4 flex flex-wrap gap-3">
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button disabled={!agreed} loading={busy} onClick={() => decide('accept')}>
                 Valider et accepter
               </Button>
@@ -279,7 +279,7 @@ function QuoteResponseForm({ token }: { token: string }) {
             </div>
           </>
         )}
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
       </div>
     </Shell>
   );
@@ -287,8 +287,8 @@ function QuoteResponseForm({ token }: { token: string }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10">
-      <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <main className="grid min-h-dvh place-items-center bg-canvas px-3 py-5 sm:py-10">
+      <div className="w-full min-w-0 max-w-2xl rounded-3xl border border-slate-200 bg-white p-5 shadow-card [overflow-wrap:anywhere] sm:p-8">
         {children}
       </div>
     </main>
@@ -297,7 +297,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Result({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 text-sm text-slate-700">
+    <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">
       {icon}
       <p>{children}</p>
     </div>

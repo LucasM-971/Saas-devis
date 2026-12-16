@@ -9,7 +9,9 @@ import { toast } from '@/lib/toast';
 export function VerifyEmailBanner() {
   const { user, refreshSession } = useAuth();
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
-  const setError = (msg: string) => { toast.error(msg); };
+  const setError = (msg: string) => {
+    toast.error(msg);
+  };
   // Fermeture valable jusqu'au prochain rechargement de la page (pas de stockage).
   const [dismissed, setDismissed] = useState(false);
   const unverified = user?.emailVerified === false;
@@ -50,10 +52,10 @@ export function VerifyEmailBanner() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 sm:px-6"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 max-sm:grid max-sm:grid-cols-[auto_1fr_auto] sm:px-6 max-sm:[&>:last-child]:col-start-3 max-sm:[&>:last-child]:row-start-1 max-sm:[&>:nth-child(3)]:col-start-2 max-sm:[&>:nth-child(3)]:justify-self-start"
     >
       <MailWarning className="size-4 shrink-0" aria-hidden="true" />
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 [overflow-wrap:anywhere] max-sm:text-xs">
         Confirmez votre adresse <strong>{user.email}</strong> pour envoyer vos devis et inviter
         votre équipe.
       </p>
@@ -68,7 +70,7 @@ export function VerifyEmailBanner() {
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="Fermer"
-        className="-mr-1 rounded p-1 text-amber-900/70 hover:bg-amber-100 hover:text-amber-900"
+        className="-mr-1 rounded-lg p-2 text-amber-900/70 hover:bg-amber-100 hover:text-amber-900"
       >
         <X className="size-4" aria-hidden="true" />
       </button>

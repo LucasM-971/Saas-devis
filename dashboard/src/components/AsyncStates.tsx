@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/Button';
 
 export function LoadingState({ label = 'Chargement…' }: { label?: string }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-16 text-slate-400">
-      <Loader2 className="size-6 animate-spin" />
+    <div role="status" className="flex flex-col items-center gap-3 py-16 text-slate-600">
+      <Loader2 className="text-brand-500 size-6 motion-safe:animate-spin" />
       <p className="text-sm">{label}</p>
     </div>
   );
@@ -20,8 +20,8 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-16 text-center">
-      <span className="grid size-12 place-items-center rounded-full bg-danger-wash text-rose-500">
+    <div role="alert" className="flex flex-col items-center gap-3 py-16 text-center">
+      <span className="bg-danger-wash grid size-12 place-items-center rounded-full text-rose-500">
         <WifiOff className="size-6" />
       </span>
       <div>

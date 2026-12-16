@@ -226,7 +226,7 @@ const btnSecondary = cn(
   btnBase,
   'border border-slate-200 bg-surface text-slate-700 hover:bg-slate-50 active:bg-slate-100',
 );
-const btnDark = cn(btnBase, 'bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-950');
+const btnDark = cn(btnBase, 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800');
 const btnSize = 'h-12 px-6 text-base md:h-11 xl:h-10';
 
 const container = 'mx-auto w-full max-w-6xl px-5 sm:px-6';
@@ -241,16 +241,35 @@ function Header() {
   const [hidden, setHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const lastScrollY = useRef(0);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [section, setSection] = useState('');
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [menuOpen]);
 
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
       setScrolled(y > 8);
+      const current = NAV_LINKS.find(({ href }) => {
+        const bounds = document.querySelector(href)?.getBoundingClientRect();
+        return bounds && bounds.top <= 90 && bounds.bottom > 90;
+      });
+      setSection(current?.href ?? '');
       const goingDown = y > lastScrollY.current;
       setHidden(goingDown && y > 80);
       lastScrollY.current = y;
     };
 
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -261,7 +280,7 @@ function Header() {
     <div className="sticky top-0 z-40">
       <header
         className={cn(
-          'bg-canvas border-b transition-[border-color,transform] duration-300 ease-out motion-reduce:transition-none',
+          'bg-white border-b focus-within:translate-y-0 transition-[border-color,transform] duration-300 ease-out motion-reduce:transition-none',
           scrolled ? 'border-slate-200' : 'border-transparent',
           isHidden && '-translate-y-full',
         )}
@@ -286,7 +305,8 @@ function Header() {
                 key={link.href}
                 href={link.href}
                 onClick={(e) => scrollToSection(e, link.href)}
-                className="rounded-md px-3 py-2 text-sm text-slate-600 transition-colors hover:text-slate-900"
+                aria-current={section === link.href ? 'location' : undefined}
+                className="rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 aria-[current=location]:bg-brand-50 aria-[current=location]:text-brand-700"
               >
                 {link.label}
               </a>
@@ -318,6 +338,8 @@ function Header() {
             className="flex size-11 items-center justify-center justify-self-end rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200 disabled:opacity-50 md:hidden"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            ref={menuButton}
+            aria-controls={menuOpen ? 'landing-menu' : undefined}
             aria-expanded={menuOpen}
           >
             {menuOpen ? (
@@ -329,7 +351,7 @@ function Header() {
         </div>
 
         {menuOpen && (
-          <div className="lp-drop bg-canvas border-t border-slate-200 md:hidden">
+          <div id="landing-menu" className="lp-drop max-h-[calc(100dvh-4rem)] overflow-auto border-t border-slate-200 bg-white md:hidden">
             <nav className="flex flex-col px-5 pt-2 pb-5" aria-label="Sections">
               {NAV_LINKS.map((link) => (
                 <a
@@ -339,7 +361,8 @@ function Header() {
                     setMenuOpen(false);
                     scrollToSection(e, link.href);
                   }}
-                  className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900"
+                  aria-current={section === link.href ? 'location' : undefined}
+                  className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900 aria-[current=location]:font-semibold aria-[current=location]:text-brand-700"
                 >
                   {link.label}
                 </a>
@@ -1011,9 +1034,9 @@ function Pricing() {
                 aria-pressed={interval === option}
                 onClick={() => setInterval(option)}
                 className={cn(
-                  'rounded-md px-4 py-2 text-sm font-medium',
+                  'rounded-lg px-4 py-2.5 text-sm font-medium transition-colors',
                   interval === option
-                    ? 'bg-slate-900 text-white'
+                    ? 'bg-brand-600 text-white'
                     : 'text-slate-600 hover:bg-slate-100',
                 )}
               >
@@ -1031,11 +1054,11 @@ function Pricing() {
               <div
                 key={plan.id}
                 className={cn(
-                  'rounded-card bg-surface flex min-w-0 flex-col border p-6 lg:p-7',
-                  plan.featured ? 'border-slate-900' : 'border-slate-200',
+                  'rounded-2xl bg-surface flex min-w-0 flex-col border p-5 shadow-card lg:p-7',
+                  plan.featured ? 'border-brand-500 ring-1 ring-brand-500' : 'border-slate-200',
                 )}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <h3 className="text-2xl font-medium tracking-tight text-slate-900">
                     {plan.name}
                   </h3>
@@ -1048,7 +1071,7 @@ function Pricing() {
                 <p className="mt-1 min-h-10 text-sm text-slate-600">{plan.tagline}</p>
 
                 <div className="mt-6">
-                  <p className="flex items-baseline gap-x-2">
+                  <p className="flex flex-wrap items-baseline gap-x-2">
                     {!free && interval === 'yearly' && (
                       <s className="text-sm text-slate-500 tabular-nums">
                         <span className="sr-only">Tarif mensuel : </span>

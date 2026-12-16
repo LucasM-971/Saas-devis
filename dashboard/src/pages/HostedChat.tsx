@@ -76,16 +76,17 @@ export default function HostedChat() {
 
   if (state.status === 'loading') {
     return (
-      <div className="grid min-h-dvh place-items-center bg-slate-100 text-slate-400">
-        <Loader2 className="size-6 animate-spin" />
+      <div className="grid min-h-dvh place-items-center bg-canvas text-brand-600">
+        <Loader2 role="status" aria-label="Chargement de l’assistant" className="size-6 animate-spin" />
       </div>
     );
   }
 
   if (state.status === 'error') {
     return (
-      <div className="grid min-h-dvh place-items-center bg-slate-100 px-6 text-center">
-        <div>
+      <div className="grid min-h-dvh place-items-center bg-canvas px-6 text-center">
+        <div role="alert" className="max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-card">
+          <Bot className="mx-auto mb-4 size-8 text-slate-500" />
           <p className="text-lg font-semibold text-slate-800">Assistant indisponible</p>
           <p className="mt-1 text-sm text-slate-500">Ce lien n'est pas valide ou l'entreprise n'a pas encore publié son assistant.</p>
         </div>
@@ -143,26 +144,27 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
 
 
   return (
-    <div style={accentStyle(primaryColor)} className="grid min-h-dvh place-items-center bg-slate-100 p-0 sm:p-6">
-      <div className="flex h-dvh w-full flex-col overflow-hidden bg-white shadow-xl sm:h-[min(720px,90dvh)] sm:max-w-lg sm:rounded-2xl sm:border sm:border-slate-200">
+    <div style={accentStyle(primaryColor)} className="grid min-h-dvh place-items-center bg-canvas p-0 sm:p-6">
+      <div className="flex h-dvh w-full flex-col overflow-hidden bg-white shadow-pop sm:h-[min(840px,92dvh)] sm:max-w-xl sm:rounded-3xl sm:border sm:border-slate-200">
         {/* En-tête */}
-        <div className="flex items-center justify-between bg-[var(--chat-accent)] px-4 py-3 text-white">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-full bg-white/20">
+        <div className="flex items-center justify-between gap-2 bg-[var(--chat-accent)] px-4 py-3 text-white">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20">
               <Bot className="size-5" />
             </span>
             <div>
-              <p className="text-sm font-semibold leading-none">{cfg.companyName}</p>
-              <p className="mt-0.5 text-xs text-white/70">Assistant IA · répond instantanément</p>
+              <p className="text-base font-semibold leading-tight [overflow-wrap:anywhere]">{cfg.companyName}</p>
+              <p className="mt-1 text-xs text-white/95">Assistant IA · répond instantanément</p>
             </div>
           </div>
           <button
             onClick={() => {
               reset();
+              setCallbackForm(false);
               setInput('');
             }}
             title="Recommencer"
-            className="grid size-8 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/15 hover:text-white"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-white/95 transition-colors hover:bg-white/15 hover:text-white"
           >
             <RefreshCw className="size-4" />
           </button>
@@ -204,7 +206,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
           }
         />
 
-        <p className="bg-slate-50 px-4 py-2 text-center text-[11px] text-slate-400">
+        <p className="border-t border-slate-100 bg-slate-50 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere]">
           Vous échangez avec un assistant automatisé (IA). Vos réponses, dont vos coordonnées, sont
           transmises à {cfg.companyName}, responsable du traitement, pour établir votre devis, via
           Quottra (sous-traitant). Ne communiquez pas d'informations de santé.{' '}

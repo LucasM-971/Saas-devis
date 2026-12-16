@@ -12,8 +12,8 @@ import {
   Wand2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
-import { FilterPills } from '@/components/FilterPills';
-import type { Tab } from '@/components/Tabs';
+import { Pagination, usePagination } from '@/components/Pagination';
+import { Tabs, type Tab } from '@/components/Tabs';
 import { CustomActivityField } from '@/components/CustomActivityField';
 import { TradePicker } from '@/components/TradePicker';
 import { TwoFactorSettings } from '@/components/TwoFactorSettings';
@@ -62,15 +62,14 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Réglages" />
-      <FilterPills
-        tour="settings-tabs"
-        label="Section des réglages"
-        title="Section"
-        className="mb-4 sm:max-w-sm"
-        value={tab}
-        onChange={setTab}
-        options={TABS.map(({ id, label }) => ({ id, label }))}
-      />
+      <div data-tour="settings-tabs" role="group" aria-label="Section des réglages" className="mb-5">
+        <Tabs
+          tabs={TABS}
+          active={tab}
+          onChange={setTab}
+          className="max-sm:mx-0 max-sm:px-0 max-sm:[&_button]:flex-1 max-sm:[&_button]:justify-center max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs max-sm:[&_svg]:hidden"
+        />
+      </div>
 
       {tab === 'profil' && (
         <div className="flex flex-col gap-6">
@@ -142,7 +141,7 @@ function ProfileSection() {
 
   return (
     <Card>
-      <CardHeader title="Profil" subtitle="Vos informations personnelles." />
+      <CardHeader title="Informations personnelles" />
       <form onSubmit={handleSubmit(save)} className="flex flex-col gap-4" noValidate>
         <Field label="Nom complet" htmlFor="name" required error={errors.name?.message}>
           <Input id="name" invalid={!!errors.name} {...register('name')} />
@@ -261,36 +260,39 @@ export function CompanySection() {
 
   return (
     <Card>
-      <CardHeader title="Entreprise" subtitle="Informations affichées sur vos devis." />
+      <CardHeader title="Identité de l’entreprise" subtitle="Ces informations apparaissent sur vos devis." />
       <form onSubmit={handleSubmit(save)} className="flex flex-col gap-4" noValidate>
-        <Field label="Raison sociale" htmlFor="cname" required error={errors.name?.message}>
-          <Input id="cname" invalid={!!errors.name} {...register('name')} />
-        </Field>
-        <Field label="SIRET" htmlFor="siret" error={errors.siret?.message}>
-          <Input id="siret" invalid={!!errors.siret} {...register('siret')} />
-        </Field>
-        <Field label="Adresse" htmlFor="address" error={errors.address?.message}>
-          <Input id="address" {...register('address')} />
-        </Field>
-        <Field
-          label="TVA par défaut"
-          htmlFor="vat"
-          error={errors.defaultVatRate?.message}
-          hint="Ratio appliqué aux nouveaux devis (ex. 0.2 pour 20 %)."
-        >
-          <Input
-            id="vat"
-            type="number"
-            step="0.01"
-            invalid={!!errors.defaultVatRate}
-            {...register('defaultVatRate')}
-          />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Raison sociale" htmlFor="cname" required error={errors.name?.message}>
+            <Input id="cname" invalid={!!errors.name} {...register('name')} />
+          </Field>
+          <Field label="SIRET" htmlFor="siret" error={errors.siret?.message}>
+            <Input id="siret" invalid={!!errors.siret} {...register('siret')} />
+          </Field>
+          <Field label="Adresse" htmlFor="address" error={errors.address?.message}>
+            <Input id="address" {...register('address')} />
+          </Field>
+          <Field
+            label="TVA par défaut"
+            htmlFor="vat"
+            required
+            error={errors.defaultVatRate?.message}
+            hint="Ratio appliqué aux nouveaux devis (ex. 0.2 pour 20 %)."
+          >
+            <Input
+              id="vat"
+              type="number"
+              step="0.01"
+              invalid={!!errors.defaultVatRate}
+              {...register('defaultVatRate')}
+            />
+          </Field>
+        </div>
 
         {/* ── Mentions légales (obligatoires sur les devis en France) ──────── */}
         <div className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Mentions légales</p>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-1 text-sm text-slate-500">
             Informations obligatoires sur un devis. Elles apparaissent automatiquement sur vos
             PDF (personnalisables dans « Personnaliser le devis »).
           </p>
@@ -351,7 +353,7 @@ export function CompanySection() {
 
         <div className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Assurance décennale</p>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-1 text-sm text-slate-500">
             Obligatoire pour les métiers du bâtiment (loi n° 2014-344).
           </p>
         </div>
@@ -369,7 +371,7 @@ export function CompanySection() {
 
         <div className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Médiation de la consommation</p>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-1 text-sm text-slate-500">
             Obligatoire pour les devis aux particuliers (art. L612-1 du code de la consommation).
           </p>
         </div>
@@ -384,7 +386,7 @@ export function CompanySection() {
 
         <div className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Paiement des factures</p>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-1 text-sm text-slate-500">
             Ces réglages s’appliquent aux nouvelles factures.
             {canEditPayments ? ' Confirmez votre mot de passe pour les modifier.' : ' Seul le propriétaire peut les modifier.'}
           </p>
@@ -444,7 +446,7 @@ export function CompanySection() {
           <Input id="paymentInstructions" invalid={!!errors.paymentInstructions} {...register('paymentInstructions')} />
         </Field>
         {canEditPayments && (
-          <Field label="Mot de passe pour modifier les paiements" htmlFor="paymentPassword">
+          <Field label="Mot de passe pour modifier les paiements" htmlFor="paymentPassword" required>
             <Input id="paymentPassword" type="password" autoComplete="current-password"
               value={paymentPassword} onChange={(event) => setPaymentPassword(event.target.value)} />
           </Field>
@@ -475,6 +477,8 @@ export function CatalogSection() {
   const hasSelection = metiers.length > 0 || !!customActivity;
   const hasCustomChoice = draftChoices.includes('autre');
   const [items, setItems] = useState<CatalogItem[]>([]);
+  const [pageSize, setPageSize] = useState(10);
+  const pager = usePagination(items, pageSize);
   const [saved, setSaved] = useState(false);
   const setSaveError = (msg: string) => { toast.error(msg); };
   const [saving, setSaving] = useState(false);
@@ -527,6 +531,7 @@ export function CatalogSection() {
   };
   const addItem = () => {
     setItems((prev) => [...prev, { id: uid(), label: '', unit: 'unit', unitPrice: 0 }]);
+    pager.setPage(Math.ceil((items.length + 1) / pageSize));
     touch();
   };
   const removeItem = (id: string) => {
@@ -604,7 +609,8 @@ export function CatalogSection() {
     <Card padded={false}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Vos prix</h2>
+          <h2 className="text-base font-semibold text-slate-900">Prix des prestations</h2>
+          <p className="mt-1 text-sm text-slate-500">{items.length} prestation{items.length > 1 ? 's' : ''} · Tarifs hors taxes</p>
         </div>
         <button
           type="button"
@@ -625,8 +631,27 @@ export function CatalogSection() {
               {customActivity}
             </span>
           )}
-          <span className="px-1 text-brand-600 underline underline-offset-2">modifier</span>
+          <span className="px-1 font-medium text-brand-600">Modifier</span>
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-2 text-sm text-slate-600">
+            <label htmlFor="catalog-page-size">Afficher</label>
+            <Select
+              id="catalog-page-size"
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                pager.setPage(1);
+              }}
+              aria-label="Éléments par page"
+              className="w-24"
+            >
+              {[10, 50, 100].map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </Select>
+            <span>par page</span>
       </div>
 
       {items.length === 0 ? (
@@ -640,6 +665,7 @@ export function CatalogSection() {
           )}
         </div>
       ) : (
+        <>
         <div role="table" aria-label="Vos prix" className="px-5">
           <div
             role="row"
@@ -650,7 +676,7 @@ export function CatalogSection() {
             <span role="columnheader" className="text-right pr-7">Prix HT</span>
             <span role="columnheader" className="sr-only">Supprimer</span>
           </div>
-          {items.map((it) => (
+          {pager.pageItems.map((it) => (
             <div
               key={it.id}
               role="row"
@@ -705,21 +731,20 @@ export function CatalogSection() {
             </div>
           ))}
         </div>
+        <Pagination {...pager} onPageChange={pager.setPage} noun="éléments" />
+        </>
       )}
 
-      <div className="px-5 py-2">
-        <Button size="sm" variant="ghost" onClick={addItem}>
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-slate-200 bg-white px-4 py-3 sm:px-5">
+        <Button size="sm" variant="secondary" onClick={addItem}>
           <Plus className="size-4" aria-hidden="true" />
           Ajouter une ligne
         </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 px-5 py-4">
         <Button onClick={save} loading={saving} disabled={!dirty && !saving}>
           Enregistrer
         </Button>
         {saved && (
-          <span className="inline-flex items-center gap-1.5 text-sm text-emerald-700" role="status">
+          <span className="order-last inline-flex items-center gap-1.5 text-sm text-emerald-700 sm:order-none" role="status">
             <Check className="size-4" aria-hidden="true" />
             Enregistré
           </span>

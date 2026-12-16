@@ -6,7 +6,7 @@ export default function Catalog() {
   const { activeMembership } = useAuth();
   const companyKey = activeMembership?.company.id ?? 'none';
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <PageHeader title="Catalogue" />
       <CatalogSection key={companyKey} />
     </div>

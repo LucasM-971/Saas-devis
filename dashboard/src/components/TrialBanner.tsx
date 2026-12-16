@@ -28,8 +28,8 @@ export function TrialBanner() {
       role="status"
       className={
         expired
-          ? 'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-900 sm:px-6'
-          : 'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 sm:px-6'
+          ? 'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-900 max-sm:grid max-sm:grid-cols-[auto_1fr_auto] sm:px-6 max-sm:[&>:last-child]:col-start-3 max-sm:[&>:last-child]:row-start-1 max-sm:[&>:nth-child(3)]:col-start-2 max-sm:[&>:nth-child(3)]:justify-self-start'
+          : 'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 max-sm:grid max-sm:grid-cols-[auto_1fr_auto] sm:px-6 max-sm:[&>:last-child]:col-start-3 max-sm:[&>:last-child]:row-start-1 max-sm:[&>:nth-child(3)]:col-start-2 max-sm:[&>:nth-child(3)]:justify-self-start'
       }
     >
       {expired ? (
@@ -37,7 +37,7 @@ export function TrialBanner() {
       ) : (
         <Clock className="size-4 shrink-0" aria-hidden="true" />
       )}
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 [overflow-wrap:anywhere] max-sm:text-xs">
         {expired
           ? 'Votre essai gratuit est terminé : votre espace est en lecture seule et votre assistant en ligne est désactivé. Abonnez-vous pour reprendre là où vous en étiez.'
           : `Essai gratuit : ${daysLeft === 1 ? 'dernier jour' : `encore ${daysLeft} jours`}, sans carte bancaire.`}
@@ -54,7 +54,7 @@ export function TrialBanner() {
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="Fermer"
-        className={`-mr-1 rounded p-1 ${expired ? 'text-rose-900/70 hover:bg-rose-100 hover:text-rose-900' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-700'}`}
+        className={`-mr-1 rounded-lg p-2 ${expired ? 'text-rose-900/70 hover:bg-rose-100 hover:text-rose-900' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-700'}`}
       >
         <X className="size-4" aria-hidden="true" />
       </button>

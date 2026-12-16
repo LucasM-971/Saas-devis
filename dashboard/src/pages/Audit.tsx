@@ -47,7 +47,11 @@ export default function Audit() {
     setLoading(true);
     setError(null);
     loadPage(0)
-      .catch((e: unknown) => setError(userMessage(e)))
+      .catch((e: unknown) => {
+        const message = userMessage(e);
+        setError(message);
+        toast.error(message);
+      })
       .finally(() => setLoading(false));
   }, [loadPage]);
 
@@ -60,7 +64,8 @@ export default function Audit() {
     try {
       await loadPage(entries.length);
     } catch (e) {
-      setError(userMessage(e));
+      const message = userMessage(e);
+      toast.error(message);
     } finally {
       setLoadingMore(false);
     }
@@ -68,10 +73,8 @@ export default function Audit() {
 
   // Export CSV de tout le journal (pas seulement les pages chargées), filtres appliqués.
   const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
   const exportCsv = async () => {
     setExporting(true);
-    setExportError(null);
     const params = new URLSearchParams();
     if (type !== 'tous') params.set('type', type);
     if (search.trim()) params.set('q', search.trim());
@@ -83,7 +86,7 @@ export default function Audit() {
       );
       toast.success('Export CSV téléchargé');
     } catch (e) {
-      setExportError(userMessage(e));
+      toast.error(userMessage(e));
     } finally {
       setExporting(false);
     }
@@ -124,13 +127,15 @@ export default function Audit() {
           </Button>
         }
       />
-      {exportError && <p className="mb-4 text-sm text-rose-600">{exportError}</p>}
 
-      <div data-tour="audit-filters" className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        data-tour="audit-filters"
+        className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+      >
         <SearchInput
           value={search}
           onChange={setSearch}
-          placeholder="Rechercher…"
+          placeholder="Personne, action, document…"
           className="w-full sm:order-last sm:max-w-xs"
         />
         <FilterPills
@@ -147,7 +152,24 @@ export default function Audit() {
           <EmptyState
             icon={ScrollText}
             title="Aucune activité"
-            description="Aucun événement ne correspond à votre recherche."
+            description={
+              entries.length
+                ? 'Aucun événement ne correspond à ces filtres.'
+                : 'Les prochaines actions de votre équipe apparaîtront ici.'
+            }
+            action={
+              entries.length > 0 && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setType('tous');
+                    setSearch('');
+                  }}
+                >
+                  Effacer les filtres
+                </Button>
+              )
+            }
           />
         </Card>
       ) : (
@@ -174,11 +196,20 @@ export default function Audit() {
                       >
                         <Icon className="size-4" />
                       </span>
-                      <p className="text-sm text-slate-600">
+                      <p className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere] text-slate-600">
                         <span className="font-medium text-slate-900">{entry.actor}</span>{' '}
                         {entry.action}{' '}
                         <span className="font-medium text-slate-700">{entry.target}</span>
                       </p>
+                      <time
+                        className="text-xs text-slate-500 tabular-nums"
+                        dateTime={entry.createdAt}
+                      >
+                        {new Date(entry.createdAt).toLocaleTimeString('fr-FR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </time>
                     </li>
                   );
                 })}

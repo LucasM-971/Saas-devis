@@ -21,8 +21,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
-import { FilterPills } from '@/components/FilterPills';
-import type { Tab } from '@/components/Tabs';
+import { Tabs, type Tab } from '@/components/Tabs';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Field } from '@/components/ui/Field';
@@ -41,7 +40,7 @@ import { widgetScriptUrl } from '@/lib/widget';
 // ─── Constantes ──────────────────────────────────────────────────────────────
 
 const PAGE_TABS: Tab[] = [
-  { id: 'knowledge', label: 'Base de connaissances', icon: BookOpen },
+  { id: 'knowledge', label: 'Réponses du chat', icon: BookOpen },
   { id: 'share', label: 'Partager & intégrer', icon: Share2 },
 ];
 
@@ -171,31 +170,21 @@ export default function ChatAI() {
 
   return (
     <>
-      <PageHeader
-        title="Chat AI"
-        subtitle="Ce que votre assistant répond à vos clients."
-        action={
-          <Button variant="secondary" onClick={() => setTab('share')}>
-            <Share2 className="size-4" /> Partager & intégrer
-          </Button>
-        }
-      />
-      <FilterPills
-        tour="chat-tabs"
-        label="Section du Chat AI"
-        title="Section"
-        className="mb-4 sm:max-w-sm"
-        value={tab}
-        onChange={setTab}
-        options={PAGE_TABS.map(({ id, label }) => ({ id, label }))}
-      />
+      <PageHeader title="Chat AI" subtitle={companyName} />
+      <div data-tour="chat-tabs" role="group" aria-label="Section du Chat AI" className="mb-5">
+        <Tabs
+          tabs={PAGE_TABS}
+          active={tab}
+          onChange={setTab}
+          className="max-sm:mx-0 max-sm:px-0 max-sm:[&_button]:flex-1 max-sm:[&_button]:justify-center max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs max-sm:[&_svg]:hidden"
+        />
+      </div>
       {loadState === 'loading' && (
         <p className="py-12 text-center text-sm text-slate-400">Chargement de votre assistant…</p>
       )}
       {loadState === 'error' && (
         <p className="text-danger py-12 text-center text-sm">
-          Impossible de charger la configuration de l'assistant. Vérifiez que l'API est démarrée
-          puis rechargez la page.
+          Impossible de charger votre assistant. <button type="button" className="font-medium underline" onClick={() => window.location.reload()}>Réessayer</button>
         </p>
       )}
       {loadState === 'ready' && tab === 'knowledge' && (
@@ -256,7 +245,7 @@ function KnowledgeTab({
             <SectionIcon icon={MessageSquare} size="lg" />
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Tester le chat</h2>
-              <p className="mt-0.5 text-sm text-slate-500">Essayez votre assistant.</p>
+
             </div>
           </div>
           <KnowledgeToolbar
@@ -753,7 +742,7 @@ function CopyRow({ value, mono }: { value: string; mono?: boolean }) {
   return (
     <div className="flex items-stretch gap-2">
       <pre
-        className={`flex-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 ${mono ? 'text-xs whitespace-pre' : 'text-sm break-all whitespace-pre-wrap'}`}
+        className={`min-w-0 flex-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 ${mono ? 'text-xs whitespace-pre' : 'text-sm break-all whitespace-pre-wrap'}`}
       >
         {value}
       </pre>
@@ -778,9 +767,9 @@ function ShareTab({ publicId }: { publicId?: string }) {
       {/* Étape 1 — lien partageable (sans site web) */}
       <Card padded={false}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">1</span>
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-600 tabular-nums">1</span>
           <div>
-            <h2 className="text-base font-medium text-slate-900">Lien à donner à vos clients</h2>
+            <h2 className="text-base font-semibold text-slate-900">Lien à donner à vos clients</h2>
             <p className="mt-0.5 text-sm text-slate-500">À envoyer par SMS, e-mail ou réseaux.</p>
           </div>
         </div>
@@ -800,9 +789,9 @@ function ShareTab({ publicId }: { publicId?: string }) {
       {/* Étape 2 — widget embarqué (site web) */}
       <Card padded={false}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-          <span className="mt-0.5 font-mono text-sm text-slate-400 tabular-nums">2</span>
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-600 tabular-nums">2</span>
           <div>
-            <h2 className="text-base font-medium text-slate-900">Widget sur votre site</h2>
+            <h2 className="text-base font-semibold text-slate-900">Widget sur votre site</h2>
             <p className="mt-0.5 text-sm text-slate-500">
               À coller sur votre site, avant{' '}
               <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">&lt;/body&gt;</code>.
