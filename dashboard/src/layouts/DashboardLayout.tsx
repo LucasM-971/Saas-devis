@@ -76,7 +76,7 @@ export default function DashboardLayout() {
     });
 
   return (
-    <div className="workspace flex h-full flex-col">
+    <div className="workspace flex h-full max-h-dvh flex-col overflow-hidden">
       <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Overlay mobile derrière la sidebar */}
         {sidebarOpen && (
@@ -106,7 +106,7 @@ export default function DashboardLayout() {
           <main
             data-tour="main"
             key={pathname}
-            className={`flex-1 ${noScroll ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}
+            className={`min-h-0 flex-1 overscroll-contain ${noScroll ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}
           >
             <div className="mx-auto max-w-[90rem]">
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}
