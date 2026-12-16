@@ -32,7 +32,8 @@ export function groupAuditByDay(entries: AuditEntry[], now: Date = new Date()): 
   const sorted = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const groups: AuditGroup[] = [];
   for (const entry of sorted) {
-    const key = entry.createdAt.slice(0, 10);
+    const d = new Date(entry.createdAt);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const last = groups[groups.length - 1];
     if (last?.key === key) last.entries.push(entry);
     else groups.push({ key, label: relativeDayLabel(entry.createdAt, now), entries: [entry] });
