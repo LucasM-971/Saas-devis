@@ -23,12 +23,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dispatch:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Lancer la CD sur la branche protégée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" == prod || "$BRANCH" == staging ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)
+          [[ "$head" == "$SHA" ]] || { echo "Branche déjà avancée, CD ignorée."; exit 0; }
+          gh workflow run CD --ref "$BRANCH" --repo "$GITHUB_REPOSITORY" -f sha="$SHA" -f branch="$BRANCH"
+
   verify:
     if: >-
-      (github.event_name == 'workflow_dispatch' &&
-       (github.ref == 'refs/heads/main' || github.ref == format('refs/heads/{0}', inputs.branch))) ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref == format('refs/heads/{0}', inputs.branch))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -186,6 +208,8 @@ jobs:
           API_URL: ${{ vars[needs.verify.outputs.branch == 'prod' && 'VITE_API_URL' || 'VITE_STAGING_API_URL'] }}
           GH_USER: ${{ github.actor }}
           GH_TOKEN: ${{ github.token }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          BRANCH: ${{ needs.verify.outputs.branch }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
@@ -213,6 +237,16 @@ jobs:
           rsync -arR -e "$rsync_shell" ./Caddyfile ./docker-compose.prod.yml \
             ./dashboard/dist/ ./widget/src/ ./backend/scripts/Dockerfile.backup ./backend/scripts/backup_mysql.sh \
             ./.github/scripts/deploy-release.sh "$target:$release/"
+          if [[ "$BRANCH" == prod ]]; then
+            [[ "$BACKUP_AGE_RECIPIENT" =~ ^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$ ]] \
+              || fail "Secret BACKUP_AGE_RECIPIENT absent ou invalide dans l'environnement production."
+            # La chaîne entre apostrophes est exécutée par bash sur le serveur.
+            # shellcheck disable=SC2016
+            printf -v backup_command 'bash -c %q _ %q %q' \
+              'file=$1; recipient=$2; test -f "$file"; sed -i "/^BACKUP_AGE_RECIPIENT=/d" "$file"; printf "BACKUP_AGE_RECIPIENT=%s\n" "$recipient" >> "$file"' \
+              "${DEPLOY_PATH%/}/backend/.env.backup.prod" "$BACKUP_AGE_RECIPIENT"
+            "${ssh_cmd[@]}" "$target" "$backup_command" < /dev/null
+          fi
           printf -v login_command 'docker login ghcr.io -u %q --password-stdin' "$GH_USER"
           printf '%s' "$GH_TOKEN" | "${ssh_cmd[@]}" "$target" "$login_command"
           # Le script est exécuté depuis un fichier du serveur, pas lu sur stdin : une commande

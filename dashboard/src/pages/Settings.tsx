@@ -3,14 +3,7 @@ import type { Company, PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  Bell,
-  Check,
-  Plus,
-  Trash2,
-  UserRound,
-  Wand2,
-} from 'lucide-react';
+import { Bell, Check, Plus, Trash2, UserRound, Wand2 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
 import { Tabs, type Tab } from '@/components/Tabs';
@@ -62,7 +55,12 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Réglages" />
-      <div data-tour="settings-tabs" role="group" aria-label="Section des réglages" className="mb-5">
+      <div
+        data-tour="settings-tabs"
+        role="group"
+        aria-label="Section des réglages"
+        className="mb-5"
+      >
         <Tabs
           tabs={TABS}
           active={tab}
@@ -88,7 +86,9 @@ export default function Settings() {
 function useSave(action: () => Promise<void>) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const setError = (msg: string) => { toast.error(msg); };
+  const setError = (msg: string) => {
+    toast.error(msg);
+  };
   const save = async () => {
     setSaved(false);
     setSaving(true);
@@ -224,12 +224,15 @@ export function CompanySection() {
       paymentLinkUrl: v.paymentLinkUrl ?? '',
       paymentInstructions: v.paymentInstructions ?? '',
     };
-    const paymentChanged = canEditPayments && Object.entries(paymentFields).some(([field, value]) => {
-      const current = company?.[field as keyof typeof paymentFields];
-      return Array.isArray(value)
-        ? [...value].sort().join(',') !== (Array.isArray(current) ? [...current].sort().join(',') : '')
-        : value.trim() !== (current ?? '');
-    });
+    const paymentChanged =
+      canEditPayments &&
+      Object.entries(paymentFields).some(([field, value]) => {
+        const current = company?.[field as keyof typeof paymentFields];
+        return Array.isArray(value)
+          ? [...value].sort().join(',') !==
+              (Array.isArray(current) ? [...current].sort().join(',') : '')
+          : value.trim() !== (current ?? '');
+      });
     if (paymentChanged && !paymentPassword) {
       throw new ApiError(10020, 422);
     }
@@ -260,7 +263,10 @@ export function CompanySection() {
 
   return (
     <Card>
-      <CardHeader title="Identité de l’entreprise" subtitle="Ces informations apparaissent sur vos devis." />
+      <CardHeader
+        title="Identité de l’entreprise"
+        subtitle="Ces informations apparaissent sur vos devis."
+      />
       <form onSubmit={handleSubmit(save)} className="flex flex-col gap-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Raison sociale" htmlFor="cname" required error={errors.name?.message}>
@@ -293,12 +299,16 @@ export function CompanySection() {
         <div className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Mentions légales</p>
           <p className="mt-1 text-sm text-slate-500">
-            Informations obligatoires sur un devis. Elles apparaissent automatiquement sur vos
-            PDF (personnalisables dans « Personnaliser le devis »).
+            Informations obligatoires sur un devis. Elles apparaissent automatiquement sur vos PDF
+            (personnalisables dans « Personnaliser le devis »).
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Forme juridique" htmlFor="legalForm" hint="Ex. SARL, SASU, auto-entrepreneur">
+          <Field
+            label="Forme juridique"
+            htmlFor="legalForm"
+            hint="Ex. SARL, SASU, auto-entrepreneur"
+          >
             <Input id="legalForm" placeholder="SASU" {...register('legalForm')} />
           </Field>
           <Field label="Capital social" htmlFor="shareCapital">
@@ -315,7 +325,11 @@ export function CompanySection() {
           </Field>
         </div>
         <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
-          <input type="checkbox" className="size-4 rounded accent-brand-600" {...register('vatExempt')} />
+          <input
+            type="checkbox"
+            className="accent-brand-600 size-4 rounded"
+            {...register('vatExempt')}
+          />
           <span className="text-sm text-slate-700">
             Franchise en base de TVA (auto-entrepreneur) — mention « TVA non applicable, art. 293 B
             du CGI »
@@ -324,28 +338,28 @@ export function CompanySection() {
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 rounded accent-brand-600"
+            className="accent-brand-600 mt-0.5 size-4 rounded"
             {...register('invoiceReminders')}
           />
           <span className="text-sm text-slate-700">
             Relancer automatiquement les factures en retard
             <span className="block text-xs text-slate-400">
-              E-mail de rappel au client avec la facture jointe, 3, 10 et 20 jours après
-              l'échéance. Seules les factures avec une échéance sont relancées.
+              E-mail de rappel au client avec la facture jointe, 3, 10 et 20 jours après l'échéance.
+              Seules les factures avec une échéance sont relancées.
             </span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 rounded accent-brand-600"
+            className="accent-brand-600 mt-0.5 size-4 rounded"
             {...register('reminderPenalties')}
           />
           <span className="text-sm text-slate-700">
             Chiffrer les pénalités de retard dans les relances
             <span className="block text-xs text-slate-400">
-              Montant des intérêts à ce jour (taux BCE + 10 points) et rappel de l'indemnité de
-              40 €. Ces pénalités s'appliquent aux clients professionnels : à activer si vous
+              Montant des intérêts à ce jour (taux BCE + 10 points) et rappel de l'indemnité de 40
+              €. Ces pénalités s'appliquent aux clients professionnels : à activer si vous
               travaillez surtout pour des entreprises.
             </span>
           </span>
@@ -362,10 +376,22 @@ export function CompanySection() {
             <Input id="insuranceName" placeholder="AXA France" {...register('insuranceName')} />
           </Field>
           <Field label="N° de contrat" htmlFor="insuranceContract">
-            <Input id="insuranceContract" placeholder="N° 123456789" {...register('insuranceContract')} />
+            <Input
+              id="insuranceContract"
+              placeholder="N° 123456789"
+              {...register('insuranceContract')}
+            />
           </Field>
-          <Field label="Couverture géographique" htmlFor="insuranceCoverage" className="sm:col-span-2">
-            <Input id="insuranceCoverage" placeholder="France métropolitaine" {...register('insuranceCoverage')} />
+          <Field
+            label="Couverture géographique"
+            htmlFor="insuranceCoverage"
+            className="sm:col-span-2"
+          >
+            <Input
+              id="insuranceCoverage"
+              placeholder="France métropolitaine"
+              {...register('insuranceCoverage')}
+            />
           </Field>
         </div>
 
@@ -379,8 +405,17 @@ export function CompanySection() {
           <Field label="Médiateur" htmlFor="mediatorName">
             <Input id="mediatorName" placeholder="CM2C" {...register('mediatorName')} />
           </Field>
-          <Field label="Site du médiateur" htmlFor="mediatorUrl" error={errors.mediatorUrl?.message}>
-            <Input id="mediatorUrl" placeholder="https://cm2c.net" invalid={!!errors.mediatorUrl} {...register('mediatorUrl')} />
+          <Field
+            label="Site du médiateur"
+            htmlFor="mediatorUrl"
+            error={errors.mediatorUrl?.message}
+          >
+            <Input
+              id="mediatorUrl"
+              placeholder="https://cm2c.net"
+              invalid={!!errors.mediatorUrl}
+              {...register('mediatorUrl')}
+            />
           </Field>
         </div>
 
@@ -388,69 +423,109 @@ export function CompanySection() {
           <p className="text-sm font-semibold text-slate-900">Paiement des factures</p>
           <p className="mt-1 text-sm text-slate-500">
             Ces réglages s’appliquent aux nouvelles factures.
-            {canEditPayments ? ' Confirmez votre mot de passe pour les modifier.' : ' Seul le propriétaire peut les modifier.'}
+            {canEditPayments
+              ? ' Confirmez votre mot de passe pour les modifier.'
+              : ' Seul le propriétaire peut les modifier.'}
           </p>
         </div>
         <fieldset disabled={!canEditPayments} className="flex flex-col gap-4">
-        <div className="grid gap-2 sm:grid-cols-2">
-          {PAYMENT_METHOD_OPTIONS.map((m) => (
-            <label
-              key={m.id}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50"
-            >
-              <input
-                type="checkbox"
-                value={m.id}
-                className="size-4 rounded accent-brand-600"
-                {...register('paymentMethods')}
-              />
-              <span className="text-sm text-slate-700">{m.label}</span>
-            </label>
-          ))}
-        </div>
-        {methods.includes('virement') && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="IBAN" htmlFor="iban" required error={errors.iban?.message} className="sm:col-span-2">
-              <Input id="iban" placeholder="FR76 3000 6000 0112 3456 7890 189" invalid={!!errors.iban} {...register('iban')} />
-            </Field>
-            <Field label="BIC" htmlFor="bic" error={errors.bic?.message}>
-              <Input id="bic" placeholder="AGRIFRPP" invalid={!!errors.bic} {...register('bic')} />
-            </Field>
-            <Field label="Titulaire du compte" htmlFor="bankHolder">
-              <Input id="bankHolder" {...register('bankHolder')} />
-            </Field>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {PAYMENT_METHOD_OPTIONS.map((m) => (
+              <label
+                key={m.id}
+                className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50"
+              >
+                <input
+                  type="checkbox"
+                  value={m.id}
+                  className="accent-brand-600 size-4 rounded"
+                  {...register('paymentMethods')}
+                />
+                <span className="text-sm text-slate-700">{m.label}</span>
+              </label>
+            ))}
           </div>
-        )}
-        {methods.includes('cheque') && (
-          <Field label="Ordre des chèques" htmlFor="checkPayableTo" hint="Par défaut : la raison sociale.">
-            <Input id="checkPayableTo" {...register('checkPayableTo')} />
-          </Field>
-        )}
-        {methods.includes('lien') && (
+          {methods.includes('virement') && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="IBAN"
+                htmlFor="iban"
+                required
+                error={errors.iban?.message}
+                className="sm:col-span-2"
+              >
+                <Input
+                  id="iban"
+                  placeholder="FR76 3000 6000 0112 3456 7890 189"
+                  invalid={!!errors.iban}
+                  {...register('iban')}
+                />
+              </Field>
+              <Field label="BIC" htmlFor="bic" error={errors.bic?.message}>
+                <Input
+                  id="bic"
+                  placeholder="AGRIFRPP"
+                  invalid={!!errors.bic}
+                  {...register('bic')}
+                />
+              </Field>
+              <Field label="Titulaire du compte" htmlFor="bankHolder">
+                <Input id="bankHolder" {...register('bankHolder')} />
+              </Field>
+            </div>
+          )}
+          {methods.includes('cheque') && (
+            <Field
+              label="Ordre des chèques"
+              htmlFor="checkPayableTo"
+              hint="Par défaut : la raison sociale."
+            >
+              <Input id="checkPayableTo" {...register('checkPayableTo')} />
+            </Field>
+          )}
+          {methods.includes('lien') && (
+            <Field
+              label="Lien de paiement en ligne"
+              htmlFor="paymentLinkUrl"
+              required
+              error={errors.paymentLinkUrl?.message}
+              hint="Lien Stripe, SumUp, PayPal… Un bouton « Payer en ligne » est ajouté à l'e-mail."
+            >
+              <Input
+                id="paymentLinkUrl"
+                placeholder="https://buy.stripe.com/…"
+                invalid={!!errors.paymentLinkUrl}
+                {...register('paymentLinkUrl')}
+              />
+            </Field>
+          )}
           <Field
-            label="Lien de paiement en ligne"
-            htmlFor="paymentLinkUrl"
-            required
-            error={errors.paymentLinkUrl?.message}
-            hint="Lien Stripe, SumUp, PayPal… Un bouton « Payer en ligne » est ajouté à l'e-mail."
+            label="Consignes de paiement"
+            htmlFor="paymentInstructions"
+            error={errors.paymentInstructions?.message}
+            hint="Facultatif. Ex. « Merci d'indiquer le numéro de facture en référence du virement. »"
           >
-            <Input id="paymentLinkUrl" placeholder="https://buy.stripe.com/…" invalid={!!errors.paymentLinkUrl} {...register('paymentLinkUrl')} />
+            <Input
+              id="paymentInstructions"
+              invalid={!!errors.paymentInstructions}
+              {...register('paymentInstructions')}
+            />
           </Field>
-        )}
-        <Field
-          label="Consignes de paiement"
-          htmlFor="paymentInstructions"
-          error={errors.paymentInstructions?.message}
-          hint="Facultatif. Ex. « Merci d'indiquer le numéro de facture en référence du virement. »"
-        >
-          <Input id="paymentInstructions" invalid={!!errors.paymentInstructions} {...register('paymentInstructions')} />
-        </Field>
-        {canEditPayments && (
-          <Field label="Mot de passe pour modifier les paiements" htmlFor="paymentPassword" required>
-            <Input id="paymentPassword" type="password" autoComplete="current-password"
-              value={paymentPassword} onChange={(event) => setPaymentPassword(event.target.value)} />
-          </Field>
-        )}
+          {canEditPayments && (
+            <Field
+              label="Mot de passe pour modifier les paiements"
+              htmlFor="paymentPassword"
+              required
+            >
+              <Input
+                id="paymentPassword"
+                type="password"
+                autoComplete="current-password"
+                value={paymentPassword}
+                onChange={(event) => setPaymentPassword(event.target.value)}
+              />
+            </Field>
+          )}
         </fieldset>
 
         <SaveRow saved={saved} saving={saving} />
@@ -466,7 +541,11 @@ export function CatalogSection() {
   // Repli sur `metier` pour les sessions enregistrées avant le multi-métiers.
   const companyMetiers = company?.metiers ?? (company?.metier ? [company.metier] : []);
 
-  const { data: apiItems, loading, error: loadError } = useApi<CatalogItem[]>('/api/v1/pricing/items');
+  const {
+    data: apiItems,
+    loading,
+    error: loadError,
+  } = useApi<CatalogItem[]>('/api/v1/pricing/items');
   const [metiers, setMetiers] = useState<TradeId[]>(companyMetiers);
   const [customActivity, setCustomActivity] = useState(company?.customActivity ?? '');
   const [draftChoices, setDraftChoices] = useState<(TradeId | 'autre')[]>(
@@ -480,7 +559,9 @@ export function CatalogSection() {
   const [pageSize, setPageSize] = useState(10);
   const pager = usePagination(items, pageSize);
   const [saved, setSaved] = useState(false);
-  const setSaveError = (msg: string) => { toast.error(msg); };
+  const setSaveError = (msg: string) => {
+    toast.error(msg);
+  };
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [editingMetier, setEditingMetier] = useState(false);
@@ -561,7 +642,7 @@ export function CatalogSection() {
   }
   if (loadError) {
     return (
-      <p className="py-10 text-center text-sm text-danger">
+      <p className="text-danger py-10 text-center text-sm">
         Impossible de charger le catalogue : {loadError}
       </p>
     );
@@ -610,7 +691,9 @@ export function CatalogSection() {
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Prix des prestations</h2>
-          <p className="mt-1 text-sm text-slate-500">{items.length} prestation{items.length > 1 ? 's' : ''} · Tarifs hors taxes</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {items.length} prestation{items.length > 1 ? 's' : ''} · Tarifs hors taxes
+          </p>
         </div>
         <button
           type="button"
@@ -619,7 +702,7 @@ export function CatalogSection() {
             setDraftActivity(customActivity);
             setEditingMetier(true);
           }}
-          className="flex max-w-full flex-wrap items-center justify-end gap-1.5 rounded-lg p-1 text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+          className="focus-visible:outline-brand-500 flex max-w-full flex-wrap items-center justify-end gap-1.5 rounded-lg p-1 text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {metiers.map((id) => (
             <span key={id} className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700">
@@ -627,31 +710,33 @@ export function CatalogSection() {
             </span>
           ))}
           {customActivity && (
-            <span className="max-w-full break-words rounded-md bg-slate-100 px-2 py-0.5 text-slate-700">
+            <span className="max-w-full rounded-md bg-slate-100 px-2 py-0.5 break-words text-slate-700">
               {customActivity}
             </span>
           )}
-          <span className="px-1 font-medium text-brand-600">Modifier</span>
+          <span className="text-brand-600 px-1 font-medium">Modifier</span>
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-2 text-sm text-slate-600">
-            <label htmlFor="catalog-page-size">Afficher</label>
-            <Select
-              id="catalog-page-size"
-              value={pageSize}
-              onChange={(event) => {
-                setPageSize(Number(event.target.value));
-                pager.setPage(1);
-              }}
-              aria-label="Éléments par page"
-              className="w-24"
-            >
-              {[10, 50, 100].map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </Select>
-            <span>par page</span>
+      <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3 text-sm text-slate-600">
+        <label htmlFor="catalog-page-size">Afficher</label>
+        <Select
+          id="catalog-page-size"
+          value={pageSize}
+          onChange={(event) => {
+            setPageSize(Number(event.target.value));
+            pager.setPage(1);
+          }}
+          aria-label="Éléments par page"
+          className="w-24"
+        >
+          {[10, 50, 100].map((size) => (
+            <option key={size} value={size}>
+              {size}
+            </option>
+          ))}
+        </Select>
+        <span>éléments par page</span>
       </div>
 
       {items.length === 0 ? (
@@ -666,72 +751,81 @@ export function CatalogSection() {
         </div>
       ) : (
         <>
-        <div role="table" aria-label="Vos prix" className="px-5">
-          <div
-            role="row"
-            className="hidden grid-cols-[minmax(0,1fr)_6.5rem_8rem_2.5rem] gap-2 border-b border-slate-100 pb-2 text-xs font-medium text-slate-500 sm:grid"
-          >
-            <span role="columnheader">Prestation</span>
-            <span role="columnheader">Unité</span>
-            <span role="columnheader" className="text-right pr-7">Prix HT</span>
-            <span role="columnheader" className="sr-only">Supprimer</span>
-          </div>
-          {pager.pageItems.map((it) => (
+          <div role="table" aria-label="Vos prix" className="px-5">
             <div
-              key={it.id}
               role="row"
-              className="grid grid-cols-[minmax(0,1fr)_6.5rem_2.5rem] gap-2 border-b border-slate-100 py-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_8rem_2.5rem]"
+              className="hidden grid-cols-[minmax(0,1fr)_6.5rem_8rem_2.5rem] gap-2 border-b border-slate-100 pb-2 text-xs font-medium text-slate-500 sm:grid"
             >
-              <div role="cell" className="col-span-3 sm:col-span-1">
-                <Input
-                  value={it.label}
-                  onChange={(e) => updateItem(it.id, { label: e.target.value })}
-                  placeholder="Ex. Pose de robinetterie"
-                  aria-label="Prestation"
-                />
-              </div>
-              <div role="cell">
-                <Select
-                  value={it.unit}
-                  onChange={(e) => updateItem(it.id, { unit: e.target.value })}
-                  aria-label="Unité"
-                >
-                  {UNIT_OPTIONS.map((u) => (
-                    <option key={u} value={u}>
-                      {unitLabel(u)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div role="cell" className="relative">
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={it.unitPrice || ''}
-                  onChange={(e) => updateItem(it.id, { unitPrice: Number(e.target.value) || 0 })}
-                  placeholder="0"
-                  aria-label="Prix HT en euros"
-                  className="pr-7 text-right tabular-nums"
-                />
-                <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">€</span>
-              </div>
-              <div role="cell">
-                <button
-                  type="button"
-                  aria-label={`Supprimer ${it.label || 'la prestation'}`}
-                  title="Supprimer"
-                  onClick={() => removeItem(it.id)}
-                  className="grid size-10 place-items-center rounded-lg text-slate-400 hover:bg-danger-wash hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </button>
-              </div>
+              <span role="columnheader">Prestation</span>
+              <span role="columnheader">Unité</span>
+              <span role="columnheader" className="pr-7 text-right">
+                Prix HT
+              </span>
+              <span role="columnheader" className="sr-only">
+                Supprimer
+              </span>
             </div>
-          ))}
-        </div>
-        <Pagination {...pager} onPageChange={pager.setPage} noun="éléments" />
+            {pager.pageItems.map((it) => (
+              <div
+                key={it.id}
+                role="row"
+                className="grid grid-cols-[minmax(0,1fr)_6.5rem_2.5rem] gap-2 border-b border-slate-100 py-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_8rem_2.5rem]"
+              >
+                <div role="cell" className="col-span-3 sm:col-span-1">
+                  <Input
+                    value={it.label}
+                    onChange={(e) => updateItem(it.id, { label: e.target.value })}
+                    placeholder="Ex. Pose de robinetterie"
+                    aria-label="Prestation"
+                  />
+                </div>
+                <div role="cell">
+                  <Select
+                    value={it.unit}
+                    onChange={(e) => updateItem(it.id, { unit: e.target.value })}
+                    aria-label="Unité"
+                  >
+                    {UNIT_OPTIONS.map((u) => (
+                      <option key={u} value={u}>
+                        {unitLabel(u)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div role="cell" className="relative">
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={it.unitPrice || ''}
+                    onChange={(e) => updateItem(it.id, { unitPrice: Number(e.target.value) || 0 })}
+                    placeholder="0"
+                    aria-label="Prix HT en euros"
+                    className="pr-7 text-right tabular-nums"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-slate-500"
+                  >
+                    €
+                  </span>
+                </div>
+                <div role="cell">
+                  <button
+                    type="button"
+                    aria-label={`Supprimer ${it.label || 'la prestation'}`}
+                    title="Supprimer"
+                    onClick={() => removeItem(it.id)}
+                    className="hover:bg-danger-wash hover:text-danger focus-visible:outline-brand-500 grid size-10 place-items-center rounded-lg text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <Pagination {...pager} onPageChange={pager.setPage} noun="éléments" />
         </>
       )}
 
@@ -744,7 +838,10 @@ export function CatalogSection() {
           Enregistrer
         </Button>
         {saved && (
-          <span className="order-last inline-flex items-center gap-1.5 text-sm text-emerald-700 sm:order-none" role="status">
+          <span
+            className="order-last inline-flex items-center gap-1.5 text-sm text-emerald-700 sm:order-none"
+            role="status"
+          >
             <Check className="size-4" aria-hidden="true" />
             Enregistré
           </span>
@@ -754,12 +851,15 @@ export function CatalogSection() {
   );
 }
 
-
 const NOTIFICATIONS = [
   { id: 'new_lead', label: 'Nouveau prospect', desc: 'Un prospect remplit votre widget.' },
   { id: 'quote_accepted', label: 'Devis accepté', desc: 'Un client accepte un devis envoyé.' },
   { id: 'quote_refused', label: 'Devis refusé', desc: 'Un client refuse un devis envoyé.' },
-  { id: 'weekly', label: 'Récapitulatif hebdomadaire', desc: 'Un résumé de votre activité chaque lundi.' },
+  {
+    id: 'weekly',
+    label: 'Récapitulatif hebdomadaire',
+    desc: 'Un résumé de votre activité chaque lundi.',
+  },
 ];
 
 function NotificationsSection() {
@@ -812,12 +912,13 @@ function NotificationsSection() {
         ))}
       </ul>
       <p className="mt-3 text-xs">
-        {saveState === 'saved' && <span className="text-emerald-600">Préférences enregistrées ✓</span>}
+        {saveState === 'saved' && (
+          <span className="text-emerald-600">Préférences enregistrées ✓</span>
+        )}
       </p>
     </Card>
   );
 }
-
 
 // RGPD art. 17 et 20 : export des données, suppression de l'entreprise et du compte.
 function DataSection() {
@@ -825,7 +926,9 @@ function DataSection() {
   const company = activeMembership?.company;
   const isOwner = activeMembership?.role === 'owner';
   const canExport = isOwner || activeMembership?.role === 'admin';
-  const setError = (msg: string) => { toast.error(msg); };
+  const setError = (msg: string) => {
+    toast.error(msg);
+  };
   const [busy, setBusy] = useState('');
 
   const run = async (key: string, action: () => Promise<void>) => {
@@ -860,7 +963,9 @@ function DataSection() {
   };
 
   const deleteAccount = () => {
-    const password = window.prompt('Suppression définitive de votre compte. Saisissez votre mot de passe :');
+    const password = window.prompt(
+      'Suppression définitive de votre compte. Saisissez votre mot de passe :',
+    );
     if (!password) return;
     void run('account', async () => {
       await api.delete('/api/v1/auth/me', { password });
@@ -877,16 +982,30 @@ function DataSection() {
       <div className="divide-y divide-slate-100 text-sm text-slate-600">
         {canExport && (
           <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-            <span className="flex-1">Télécharger les données, documents et photos de l’entreprise (ZIP).</span>
-            <Button className="shrink-0 whitespace-nowrap" variant="secondary" loading={busy === 'export'} onClick={exportData}>
+            <span className="flex-1">
+              Télécharger les données, documents et photos de l’entreprise (ZIP).
+            </span>
+            <Button
+              className="shrink-0 whitespace-nowrap"
+              variant="secondary"
+              loading={busy === 'export'}
+              onClick={exportData}
+            >
               Exporter
             </Button>
           </div>
         )}
         {isOwner && (
           <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-            <span className="flex-1">Supprimer l'entreprise et toutes ses données. Irréversible.</span>
-            <Button className="shrink-0 whitespace-nowrap" variant="danger" loading={busy === 'company'} onClick={deleteCompany}>
+            <span className="flex-1">
+              Supprimer l'entreprise et toutes ses données. Irréversible.
+            </span>
+            <Button
+              className="shrink-0 whitespace-nowrap"
+              variant="danger"
+              loading={busy === 'company'}
+              onClick={deleteCompany}
+            >
               Supprimer l'entreprise
             </Button>
           </div>
@@ -909,7 +1028,12 @@ function DataSection() {
         </div>
         <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           <span className="flex-1">Supprimer votre compte utilisateur. Irréversible.</span>
-          <Button className="shrink-0 whitespace-nowrap" variant="danger" loading={busy === 'account'} onClick={deleteAccount}>
+          <Button
+            className="shrink-0 whitespace-nowrap"
+            variant="danger"
+            loading={busy === 'account'}
+            onClick={deleteAccount}
+          >
             Supprimer mon compte
           </Button>
         </div>
