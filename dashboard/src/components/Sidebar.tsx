@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, X } from '@/lib/icons';
 import { Logo } from '@/components/Logo';
 import { ADMIN_NAV_ITEM, NAV_ITEMS } from '@/lib/nav';
 import { useAuth } from '@/hooks/useAuth';

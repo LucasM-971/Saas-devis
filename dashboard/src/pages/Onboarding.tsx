@@ -3,18 +3,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
 import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  ChevronDown,
-  HelpCircle,
-  ListChecks,
-  MapPin,
-  FileText,
-  Info,
-  BriefcaseBusiness,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, HelpCircle, MapPin, FileText, Info, ListChecks, BriefcaseBusiness } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { CustomActivityField } from '@/components/CustomActivityField';

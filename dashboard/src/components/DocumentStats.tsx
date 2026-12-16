@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, ChartColumn, ChartLine, ChartPie, Table2, Inbox } from 'lucide-react';
+import { CalendarDays, ChartColumn, ChartLine, ChartPie, Table2, Inbox } from '@/lib/icons';
 import { Modal } from '@/components/ui/Modal';
 import { StatsChart } from './StatsChart';
 import { Pagination, usePagination } from './Pagination';

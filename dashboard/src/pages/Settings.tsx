@@ -3,7 +3,7 @@ import type { Company, PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Bell, Check, Plus, Trash2, UserRound, Wand2 } from 'lucide-react';
+import { Bell, Check, Plus, Trash2, UserRound, Wand2 } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
 import { Tabs, type Tab } from '@/components/Tabs';

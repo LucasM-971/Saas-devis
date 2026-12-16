@@ -1,4 +1,4 @@
-import { Check, Circle } from 'lucide-react';
+import { Check, Circle } from '@/lib/icons';
 
 // Mêmes règles que passwordSchema (lib/validation/auth.ts) et le backend.
 const RULES = [

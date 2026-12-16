@@ -1,4 +1,5 @@
-import { ChevronRight, Maximize2, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Maximize2 } from '@/lib/icons';
+import type { IconComponent } from '@/lib/icons';
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/Card';
 
@@ -10,10 +11,11 @@ const tones = {
 };
 
 type Props = {
-  icon?: LucideIcon;
+  icon?: IconComponent;
   tone?: keyof typeof tones;
   label: string;
   value: string;
+  featured?: boolean;
   hint?: string;
   to?: string;
   onClick?: () => void;
@@ -25,11 +27,23 @@ function breakableNumber(value: string): string {
 }
 
 // Tuile d'indicateur, statique par défaut, actionnable (lien) quand `to` est fourni.
-export function StatCard({ label, value, hint, to, onClick, icon: Icon, tone = 'brand' }: Props) {
+export function StatCard({
+  featured,
+  label,
+  value,
+  hint,
+  to,
+  onClick,
+  icon: Icon,
+  tone = 'brand',
+}: Props) {
   if (onClick || to) {
     const Indicator = onClick ? Maximize2 : ChevronRight;
     const className =
-      'group flex min-w-0 cursor-pointer flex-col gap-2 rounded-card border border-slate-200 bg-surface p-3 text-left shadow-card transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:border-brand-400 active:bg-brand-50 sm:p-4';
+      'group flex min-w-0 cursor-pointer flex-col gap-2 rounded-card border p-3 text-left shadow-card transition-colors focus-visible:border-brand-400 sm:p-4 ' +
+      (featured
+        ? 'border-brand-600 bg-brand-600 hover:bg-brand-700 [&>span]:text-white [&>span>svg]:text-white/75 [&>span>span]:bg-white/15 [&>span>span]:text-white'
+        : 'border-slate-200 bg-surface hover:border-brand-300 hover:bg-brand-50/40 active:bg-brand-50');
     const content = (
       <>
         <span className="flex w-full items-center gap-1.5 text-xs font-medium text-slate-600 sm:text-sm">

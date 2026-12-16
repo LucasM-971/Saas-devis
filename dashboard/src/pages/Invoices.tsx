@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from 'lucide-react';
+import { ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { RecurringInvoices } from '@/components/RecurringInvoices';

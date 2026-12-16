@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, ScrollText } from 'lucide-react';
+import { Download, ScrollText } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
 import { SearchInput } from '@/components/SearchInput';

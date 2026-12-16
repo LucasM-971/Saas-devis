@@ -9,20 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  BatteryFull,
-  Bot,
-  Calculator,
-  Check,
-  Menu,
-  MessageSquare,
-  Pause,
-  Play,
-  Send,
-  Signal,
-  Wifi,
-  X,
-} from 'lucide-react';
+import { Bot, Check, MessageSquare, Send, X, BatteryFull, Calculator, Menu, Pause, Play, Signal, Wifi } from '@/lib/icons';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';

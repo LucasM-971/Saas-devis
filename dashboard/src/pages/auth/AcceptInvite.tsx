@@ -3,7 +3,7 @@ import type { LoginResponse } from '@/context/auth-context';
 import { passwordSchema } from '@/lib/validation/auth';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/lib/icons';
 import { AuthCard } from '@/components/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';

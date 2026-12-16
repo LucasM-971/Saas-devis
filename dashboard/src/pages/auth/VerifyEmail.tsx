@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Loader2, MailWarning } from 'lucide-react';
+import { CheckCircle2, Loader2, MailWarning } from '@/lib/icons';
 import { AuthCard } from '@/components/AuthCard';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';

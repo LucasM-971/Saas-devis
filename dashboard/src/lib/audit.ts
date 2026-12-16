@@ -1,10 +1,11 @@
-import { FileText, Sparkles, SlidersHorizontal, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { FileText, Sparkles, SlidersHorizontal, UserPlus, Users } from '@/lib/icons';
+import type { IconComponent } from './icons';
 import type { Tone } from '@/components/ui/Badge';
 import type { AuditEntry, AuditType } from '@/types';
 import { formatDate } from './format';
 
 // Icône et couleur associées à chaque type d'événement.
-export const AUDIT_TYPE_META: Record<AuditType, { icon: LucideIcon; tone: Tone }> = {
+export const AUDIT_TYPE_META: Record<AuditType, { icon: IconComponent; tone: Tone }> = {
   quote: { icon: FileText, tone: 'brand' },
   ai: { icon: Sparkles, tone: 'blue' },
   pricing: { icon: SlidersHorizontal, tone: 'amber' },

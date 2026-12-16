@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, X, MapPin } from 'lucide-react';
+import { Check, X, MapPin } from '@/lib/icons';
 import { ZoneMap, type Granularity } from '@/components/ZoneMap';
 import { PlacePicker, type Place } from '@/components/PlacePicker';
 import { ErrorState, LoadingState } from '@/components/AsyncStates';

@@ -1,15 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  Clock,
-  Euro,
-  FileText,
-  MessageSquareText,
-  Plus,
-  TrendingUp,
-  Upload,
-  X,
-} from 'lucide-react';
+import { Clock, FileText, Plus, X, Euro, MessageSquareText, TrendingUp, Upload } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
 import { QuoteFormModal } from '@/components/QuoteFormModal';

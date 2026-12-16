@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlignCenter, AlignCenterHorizontal, AlignCenterVertical,
-  AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight,
-  AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround,
-  ArrowDownToLine, ArrowUpToLine, Bold, CaseUpper, ChevronDown, ChevronUp, Circle, ClipboardPaste, Copy, Eye, EyeOff,
-  GripVertical, ImagePlus, Italic, Layers, Lock, Maximize, Minus, Paintbrush, Plus, Redo2, RotateCcw, Shapes, Square,
-  Trash2, Triangle, Type, Underline, Undo2, Unlock, Upload, ZoomIn, ZoomOut,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Circle, Eye, EyeOff, ImagePlus, Lock, Plus, RotateCcw, Trash2, AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDownToLine, ArrowUpToLine, Bold, CaseUpper, ClipboardPaste, Copy, GripVertical, Italic, Layers, Maximize, Minus, Paintbrush, Redo2, Shapes, Square, Triangle, Type, Underline, Undo2, Unlock, Upload, ZoomIn, ZoomOut } from '@/lib/icons';
 import { cn } from '@/lib/cn';
 import { COLUMN_ALIGN, CUSTOM_TYPES, DEFAULT_CANVAS_LAYOUT, ELEMENT_META, resolveTableStyle, withDefaultElements } from '@/lib/canvas-layout';
 import { companyIdentityLines, legalMentions, type PdfCompany } from '@/lib/quote-pdf';

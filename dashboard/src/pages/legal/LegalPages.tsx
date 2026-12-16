@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/lib/icons';
 import { Logo } from '@/components/Logo';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';

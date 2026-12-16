@@ -1,7 +1,7 @@
-import type { LucideIcon } from 'lucide-react';
+import type { IconComponent } from '@/lib/icons';
 import type { ReactNode } from 'react';
 
-type Props = { icon: LucideIcon; title: string; description?: string; action?: ReactNode };
+type Props = { icon: IconComponent; title: string; description?: string; action?: ReactNode };
 
 // État vide générique pour les listes (aucun résultat / aucune donnée).
 export function EmptyState({ icon: Icon, title, description, action }: Props) {

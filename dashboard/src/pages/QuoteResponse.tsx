@@ -1,7 +1,7 @@
 // Page publique envoyée au client : consulter, accepter ou refuser son devis.
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { CheckCircle2, FileText, XCircle } from 'lucide-react';
+import { CheckCircle2, FileText, XCircle } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';

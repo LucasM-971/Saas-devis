@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MailWarning, X } from 'lucide-react';
+import { MailWarning, X } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';

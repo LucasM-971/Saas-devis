@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Mail, MoreHorizontal, Plus, Trash2, UsersRound } from 'lucide-react';
+import { Check, Mail, MoreHorizontal, Plus, Trash2, UsersRound } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState } from '@/components/EmptyState';
 import { Badge } from '@/components/ui/Badge';
