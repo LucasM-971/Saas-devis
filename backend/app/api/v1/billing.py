@@ -87,7 +87,6 @@ def _plan_feature_labels(plan: str) -> list[str]:
     labels = [
         "Devis illimités" if limit is None else f"Jusqu'à {limit} devis / mois",
         "Assistant IA : widget + lien de chat hébergé",
-        "Factures et relances automatiques",
         "Zones d'intervention illimitées"
         if zone_limit(plan) is None
         else "1 zone d'intervention"
@@ -95,6 +94,8 @@ def _plan_feature_labels(plan: str) -> list[str]:
         else f"Jusqu'à {zone_limit(plan)} zones d'intervention",
         "1 utilisateur" if seat_limit(plan) == 1 else f"Jusqu'à {seat_limit(plan)} utilisateurs",
     ]
+    if plan != "gratuit":
+        labels.append("Factures et relances automatiques")
     if flags.get("white_label"):
         labels.append("Widget sans la mention Quottra")
     if flags.get("quote_customization"):

@@ -28,7 +28,6 @@ const PLANS: {
       '30 devis par mois',
       'Assistant IA qui qualifie vos demandes',
       'Page de demande de devis en ligne',
-      'Factures et relances automatiques',
       "1 zone d'intervention",
       '1 utilisateur',
     ],
@@ -45,6 +44,7 @@ const PLANS: {
       'Factures et relances automatiques',
       "Jusqu'à 3 zones d'intervention",
       "Jusqu'à 5 utilisateurs",
+      'Devis à vos couleurs, avec votre logo',
     ],
   },
   {

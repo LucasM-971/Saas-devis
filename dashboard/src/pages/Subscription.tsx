@@ -8,7 +8,7 @@ export default function Subscription() {
   // Retour de Stripe après paiement : écran de confirmation à la place des offres.
   if (params.get('checkout') === 'success') {
     return (
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-6xl">
         <PageHeader title="Abonnement" subtitle="Confirmation de votre paiement." />
         <CheckoutResult
           sessionId={params.get('session_id')}
@@ -18,11 +18,8 @@ export default function Subscription() {
     );
   }
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHeader
-        title="Abonnement"
-        subtitle="Choisissez l’offre adaptée à votre activité."
-      />
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Abonnement" />
       <div data-tour="plans">
         <PlanManager />
       </div>

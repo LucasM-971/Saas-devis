@@ -26,7 +26,7 @@ export class ApiError extends Error {
   constructor(code: number, status: number, missing?: string[]) {
     super(
       code === 30008 && missing?.length
-        ? `Mentions obligatoires manquantes : ${missing.join(', ')}. Complétez-les dans Paramètres (ou sur le devis pour l'adresse du client).`
+        ? `Mentions obligatoires manquantes : ${missing.join(', ')}. Complétez-les dans Entreprise (ou sur le devis pour l'adresse du client).`
         : errorMessage(code),
     );
     this.name = 'ApiError';
@@ -72,8 +72,8 @@ const MESSAGES: Record<number, string> = {
   11008:
     'Compte de démonstration : lecture seule. Créez votre compte (essai de 14 jours) pour essayer cette action.',
   11009: 'Seul le propriétaire de l’entreprise peut effectuer cette opération.',
-  12001: 'Quota du mois atteint. Passez à une offre supérieure dans Paramètres pour continuer.',
-  12002: 'Fonctionnalité non incluse : passez à l\'offre Pro dans Paramètres.',
+  12001: 'Quota du mois atteint. Passez à une offre supérieure dans Abonnement pour continuer.',
+  12002: 'Fonctionnalité non incluse : passez à l\'offre Essentiel dans Abonnement.',
   12003: 'Gérer plusieurs entreprises nécessite l\'offre Pro.',
   12005: "Limite quotidienne d'envois atteinte. Réessayez demain ou contactez le support.",
   12006:
@@ -106,7 +106,7 @@ const MESSAGES: Record<number, string> = {
   30006: "Validez le devis avant de l'envoyer.",
   30007: 'Seul un brouillon peut être supprimé.',
   30008:
-    "Mentions obligatoires manquantes : complétez dans Paramètres l'adresse, le SIRET, l'assurance décennale (assureur, contrat, couverture) et le médiateur de la consommation, et l'adresse du client sur le devis.",
+    "Mentions obligatoires manquantes : complétez dans Entreprise l'adresse, le SIRET, l'assurance décennale (assureur, contrat, couverture) et le médiateur de la consommation, et l'adresse du client sur le devis.",
   30009: 'Le code est incorrect ou expiré. Demandez un nouveau code.',
   30010: 'Renseignez votre nom et votre adresse pour accepter ce devis.',
   30011: 'Cette version du devis n’est pas archivée.',

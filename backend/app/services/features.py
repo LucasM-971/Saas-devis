@@ -46,7 +46,7 @@ _FEATURES: dict[str, dict[str, bool]] = {
         "white_label": False,
     },
     "essentiel": {
-        "quote_customization": False,  # modèle de devis (logo, couleurs, mise en page)
+        "quote_customization": True,  # modèle de devis (logo, couleurs, mise en page)
         "unlimited_quotes": False,
         "multi_company": False,  # sinon FREE_MAX_OWNED_COMPANIES espace(s)
         "white_label": False,  # retire « Propulsé par Quottra » du widget
