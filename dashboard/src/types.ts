@@ -142,6 +142,7 @@ export type Quote = {
   paymentTerms?: string | null;
   createdAt: string; // ISO
   conversationId?: string; // chat qui a généré ce devis (transcription consultable)
+  emailReplyCount?: number;
   customerDecisionAt?: string | null; // réponse du client via le lien public
   customerRejectionReason?: string | null;
   publicLinkActive?: boolean;
