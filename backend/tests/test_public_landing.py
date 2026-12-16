@@ -63,7 +63,8 @@ def test_billing_plans_refletent_les_gates(client):
     assert any("150 devis" in f for f in ess["features"])
     assert pro["quoteLimit"] is None
     assert any("illimités" in f for f in pro["features"])
-    assert not any("Personnalisation" in f for f in ess["features"])
+    assert not any("Personnalisation" in f for f in free["features"])
+    assert any("Personnalisation" in f for f in ess["features"])
     assert any("Personnalisation" in f for f in pro["features"])
     assert any("Plusieurs espaces" in f for f in pro["features"])
     assert any("10 utilisateurs" in f for f in pro["features"])
