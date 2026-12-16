@@ -7,6 +7,8 @@ parse_draft : brouillon éditable, via l'IA si configurée sinon heuristique.
 from __future__ import annotations
 
 import io
+import base64
+from datetime import datetime
 import re
 from dataclasses import dataclass, field
 from threading import BoundedSemaphore
@@ -71,6 +73,13 @@ class Draft:
     client_email: str | None = None
     vat_rate: float = 0.2
     notes: str | None = None
+    client_address: str | None = None
+    site_address: str | None = None
+    valid_until: str | None = None
+    execution_delay: str | None = None
+    payment_terms: str | None = None
+    discount_type: str | None = None
+    discount_value: float = 0.0
     lines: list[DraftLine] = field(default_factory=list)
 
 
@@ -290,6 +299,17 @@ def _parse_meta(text: str, draft: Draft) -> None:
         if val is not None:
             draft.vat_rate = round(val / 100, 4)
 
+    for line in text.splitlines():
+        match = re.match(r"\s*(?:adresse\s+(?:du\s+)?client|adresse\s+de\s+facturation)\s*[:\-]\s*(.+)", line, re.IGNORECASE)
+        if match:
+            draft.client_address = match.group(1).strip()[:255]
+        match = re.match(r"\s*(?:adresse\s+du\s+chantier|lieu\s+des\s+travaux)\s*[:\-]\s*(.+)", line, re.IGNORECASE)
+        if match:
+            draft.site_address = match.group(1).strip()[:255]
+        match = re.match(r"\s*(?:conditions\s+de\s+règlement|modalit[ée]s\s+de\s+paiement)\s*[:\-]\s*(.+)", line, re.IGNORECASE)
+        if match:
+            draft.payment_terms = match.group(1).strip()[:255]
+
     # Conditions / mentions : bloc de texte suivant un mot-clé dédié.
     lines = text.splitlines()
     for i, line in enumerate(lines):
@@ -319,6 +339,13 @@ _LLM_SCHEMA = {
         "client_email": {"type": ["string", "null"]},
         "vat_rate": {"type": ["number", "null"]},
         "notes": {"type": ["string", "null"]},
+        "client_address": {"type": ["string", "null"]},
+        "site_address": {"type": ["string", "null"]},
+        "valid_until": {"type": ["string", "null"]},
+        "execution_delay": {"type": ["string", "null"]},
+        "payment_terms": {"type": ["string", "null"]},
+        "discount_type": {"type": ["string", "null"], "enum": ["percent", "amount", None]},
+        "discount_value": {"type": ["number", "null"]},
         "lines": {
             "type": "array",
             "items": {
@@ -334,7 +361,7 @@ _LLM_SCHEMA = {
             },
         },
     },
-    "required": ["client_name", "client_email", "vat_rate", "notes", "lines"],
+    "required": ["client_name", "client_email", "vat_rate", "notes", "client_address", "site_address", "valid_until", "execution_delay", "payment_terms", "discount_type", "discount_value", "lines"],
     "additionalProperties": False,
 }
 
@@ -345,11 +372,15 @@ _LLM_SYSTEM = (
     "(unit_price) et unité parmi m2, ml, m3, unit, hour, flat.\n"
     "- N'inclus jamais les lignes de synthèse (sous-total, total, TVA, acompte).\n"
     "- vat_rate : taux de TVA en ratio (0.2 pour 20 %). null si absent.\n"
+    "- client_address est l'adresse du destinataire, site_address celle du chantier. "
+    "Ne confonds pas ces adresses avec celle de l'émetteur. "
+    "- valid_until est une date ISO AAAA-MM-JJ, ou null. "
+    "- discount_type vaut percent ou amount ; discount_value est le montant ou pourcentage numérique. "
     "- Si une valeur est absente, mets null (ou 1 pour une quantité manquante)."
 )
 
 
-def _llm_parse(text: str) -> Draft | None:
+def _llm_parse(text: str, *, pdf: bytes | None = None) -> Draft | None:
     """Extraction via le LLM ; renvoie None si indisponible ou en échec."""
     try:
         from app.llm.client import LLMUnavailable, _structured_call
@@ -357,10 +388,17 @@ def _llm_parse(text: str) -> Draft | None:
     except ImportError:  # pragma: no cover
         return None
     try:
+        content = minimize_text(text[:12000])
+        if pdf is not None:
+            content = [
+                {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(pdf).decode("ascii")}},
+                {"type": "text", "text": "Lis ce devis scanné et remplis le JSON. N'invente aucune valeur."},
+            ]
         data = _structured_call(
             system=_LLM_SYSTEM,
-            messages=[{"role": "user", "content": minimize_text(text[:12000])}],
+            messages=[{"role": "user", "content": content}],
             schema=_LLM_SCHEMA,
+            max_tokens=4096,
         )
     except LLMUnavailable:
         return None
@@ -392,11 +430,27 @@ def _llm_parse(text: str) -> Draft | None:
         return None
 
     vat = data.get("vat_rate")
+    date = data.get("valid_until")
+    try:
+        date = datetime.strptime(date, "%Y-%m-%d").date().isoformat() if date else None
+    except (TypeError, ValueError):
+        date = None
+    discount_type = data.get("discount_type")
+    discount_value = data.get("discount_value")
+    if discount_type not in ("percent", "amount") or not isinstance(discount_value, (int, float)) or discount_value < 0:
+        discount_type, discount_value = None, 0.0
     return Draft(
         client_name=(data.get("client_name") or "").strip()[:120],
         client_email=(data.get("client_email") or None),
         vat_rate=float(vat) if isinstance(vat, (int, float)) and 0 <= vat <= 1 else 0.2,
         notes=(data.get("notes") or None),
+        client_address=(data.get("client_address") or None),
+        site_address=(data.get("site_address") or None),
+        valid_until=date,
+        execution_delay=(data.get("execution_delay") or None),
+        payment_terms=(data.get("payment_terms") or None),
+        discount_type=discount_type,
+        discount_value=float(discount_value),
         lines=lines,
     )
 
@@ -415,6 +469,9 @@ def parse_draft(text: str, *, use_llm: bool = True) -> Draft:
         if llm is not None:
             llm.client_email = local.client_email
             llm.client_name = local.client_name or llm.client_name.replace("[client masqué]", "").strip()
+            llm.client_address = local.client_address or llm.client_address
+            llm.site_address = local.site_address or llm.site_address
+            llm.payment_terms = local.payment_terms or llm.payment_terms
             return llm
     return local
 
@@ -450,3 +507,14 @@ def extract_isolated(filename: str, content: bytes) -> str:
     if result.returncode or len(result.stdout) > 4 * MAX_EXTRACTED_CHARS:
         raise UnsupportedFile("PDF, DOCX ou texte illisible, protégé ou trop complexe.")
     return result.stdout.decode("utf-8")
+
+
+def parse_scanned_pdf(content: bytes) -> Draft:
+    """Analyse visuelle d'un PDF image, disponible avec le fournisseur Anthropic."""
+    from app.config import settings
+    if settings.llm_provider != "anthropic" or not settings.anthropic_api_key:
+        raise UnsupportedFile("Ce PDF scanné nécessite l'analyse visuelle IA (fournisseur Anthropic configuré).")
+    draft = _llm_parse("", pdf=content)
+    if draft is None:
+        raise UnsupportedFile("Le scan n'a pas pu être analysé. Essayez un PDF plus net.")
+    return draft

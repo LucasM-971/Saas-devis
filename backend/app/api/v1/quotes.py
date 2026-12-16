@@ -214,14 +214,27 @@ def import_quote(
         ) from exc
     except quote_import.UnsupportedFile as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-    with llm_capacity(db, membership.company_id):
-        draft = quote_import.parse_draft(extracted)
+    try:
+        with llm_capacity(db, membership.company_id):
+            if content.startswith(b"%PDF-") and not extracted.strip():
+                draft = quote_import.parse_scanned_pdf(content)
+            else:
+                draft = quote_import.parse_draft(extracted)
+    except quote_import.UnsupportedFile as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     return QuoteDraftOut(
         clientName=draft.client_name,
         clientEmail=draft.client_email,
         vatRate=draft.vat_rate,
         notes=draft.notes,
+        clientAddress=draft.client_address,
+        siteAddress=draft.site_address,
+        validUntil=draft.valid_until,
+        executionDelay=draft.execution_delay,
+        paymentTerms=draft.payment_terms,
+        discountType=draft.discount_type,
+        discountValue=draft.discount_value,
         lines=[
             QuoteDraftLine(
                 label=l.label,

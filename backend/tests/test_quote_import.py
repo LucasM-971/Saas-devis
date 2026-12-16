@@ -200,3 +200,35 @@ def test_import_exige_authentification(client):
     # Sans en-têtes d'authentification, l'import est refusé.
     r = client.post("/api/v1/quotes/import", files={"file": ("x.txt", b"x", "text/plain")})
     assert r.status_code in (401, 403)
+
+
+def test_ia_remplit_les_champs_du_formulaire(monkeypatch):
+    monkeypatch.setattr("app.llm.client._structured_call", lambda **_: {
+        "client_name": "Marie Martin", "client_email": "marie@example.fr",
+        "client_address": "12 rue du Test", "site_address": "4 rue du Chantier",
+        "valid_until": "2027-01-31", "execution_delay": "2 semaines",
+        "payment_terms": "30 jours", "discount_type": "percent", "discount_value": 5,
+        "vat_rate": 0.1, "notes": "Note", "lines": [
+            {"label": "Peinture", "quantity": 2, "unit_price": 40, "unit": "m2"},
+        ],
+    })
+    draft = qi.parse_draft("Peinture | m² | 2 | 40", use_llm=True)
+    assert draft.client_address == "12 rue du Test"
+    assert draft.site_address == "4 rue du Chantier"
+    assert draft.valid_until == "2027-01-31"
+    assert draft.payment_terms == "30 jours"
+    assert (draft.discount_type, draft.discount_value) == ("percent", 5)
+
+
+def test_scan_pdf_envoye_comme_document_ia(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "llm_provider", "anthropic")
+    monkeypatch.setattr(settings, "anthropic_api_key", "test")
+    calls = []
+    def fake(**kwargs):
+        calls.append(kwargs)
+        return {"client_name": "Marie", "lines": [{"label": "Travaux", "quantity": 1, "unit_price": 50, "unit": "flat"}]}
+    monkeypatch.setattr("app.llm.client._structured_call", fake)
+    draft = qi.parse_scanned_pdf(b"%PDF-1.4 fake")
+    assert draft.client_name == "Marie"
+    assert calls[0]["messages"][0]["content"][0]["type"] == "document"

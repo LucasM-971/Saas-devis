@@ -100,6 +100,13 @@ class QuoteDraftOut(BaseModel):
     clientEmail: str | None = None
     vatRate: float = 0.2
     notes: str | None = None
+    clientAddress: str | None = None
+    siteAddress: str | None = None
+    validUntil: str | None = None
+    executionDelay: str | None = None
+    paymentTerms: str | None = None
+    discountType: str | None = None
+    discountValue: float = 0
     lines: list[QuoteDraftLine] = []
     # Vrai si l'extraction a produit au moins une ligne exploitable.
     parsed: bool = False
