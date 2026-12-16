@@ -61,10 +61,23 @@ def _insert_legacy_invoice(engine):
     invoices = Table("invoices", meta, autoload_with=engine)
     with engine.begin() as conn:
         company_id = conn.execute(companies.insert().values(
-            name="Fixture", public_id="fixture", slug="fixture",
+            **_model_defaults(companies), name="Fixture", public_id="fixture", slug="fixture",
         )).inserted_primary_key[0]
         conn.execute(invoices.insert().values(
-            company_id=company_id, reference="OLD", kind="final", status="issued", amount=10,
+            **_model_defaults(invoices), company_id=company_id, reference="OLD", kind="final", status="issued", amount=10,
             issued_on=date.today(), payment_token="ancien", document_pdf=b"original",
             document_snapshot={"payment_link": "https://app.test/payer/ancien"},
         ))
+
+
+def _model_defaults(table):
+    """Défauts scalaires des modèles, limités aux colonnes présentes à cette révision."""
+    model = Base.metadata.tables[table.name]
+    values = {}
+    for column in table.columns:
+        default = model.columns[column.name].default if column.name in model.columns else None
+        if default is not None and default.is_scalar:
+            values[column.name] = default.arg
+        elif default is not None and default.is_callable:
+            values[column.name] = default.arg(None)
+    return values
