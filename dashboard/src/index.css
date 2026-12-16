@@ -51,6 +51,14 @@
     overflow-x: clip;
   }
 
+  /* Dans l'espace de travail, seule la zone <main> défile : la page elle-même ne
+     défile jamais (sinon deux barres verticales sur mobile). */
+  html:has(.workspace),
+  body:has(.workspace) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   /* Échelle globale de l'interface : 16px partout, pour une densité d'outil pro */
   /* qui fait tenir chaque page dans l'écran sans défiler. */
   html {
