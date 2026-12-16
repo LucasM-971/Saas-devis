@@ -334,6 +334,13 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
             status.HTTP_409_CONFLICT, "Seul un devis accepté peut être facturé"
         )
 
+    issued_on = date.today()
+    if body.dueOn is not None and body.dueOn < issued_on:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "La date d’échéance ne peut pas précéder la date d’émission.",
+        )
+
     # Le total facturé net (hors factures annulées, moins les avoirs partiels)
     # ne peut pas dépasser le devis.
     remaining = Decimal(quote.total or 0) - _net_invoiced(db, quote.id)
@@ -355,7 +362,7 @@ def create_invoice(body: InvoiceCreate, db: DbSession, membership: ActiveMembers
         kind=_KIND_TO_EN[body.kind],
         status="issued",
         amount=amount,
-        issued_on=date.today(),
+        issued_on=issued_on,
         due_on=body.dueOn,
         notes=body.notes,
         created_by=membership.user_id,

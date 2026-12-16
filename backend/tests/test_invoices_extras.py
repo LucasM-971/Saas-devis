@@ -40,6 +40,25 @@ def test_periodes_recurrentes():
     assert add_period(date(2026, 5, 1), "yearly") == date(2027, 5, 1)
 
 
+def test_echeance_et_acompte_regle_avant_solde(client):
+    headers = register(client)
+    quote_id = _quote(client, headers)
+    assert quote_id is not None
+    today = date.today()
+    body = {"quoteId": quote_id, "kind": "acompte", "amount": 300}
+    body["dueOn"] = (today - timedelta(days=1)).isoformat()
+    rejected = client.post("/api/v1/invoices", json=body, headers=headers)
+    assert rejected.status_code == 422
+    body["dueOn"] = today.isoformat()
+    deposit = client.post("/api/v1/invoices", json=body, headers=headers).json()
+    paid = client.post(f"/api/v1/invoices/{deposit['id']}/payments", json={}, headers=headers).json()
+    assert paid["status"] == "payee" and paid["amountDue"] == 0 and paid["paidAmount"] == 300
+    # Le devis de 1 200 € conserve un solde facturable de 900 € après règlement.
+    balance = {"quoteId": quote_id, "kind": "solde", "amount": 900}
+    result = client.post("/api/v1/invoices", json=balance, headers=headers)
+    assert result.status_code == 201 and result.json()["amountDue"] == 900
+
+
 def test_paiement_partiel_et_reste_du(client):
     headers = register(client)
     invoice = _invoice(client, headers)
