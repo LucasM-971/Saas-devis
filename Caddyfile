@@ -27,7 +27,7 @@
 	# Logos en data:, photos de la landing (Pexels, Unsplash). frame-ancestors 'self' et
 	# X-Frame-Options SAMEORIGIN : le PDF blob: hérite de la CSP et doit pouvoir s'afficher
 	# dans notre propre page (les autres sites restent interdits).
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN} https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN} https://raw.githubusercontent.com https://geo.api.gouv.fr https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	# SPA : toute route inconnue renvoie index.html
 	try_files {path} /index.html
