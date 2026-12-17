@@ -27,11 +27,23 @@
 	# Logos en data:, photos de la landing (Pexels, Unsplash). frame-ancestors 'self' et
 	# X-Frame-Options SAMEORIGIN : le PDF blob: hérite de la CSP et doit pouvoir s'afficher
 	# dans notre propre page (les autres sites restent interdits).
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' api.{$DOMAIN} https://raw.githubusercontent.com https://geo.api.gouv.fr https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org https://images.pexels.com https://images.unsplash.com; font-src 'self'; connect-src 'self' https://api.{$DOMAIN} https://raw.githubusercontent.com https://geo.api.gouv.fr https://o4512571629961216.ingest.de.sentry.io; frame-src blob:; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
-	# SPA : toute route inconnue renvoie index.html
-	try_files {path} /index.html
-	file_server
+	# Isole la fenêtre des pages ouvertes en popup (Stripe passe par une redirection).
+	header Cross-Origin-Opener-Policy "same-origin"
+	# Un chemin qui ressemble à un fichier (extension) et n'existe pas : vrai 404,
+	# au lieu de l'index de la SPA servi en 200 (soft-404).
+	@fichier_absent {
+		path_regexp \.[A-Za-z0-9]+$
+		not file
+	}
+	# route : impose l'ordre (Caddy ferait sinon try_files avant respond).
+	route {
+		respond @fichier_absent 404
+		# SPA : toute autre route inconnue renvoie index.html
+		try_files {path} /index.html
+		file_server
+	}
 
 	# Fichiers versionnés (hash dans le nom) : cache long. Le reste (index.html et
 	# routes de la SPA) est revalidé : un ancien index.html réclamerait sinon, après un
