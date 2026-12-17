@@ -157,7 +157,9 @@ def test_pro_only(client, db_sessionmaker, monkeypatch):
     url = BASE + "/threads"
     for plan in ("gratuit", "essentiel", "pro"):
         with db_sessionmaker() as db:
-            db.query(Company).one().plan = plan
+            c = db.query(Company).one()
+            c.plan = plan
+            c.trial_ends_at = None
             db.commit()
         if plan == "pro":
             monkeypatch.setattr(settings, "stripe_secret_key", "sk_test_example")
@@ -186,6 +188,22 @@ def test_pro_only(client, db_sessionmaker, monkeypatch):
     assert client.get("/api/v1/billing/plan", headers=headers).json()["features"][
         "internal_assistant"
     ]
+
+
+def test_pro_en_essai_a_l_assistant(client, db_sessionmaker, monkeypatch):
+    from datetime import datetime, timedelta
+
+    headers = register(client)
+    monkeypatch.setattr(settings, "stripe_secret_key", "sk_test_example")
+    monkeypatch.setattr(settings, "stripe_webhook_secret", "whsec_test")
+    with db_sessionmaker() as db:
+        c = db.query(Company).one()
+        c.plan = "pro"
+        c.stripe_subscription_id = None
+        c.subscription_status = None
+        c.trial_ends_at = datetime.utcnow() + timedelta(days=3)
+        db.commit()
+    assert client.get(BASE + "/threads", headers=headers).status_code == 200
 
 
 def test_haiku_only_gets_placeholders(client, db_sessionmaker, monkeypatch):

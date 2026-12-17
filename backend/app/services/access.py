@@ -33,8 +33,13 @@ def trial_end(company: Company) -> datetime | None:
     return company.trial_ends_at
 
 
-def _covered_by_multi_company_plan(db: Session, company: Company) -> bool:
-    """Espace supplémentaire d'un propriétaire abonné à une offre multi-entreprises."""
+def _covered_by_multi_company_plan(
+    db: Session, company: Company, feature: str | None = None
+) -> bool:
+    """Espace supplémentaire d'un propriétaire abonné à une offre multi-entreprises.
+
+    Avec `feature`, l'offre qui couvre l'espace doit aussi inclure cette fonction.
+    """
     mine, theirs = aliased(Membership), aliased(Membership)
     covering = db.scalar(
         select(Company.id)
@@ -49,6 +54,7 @@ def _covered_by_multi_company_plan(db: Session, company: Company) -> bool:
             Company.is_active.is_(True),
             Company.subscription_status.in_(ACCESS_STATUSES),
             Company.plan.in_(plans_with("multi_company")),
+            *([Company.plan.in_(plans_with(feature))] if feature else []),
         )
         .limit(1)
     )
@@ -68,9 +74,13 @@ def has_access(db: Session, company: Company) -> bool:
     return _covered_by_multi_company_plan(db, company)
 
 
-def internal_assistant_allowed(company: Company) -> bool:
-    if not has_feature(company.plan, "internal_assistant"):
-        return False
-    return stripe_billing.simulation_enabled() or (
-        bool(company.stripe_subscription_id) and company.subscription_status in ACCESS_STATUSES
-    )
+def internal_assistant_allowed(db: Session, company: Company) -> bool:
+    """Offre Pro payée ou en essai, ou espace couvert par l'offre Pro d'un autre espace."""
+    if stripe_billing.simulation_enabled():
+        return has_feature(company.plan, "internal_assistant")
+    if has_feature(company.plan, "internal_assistant") and (
+        company.subscription_status in ACCESS_STATUSES
+        or (company.trial_ends_at is not None and company.trial_ends_at > _now())
+    ):
+        return True
+    return _covered_by_multi_company_plan(db, company, "internal_assistant")
