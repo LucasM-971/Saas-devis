@@ -20,7 +20,7 @@ argon2-cffi>=25.1
 PyJWT>=2.10
 
 # LLM (assistant chat)
-anthropic>=2.17.0
+anthropic>=2.20.0
 
 # PDF du devis (nécessite pango/cairo côté système — voir Dockerfile)
 weasyprint>=63
