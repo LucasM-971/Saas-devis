@@ -1,0 +1,42 @@
+1
+00:00:00,040 --> 00:00:01,040
+22 heures.
+
+2
+00:00:01,050 --> 00:00:01,990
+Encore des devis ?
+
+3
+00:00:02,050 --> 00:00:03,850
+Et si vous retrouviez vos soirées ?
+
+4
+00:00:04,040 --> 00:00:06,980
+Avec Quottra, tout commence
+par une conversation.
+
+5
+00:00:07,040 --> 00:00:08,950
+L’assistant pose les bonnes questions.
+
+6
+00:00:09,440 --> 00:00:12,010
+Et votre devis se prépare,
+avec vos tarifs.
+
+7
+00:00:12,300 --> 00:00:13,420
+Vous vérifiez.
+
+8
+00:00:13,520 --> 00:00:14,670
+Vous envoyez.
+
+9
+00:00:14,920 --> 00:00:16,030
+C’est fait !
+
+10
+00:00:16,510 --> 00:00:19,550
+Essayez Quottra gratuitement
+pendant quatorze jours.
