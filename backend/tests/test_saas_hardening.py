@@ -281,7 +281,7 @@ def test_envoi_devis_par_email(client, monkeypatch):
     assert r.json()["status"] == "envoye"
     assert len(sent) == 1
     assert sent[0]["to"] == "client@example.fr"
-    assert quote["reference"] not in sent[0]["subject"]
+    assert quote["reference"] in sent[0]["subject"]
     # Le PDF (LE document) est joint à l'e-mail d'accompagnement.
     assert sent[0]["attachments"][0][0] == f"devis-{quote['reference']}.pdf"
 

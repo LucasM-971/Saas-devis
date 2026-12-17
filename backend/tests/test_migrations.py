@@ -60,14 +60,14 @@ def _insert_legacy_invoice(engine):
     companies = Table("companies", meta, autoload_with=engine)
     invoices = Table("invoices", meta, autoload_with=engine)
     with engine.begin() as conn:
-        company_id = conn.execute(companies.insert().values(
-            **_model_defaults(companies), name="Fixture", public_id="fixture", slug="fixture",
-        )).inserted_primary_key[0]
-        conn.execute(invoices.insert().values(
-            **_model_defaults(invoices), company_id=company_id, reference="OLD", kind="final", status="issued", amount=10,
-            issued_on=date.today(), payment_token="ancien", document_pdf=b"original",
-            document_snapshot={"payment_link": "https://app.test/payer/ancien"},
-        ))
+        company_id = conn.execute(companies.insert().values(**{
+            **_model_defaults(companies), "name": "Fixture", "public_id": "fixture", "slug": "fixture",
+        })).inserted_primary_key[0]
+        conn.execute(invoices.insert().values(**{
+            **_model_defaults(invoices), "company_id": company_id, "reference": "OLD", "kind": "final",
+            "status": "issued", "amount": 10, "issued_on": date.today(), "payment_token": "ancien",
+            "document_pdf": b"original", "document_snapshot": {"payment_link": "https://app.test/payer/ancien"},
+        }))
 
 
 def _model_defaults(table):
