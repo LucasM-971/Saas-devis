@@ -44,7 +44,7 @@ it('affiche la question avant la réponse et permet de repartir à zéro', async
   expect(screen.getByText(/Recherche en cours/)).toBeInTheDocument();
   complete(result);
   expect(await screen.findByText(result.answer)).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: /Nouvelle conversation/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Nouveau chat/i }));
   expect(screen.queryByText(result.answer)).toBeNull();
   expect(screen.getByRole('textbox')).toHaveValue('');
 });
@@ -62,7 +62,7 @@ it('relance la question en échec et ouvre le devis depuis la réponse', async (
       ],
     });
   render(<Assistant />);
-  fireEvent.click(screen.getByRole('button', { name: /Total des devis acceptés/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Devis acceptés/i }));
   fireEvent.click(await screen.findByRole('button', { name: /Réessayer/i }));
   expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
   fireEvent.click(await screen.findByText('DEV-42'));
