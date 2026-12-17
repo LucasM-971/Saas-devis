@@ -414,15 +414,15 @@ style avec la page hôte). À placer juste avant `</body>` :
 
 ```html
 <script type="module"
-        src="https://cdn.quotra.com/widget.js"
+        src="https://cdn.quottra.fr/embed.js"
         data-company="VOTRE_PUBLIC_ID"
-        data-api="https://api.quotra.com"></script>
+        data-api="https://api.quottra.fr"></script>
 ```
 
 | Attribut        | Requis | Rôle |
 | --------------- | ------ | ---- |
 | `data-company`  | oui    | identifiant public de l'entreprise (`demo` = mode démo sans backend) |
-| `data-api`      | non    | base de l'API (défaut `https://api.quotra.com`) |
+| `data-api`      | non    | base de l'API (défaut `https://api.quottra.fr`) |
 | `data-color`    | non    | force la couleur d'accent |
 | `data-position` | non    | `left` pour ancrer la bulle à gauche |
 

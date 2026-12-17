@@ -1,0 +1,10 @@
+node_modules/
+*.raw
+*.onnx
+*.bin
+*.pt
+*.mp4
+
+bundle.js
+bundle.css
+screen.html

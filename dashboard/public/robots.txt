@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /d/
+Disallow: /payer/
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /accept-invite

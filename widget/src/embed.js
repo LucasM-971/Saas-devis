@@ -1,7 +1,7 @@
 /**
  * Widget embarquable.
  *
- * <script type="module" src="https://cdn.quotra.com/widget.js"
+ * <script type="module" src="https://cdn.quottra.fr/embed.js"
  *         data-company="VOTRE_PUBLIC_ID"></script>
  *
  * Options : data-api, data-color, data-position="left". Rendu dans un Shadow DOM.
@@ -127,7 +127,7 @@ function boot() {
   if (!script) return;
   const publicId = script.getAttribute('data-company');
   if (!publicId) return;
-  const apiBase = script.getAttribute('data-api') || 'https://api.quotra.com';
+  const apiBase = script.getAttribute('data-api') || 'https://api.quottra.fr';
   const colorOverride = script.getAttribute('data-color');
   const side = script.getAttribute('data-position') === 'left' ? 'left' : 'right';
   const api = createApi(apiBase);
