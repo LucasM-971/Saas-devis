@@ -1,7 +1,18 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CHAR, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CHAR,
+    JSON,
+    BigInteger,
+    Enum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.mysql import BIGINT, MEDIUMBLOB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -34,6 +45,10 @@ class Quote(IdMixin, TimestampMixin, Base):
     execution_delay: Mapped[str | None] = mapped_column(String(160))
     payment_terms: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(Enum(*QUOTE_STATUSES), default="draft")
+    materials_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    labor_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    offers: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    selected_offer: Mapped[str | None] = mapped_column(String(12))
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     # Remise globale : pourcentage ou montant en euros (null = pas de remise).
     discount_type: Mapped[str | None] = mapped_column(Enum("percent", "amount"))
@@ -55,6 +70,13 @@ class Quote(IdMixin, TimestampMixin, Base):
     )
     created_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")
     validated_by: Mapped[int | None] = fk_column("users.id", nullable=True, ondelete="SET NULL")
+    sender_id: Mapped[int | None] = mapped_column(BigInteger)
+    sender_version: Mapped[int | None]
+    reply_address: Mapped[str | None] = mapped_column(String(255), unique=True)
+    email_reply_count: Mapped[int] = mapped_column(default=0)
+    reminder_to: Mapped[str | None] = mapped_column(String(255))
+    reminder_count: Mapped[int] = mapped_column(default=0)
+    last_reminder_at: Mapped[datetime | None]
     sent_at: Mapped[datetime | None]
     # Retouché par l'artisan : protégé du chat
     artisan_edited: Mapped[bool] = mapped_column(default=False)
@@ -95,3 +117,46 @@ class QuoteLine(IdMixin, Base):
     # Taux de TVA de la ligne en % (NULL = taux du devis).
     tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class QuoteInbox(Base):
+    __tablename__ = "quote_inbox"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    domain: Mapped[str] = mapped_column(String(190))
+    checked_at: Mapped[datetime]
+
+
+class QuoteReply(IdMixin, Base):
+    __tablename__ = "quote_replies"
+    quote_id: Mapped[int] = fk_column("quotes.id", nullable=False, ondelete="CASCADE")
+    kind: Mapped[str] = mapped_column(String(12), default="client", server_default="client")
+    message_id: Mapped[str | None] = mapped_column(String(500))
+    provider_id: Mapped[str] = mapped_column(String(64), unique=True)
+    sender: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(500))
+    body: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[datetime]
+
+
+class QuoteReplyRead(Base):
+    __tablename__ = "quote_reply_reads"
+
+    membership_id: Mapped[int] = mapped_column(
+        BIGINT(unsigned=True), ForeignKey("memberships.id", ondelete="CASCADE"), primary_key=True
+    )
+    quote_id: Mapped[int] = mapped_column(
+        BIGINT(unsigned=True), ForeignKey("quotes.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_reply_id: Mapped[int] = mapped_column(BIGINT(unsigned=True))
+
+
+class PushDevice(Base):
+    __tablename__ = "push_devices"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = fk_column("users.id", nullable=False, ondelete="CASCADE")
+    subscription: Mapped[str] = mapped_column(Text)
+
+
+class InboundEvent(Base):
+    __tablename__ = "inbound_events"
+    id: Mapped[str] = mapped_column(String(36),primary_key=True)

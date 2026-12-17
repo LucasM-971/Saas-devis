@@ -53,6 +53,7 @@ CATALOG: list[tuple[str, int]] = [
     ("Envoi du code impossible", 10018),
     ("L’activation est indisponible", 10019),
     ("Confirmez votre mot de passe", 10020),
+    ("Quota assistant atteint", 31429),
     ("Trop de requêtes", 10429),
     # 11xxx droits
     ("Aucune entreprise active", 11001),

@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { AuthCard } from '@/components/AuthCard';
 import { DevBypassButton } from '@/components/DevBypassButton';
 import { Button } from '@/components/ui/Button';
@@ -16,7 +17,8 @@ import { toast } from '@/lib/toast';
 
 export default function Register() {
   const { register: registerUser } = useAuth();
-  const navigate = useNavigate();
+  // Adresse saisie : même écran que le compte existe ou non (le serveur répond pareil).
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
@@ -30,12 +32,30 @@ export default function Register() {
   const onSubmit = handleSubmit(async ({ email, password }) => {
     try {
       await registerUser({ email, password });
-      // Compte neuf → onboarding (choix du métier + infos entreprise).
-      navigate('/onboarding');
+      setSentTo(email);
     } catch (e) {
       setApiError(userMessage(e));
     }
   });
+
+  if (sentTo) {
+    return (
+      <AuthCard
+        title="Vérifiez votre boîte mail"
+        subtitle={`Nous avons envoyé un e-mail à ${sentTo}. Cliquez sur le lien qu'il contient pour activer votre compte, puis connectez-vous.`}
+        footer={
+          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+            Aller à la connexion
+          </Link>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          Rien reçu après quelques minutes ? Regardez dans vos indésirables. Si vous aviez déjà un
+          compte, l'e-mail vous propose de réinitialiser votre mot de passe.
+        </p>
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard

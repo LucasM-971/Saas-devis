@@ -5,14 +5,14 @@ from typing import Literal
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 
+from app.api.deps import ActiveMembership, DbSession
+from app.api.v1.quote_templates import active_template_config
 from app.config import settings
 from app.core.legal import missing_quote_mentions
 from app.core.rate_limit import IMPORT_LIMITER, check_rate_limit, llm_capacity
-from app.services.permissions import document_allowed
-from app.api.deps import ActiveMembership, DbSession
-from app.api.v1.quote_templates import active_template_config
 from app.email.sender import EmailNotConfigured
-from app.models import Company, Quote, QuoteLine, User
+from app.models import Company, Quote, User
+from app.models.quote import QuoteReply
 from app.schemas.quote import (
     QuoteCreate,
     QuoteDraftLine,
@@ -23,15 +23,28 @@ from app.schemas.quote import (
     StatusUpdate,
 )
 from app.services import audit_service, quote_import, quote_links
-from app.services.permissions import require_verified_email, require_writer
-from app.services.send_caps import reserve_email
-from app.services.pricing_engine import LineInput, compute_quote
+from app.services.permissions import (
+    authorize_sender,
+    document_allowed,
+    require_verified_email,
+    require_writer,
+)
 from app.services.quota import quota_for_creation
+from app.core import content_guard
 from app.services.quote_mailer import send_quote_email
+from app.services.quote_offers import price_lines, select_offer
 from app.services.quote_pdf import PdfUnavailable, render_quote_pdf
-from app.services.quote_state_machine import InvalidTransition, assert_transition, can_transition
+from app.services.quote_replies import new_address
+from app.services.quote_state_machine import (
+    InvalidTransition,
+    assert_transition,
+    can_transition,
+)
 from app.services.quote_status import to_en, to_fr
+from app.services.quote_thread import ReplyIn, send_reply, serialize_message
 from app.services.references import next_quote_reference
+from app.services.reply_notifications import ReadReceipt, mark_read, notifications
+from app.services.send_caps import reserve_email
 
 # Taille maximale d'un fichier importé (5 Mo) : borne l'usage mémoire du parsing.
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -57,9 +70,15 @@ def _serialize(quote: Quote) -> QuoteOut:
         id=str(quote.id),
         reference=quote.reference,
         clientName=client_name,
+        materialsCost=quote.materials_cost,
+        laborCost=quote.labor_cost,
+        economyLines=(quote.offers or {}).get("economy"),
+        premiumLines=(quote.offers or {}).get("premium"),
+        selectedOffer=quote.selected_offer,
         clientEmail=quote.customer_email,
         status=to_fr(quote.status),
         emailStatus=quote.email_status,
+        emailReplyCount=quote.email_reply_count or 0,
         vatRate=float(quote.tax_rate) / 100,
         discountType=quote.discount_type,
         discountValue=float(quote.discount_value or 0),
@@ -92,19 +111,15 @@ def _serialize(quote: Quote) -> QuoteOut:
 
 # Recalcule les montants du devis à partir du payload (source de vérité serveur).
 def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
-    tax_rate = Decimal(str(payload.vatRate * 100))
-    computed = compute_quote(
-        [
-            LineInput(
-                l.label, l.unit, Decimal(str(l.unitPrice)), Decimal(str(l.quantity)),
-                tax_rate=None if l.vatRate is None else Decimal(str(l.vatRate * 100)),
-            )
-            for l in payload.lines
-        ],
-        tax_rate,
-        discount_type=payload.discountType,
-        discount_value=Decimal(str(payload.discountValue)),
-    )
+    tax_rate = Decimal(str(payload.vatRate)) * 100
+    quote.materials_cost = payload.materialsCost
+    quote.labor_cost = payload.laborCost
+    quote.offers = None
+    if payload.economyLines and payload.premiumLines:
+        quote.offers = {
+            "economy": [line.model_dump() for line in payload.economyLines],
+            "premium": [line.model_dump() for line in payload.premiumLines],
+        }
     # Découpe le nom complet en prénom/nom, tronqué à 100 caractères
     first, _, last = payload.clientName.strip().partition(" ")
     quote.customer_first_name = first[:100]
@@ -119,20 +134,7 @@ def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
     quote.valid_until = payload.validUntil
     quote.execution_delay = (payload.executionDelay or "").strip() or None
     quote.payment_terms = (payload.paymentTerms or "").strip() or None
-    quote.subtotal = computed.subtotal
-    quote.total = computed.total
-    quote.lines = [
-        QuoteLine(
-            label=c.label,
-            unit=c.unit,
-            quantity=c.quantity,
-            unit_price=c.unit_price,
-            line_total=c.line_total,
-            tax_rate=c.tax_rate,
-            position=i,
-        )
-        for i, c in enumerate(computed.lines)
-    ]
+    price_lines(quote, payload.lines)
 
 
 @router.get("", response_model=list[QuoteOut])
@@ -141,6 +143,41 @@ def list_quotes(db: DbSession, membership: ActiveMembership) -> list[QuoteOut]:
         select(Quote).where(Quote.company_id == membership.company_id).order_by(Quote.created_at.desc())
     ).all()
     return [_serialize(q) for q in quotes]
+
+
+@router.get("/reply-notifications")
+def reply_notifications(db: DbSession, membership: ActiveMembership, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return notifications(db, membership)
+
+
+@router.post("/{quote_id}/replies/read", status_code=204)
+def read_replies(quote_id: int, payload: ReadReceipt, db: DbSession, membership: ActiveMembership) -> Response:
+    mark_read(db, membership, quote_id, payload.lastReplyId)
+    return Response(status_code=204)
+
+
+@router.get("/{quote_id}/replies")
+def list_replies(quote_id: int, db: DbSession, membership: ActiveMembership):
+    quote = db.get(Quote, quote_id)
+    if not quote or quote.company_id != membership.company_id:
+        raise HTTPException(404, "Devis introuvable")
+    if not document_allowed(db, membership, "quote", quote.id):
+        raise HTTPException(403, "Accès au devis requis")
+    rows = db.scalars(select(QuoteReply).where(QuoteReply.quote_id == quote.id)
+                      .order_by(QuoteReply.received_at.desc(), QuoteReply.id.desc()))
+    return [serialize_message(row) for row in rows]
+
+
+@router.post("/{quote_id}/replies")
+def reply_to_client(quote_id: int, payload: ReplyIn, db: DbSession, membership: ActiveMembership):
+    require_writer(membership)
+    user = db.get(User, membership.user_id)
+    require_verified_email(user)
+    quote = _get_owned_quote(db, membership, quote_id)
+    if not document_allowed(db, membership, "quote", quote.id):
+        raise HTTPException(403, "Accès au devis requis")
+    return send_reply(db, quote, user, payload)
 
 
 # Verrou de ligne : évite qu'un PATCH concurrent modifie un devis déjà envoyé
@@ -289,9 +326,12 @@ def update_status(
         assert_transition(quote.status, target)
     except InvalidTransition as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    if target == "accepted":
+        select_offer(quote, payload.selectedOffer)
     quote.status = target
     if target in ("accepted", "rejected", "expired"):
         quote_links.revoke_link(quote)
+    quote.reminder_to = None
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action=_STATUS_AUDIT_LABELS.get(target, "a changé le statut du devis"),
@@ -362,6 +402,7 @@ def revoke_share_link(quote_id: int, db: DbSession, membership: ActiveMembership
     if quote.public_token_hash is None:
         return
     quote_links.revoke_link(quote)
+    quote.reminder_to = None
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action="a révoqué le lien client du devis", target=quote.reference,
@@ -403,6 +444,14 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
         )
 
     company = db.get(Company, membership.company_id)
+    # Données antérieures aux validations : on bloque aussi à l'envoi.
+    if content_guard.contains_brand(company.name):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, content_guard.BRAND_MESSAGE)
+    if content_guard.contains_url(quote.notes):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Retirez les liens des notes du devis avant de l'envoyer.",
+        )
     missing = missing_quote_mentions(company)
     if not quote.customer_address:
         missing.append("adresse du client (sur le devis)")
@@ -419,8 +468,9 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
     reserve_email(company.id)
     try:
         # Le client répond à l'artisan, pas à l'adresse no-reply de la plateforme.
-        reply_to = company.contact_email or (sender.email if sender else None)
-        send_quote_email(quote, company, pdf, reply_to=reply_to, respond_url=respond_url)
+        quote.reply_address = new_address(db)
+        reply_to = quote.reply_address or company.contact_email or sender.email
+        sent_text = send_quote_email(quote, company, pdf, reply_to=reply_to, respond_url=respond_url)
     except EmailNotConfigured as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -436,10 +486,20 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
             "L'envoi de l'e-mail a échoué. Vérifiez l'adresse du client ou réessayez.",
         ) from exc
 
+    if isinstance(sent_text, str):
+        db.add(QuoteReply(
+            quote_id=quote.id, kind="quote", provider_id=f"quote:{quote.id}",
+            sender=company.name, subject="Votre devis — Quottra",
+            body=sent_text[:15000], received_at=now,
+        ))
     quote.email_status = "sent"
     quote.sent_pdf = pdf
     quote.status = "sent"
     quote.sent_at = now
+    authorize_sender(quote, sender)
+    quote.reminder_to = quote.customer_email if company.quote_reminders else None
+    quote.reminder_count = 0
+    quote.last_reminder_at = None
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action="a envoyé le devis par e-mail", target=quote.reference,

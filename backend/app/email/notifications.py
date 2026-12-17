@@ -82,6 +82,22 @@ def welcome_email(*, first_name: str | None, company_name: str, verify_url: str)
     return "Bienvenue sur Quottra — confirmez votre adresse", body
 
 
+def account_exists_email(*, first_name: str | None, reset_url: str) -> tuple[str, str]:
+    body = _render(
+        "Vous avez déjà un compte",
+        [
+            _greeting(first_name),
+            _P.format(
+                "Une inscription vient d'être demandée avec cette adresse, qui a déjà un compte "
+                "Quottra. Connectez-vous, ou réinitialisez votre mot de passe si vous l'avez oublié."
+            ),
+        ],
+        cta=_button(reset_url, "Réinitialiser mon mot de passe"),
+        footer="Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.",
+    )
+    return "Vous avez déjà un compte Quottra", body
+
+
 def password_changed_email(*, first_name: str | None, when: datetime) -> tuple[str, str]:
     body = _render(
         "Votre mot de passe a été modifié",

@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 import app.models  # noqa: F401
 from app.database import Base, get_db
 from app.main import app
-from tests.conftest import drop_test_tables, make_test_engine
+from tests.conftest import drop_test_tables, signup, make_test_engine
 
 
 @pytest.fixture
@@ -41,8 +41,8 @@ def _register(client, email="alice@acme.fr", password="motdepasse1234!"):
 
 
 def test_register_then_me(client):
-    token = _register(client).json()["access_token"]
-    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    headers = signup(client, "alice@acme.fr")
+    me = client.get("/api/v1/auth/me", headers=headers)
     assert me.status_code == 200
     body = me.json()
     assert body["email"] == "alice@acme.fr"
@@ -51,7 +51,7 @@ def test_register_then_me(client):
 
 
 def test_login_returns_token(client):
-    _register(client)
+    signup(client, "alice@acme.fr")
     r = client.post(
         "/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "motdepasse1234!"}
     )
@@ -59,13 +59,29 @@ def test_login_returns_token(client):
     assert r.json()["token_type"] == "bearer"
 
 
-def test_register_duplicate_email_rejected(client):
-    _register(client)
-    assert _register(client).status_code == 409
+# Audit C2 : inscription et connexion ne révèlent pas si une adresse a un compte.
+def test_register_ne_revele_pas_un_compte_existant(client, monkeypatch):
+    from app.email import notifications
+
+    sent = []
+    monkeypatch.setattr(notifications, "send_in_background", lambda **kw: sent.append(kw))
+    first, second = _register(client), _register(client, password="autremotdepasse1234!")
+    assert first.status_code == second.status_code == 202
+    assert first.json() == second.json() == {"verification_required": True}
+    assert "access_token" not in first.text
+    assert [m["subject"] for m in sent] == [
+        "Bienvenue sur Quottra — confirmez votre adresse", "Vous avez déjà un compte Quottra",
+    ]
+    # Ni le mot de passe d'origine ni celui de la seconde inscription n'ouvrent de session
+    # tant que l'adresse n'est pas confirmée : même 401 qu'un compte inexistant.
+    for email, password in (("alice@acme.fr", "motdepasse1234!"), ("alice@acme.fr", "autremotdepasse1234!"),
+                            ("inconnu@acme.fr", "motdepasse1234!")):
+        r = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+        assert (r.status_code, r.json()) == (401, {"code": 10004})
 
 
 def test_login_wrong_password_rejected(client):
-    _register(client)
+    signup(client, "alice@acme.fr")
     r = client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": "faux"})
     assert r.status_code == 401
 

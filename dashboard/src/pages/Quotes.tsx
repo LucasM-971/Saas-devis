@@ -1,8 +1,11 @@
+import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, FileText, Plus, X, Euro, MessageSquareText, TrendingUp, Upload } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
+import { ReplyCount } from '@/components/ReplyCount';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
 import { SearchInput } from '@/components/SearchInput';
@@ -91,6 +94,7 @@ export default function Quotes() {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [quotes, filter, search, exactStatus],
   );
+  const totals = documentTotals({ quotes: visible });
   // Les indicateurs et leur fenêtre de détail couvrent la même période, indépendamment de la liste.
   const stats = useMemo(() => computeDashboardStats(quotes), [quotes]);
   const amount = useMemo(
@@ -146,7 +150,7 @@ export default function Quotes() {
               className="hidden"
               onChange={onImportFile}
             />
-            <Button
+            <Button data-tour="quote-import"
               size="sm"
               variant="secondary"
               onClick={() => fileRef.current?.click()}
@@ -164,7 +168,7 @@ export default function Quotes() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="quotes-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           icon={FileText}
           tone="brand"
@@ -195,16 +199,18 @@ export default function Quotes() {
         />
       </div>
 
-      {statsMetric !== null && (
-        <DocumentStats
-          key={statsMetric}
-          kind="quotes"
-          quotes={quotes}
-          open
-          onClose={() => setStatsMetric(null)}
-          initialMetric={statsMetric}
-        />
-      )}
+      <ModalPresence>
+        {statsMetric !== null && (
+          <DocumentStats
+            key={statsMetric}
+            kind="quotes"
+            quotes={quotes}
+            open
+            onClose={() => setStatsMetric(null)}
+            initialMetric={statsMetric}
+          />
+        )}
+      </ModalPresence>
 
       <Card data-tour="quotes-list" className="mt-6" padded={false}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
@@ -214,7 +220,7 @@ export default function Quotes() {
             placeholder="Rechercher une référence ou un client…"
             className="sm:max-w-sm sm:flex-1"
           />
-          <FilterPills
+          <FilterPills tour="quotes-filter"
             label="Filtrer par statut"
             title="Statut"
             value={filter}
@@ -273,12 +279,20 @@ export default function Quotes() {
               <thead>
                 <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
                   <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-5">
-                    Référence
+                    Référence<HeaderTotal>{totals.count} devis</HeaderTotal>
                   </th>
-                  <th className="px-3 py-2.5 font-medium sm:px-5">Client</th>
+                  <th className="px-3 py-2.5 font-medium sm:px-5">
+                    Client
+                    <HeaderTotal>
+                      <span className="sm:hidden">{totals.count} devis · </span>
+                      {totals.clients}
+                    </HeaderTotal>
+                  </th>
                   <th className="hidden px-3 py-2.5 font-medium sm:px-5 xl:table-cell">Date</th>
                   <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-5">Statut</th>
-                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
+                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">
+                    Montant TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -301,6 +315,7 @@ export default function Quotes() {
                           >
                             {quote.clientName || quote.reference}
                           </button>
+                          <ReplyCount count={quote.emailReplyCount} />
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 sm:hidden">
                             <StatusBadge status={quote.status} />
                             {quote.reference}
@@ -369,14 +384,16 @@ export default function Quotes() {
         onSaved={refetch}
       />
 
-      {transcript?.conversationId && (
-        <ConversationModal
-          conversationId={transcript.conversationId}
-          title={`Conversation — ${transcript.clientName || transcript.reference}`}
-          subtitle={`Devis ${transcript.reference}`}
-          onClose={() => setTranscript(null)}
-        />
-      )}
+      <ModalPresence>
+        {transcript?.conversationId && (
+          <ConversationModal
+            conversationId={transcript.conversationId}
+            title={`Conversation — ${transcript.clientName || transcript.reference}`}
+            subtitle={`Devis ${transcript.reference}`}
+            onClose={() => setTranscript(null)}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }

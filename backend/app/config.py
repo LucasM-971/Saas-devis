@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Clé Fernet des champs chiffrés en base (IBAN, BIC). Vide : dérivée de SECRET_KEY.
     # Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     field_encryption_key: str = ""
+    assistant_encryption_key: str = ""
     # "dev" ou "prod" ; en prod, les comptes seedés à privilèges ont un mot de passe aléatoire
     environment: Literal["dev", "test", "demo", "prod"] = "dev"
     service_role: Literal["api", "migrations", "relances"] = "api"
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
     # Ollama tourne sur l'hôte : depuis Docker, il est joignable via host.docker.internal.
     ollama_url: str = "http://host.docker.internal:11434"
     ollama_model: str = "qwen2.5:7b"
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_contact: str = "mailto:contact@quottra.fr"
+    resend_webhook_secret: str = ""
     frontend_url: str = "http://localhost:5173"
     # Compte de démonstration public (identifiants affichés sur la landing) :
     # lecture seule côté serveur et jamais bloqué par les échecs de connexion.

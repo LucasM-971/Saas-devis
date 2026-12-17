@@ -23,7 +23,7 @@ describe('extractCode', () => {
 
 describe('userMessage', () => {
   it('traduit un code connu en message actionnable', () => {
-    expect(userMessage(new ApiError(10004, 401))).toBe('E-mail ou mot de passe incorrect.');
+    expect(userMessage(new ApiError(10004, 401))).toBe('E-mail ou mot de passe incorrect, ou adresse pas encore confirmée (lien reçu par e-mail).');
     expect(userMessage(new ApiError(12001, 403))).toContain('offre supérieure');
     const seats = userMessage(new ApiError(12008, 403));
     expect(seats).toContain('code 12008');

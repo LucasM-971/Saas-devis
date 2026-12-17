@@ -1,7 +1,9 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
+from app.core.content_guard import check_no_url
 
 # Schémas alignés sur les types du front (camelCase, statuts FR, TVA en ratio 0..1).
 
@@ -29,7 +31,31 @@ class QuoteLineOut(BaseModel):
     vatRate: float | None = None
 
 
-class QuoteCreate(BaseModel):
+Offer = Literal["economy", "standard", "premium"]
+
+
+class QuoteOptions(BaseModel):
+    materialsCost: float | None = Field(default=None, ge=0, lt=10**10)
+    laborCost: float | None = Field(default=None, ge=0, lt=10**10)
+    economyLines: list[QuoteLineIn] | None = Field(default=None, min_length=1, max_length=500)
+    premiumLines: list[QuoteLineIn] | None = Field(default=None, min_length=1, max_length=500)
+
+
+class QuoteCreate(QuoteOptions):
+    @model_validator(mode="after")
+    def check_offers(self):
+        if self.economyLines is None and self.premiumLines is None:
+            return self
+        if not (self.economyLines and self.lines and self.premiumLines):
+            raise ValueError("Les trois formules doivent contenir des prestations.")
+        for lines in (self.economyLines, self.lines, self.premiumLines):
+            if any(not line.label.strip() or not 0 < line.quantity < 10**9
+                   or line.unitPrice >= 10**10 for line in lines):
+                raise ValueError("Vérifiez les lignes de chaque formule.")
+            if sum(line.quantity * line.unitPrice for line in lines) >= 5_000_000_000:
+                raise ValueError("Montant trop élevé.")
+        return self
+
     clientName: str = Field(min_length=1, max_length=200)
     # EmailStr : l'adresse part telle quelle en en-tête SMTP « To ».
     clientEmail: EmailStr | None = Field(default=None, max_length=255)
@@ -38,6 +64,7 @@ class QuoteCreate(BaseModel):
     discountType: str | None = Field(default=None, pattern="^(percent|amount)$")
     discountValue: float = Field(default=0, ge=0, allow_inf_nan=False)
     notes: str | None = None
+    _notes_guard = field_validator("notes")(check_no_url)
     clientAddress: str | None = Field(default=None, max_length=255)
     siteAddress: str | None = Field(default=None, max_length=255)
     validUntil: date | None = None
@@ -52,13 +79,15 @@ class QuoteCreate(BaseModel):
         return None if v == "" else v
 
 
-class QuoteOut(BaseModel):
+class QuoteOut(QuoteOptions):
+    selectedOffer: Offer | None = None
     id: str
     reference: str
     clientName: str
     clientEmail: str | None = None
     status: str
     # Résultat du dernier envoi e-mail : none / sent / failed (badge dashboard).
+    emailReplyCount: int = 0
     emailStatus: str = "none"
     vatRate: float
     discountType: str | None = None
@@ -84,6 +113,7 @@ class ShareLinkOut(BaseModel):
 
 
 class StatusUpdate(BaseModel):
+    selectedOffer: Offer | None = None
     status: str
 
 

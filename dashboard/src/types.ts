@@ -25,7 +25,12 @@ export type User = {
 
 export type Plan = 'gratuit' | 'essentiel' | 'pro';
 
+export type QuoteReminderStep = { days: number; subject: string; message: string };
+
 export type Company = {
+  quoteReplyTracking?: boolean;
+  quoteReminders?: boolean;
+  quoteReminderSteps?: QuoteReminderStep[];
   id: string;
   publicId?: string; // identifiant public (UUID) — lien de chat partageable & widget
   name: string;
@@ -123,7 +128,14 @@ export type QuoteLine = {
 
 export type DiscountType = 'percent' | 'amount';
 
+export type Offer = 'economy' | 'standard' | 'premium';
+
 export type Quote = {
+  materialsCost?: number | null;
+  laborCost?: number | null;
+  economyLines?: QuoteLine[] | null;
+  premiumLines?: QuoteLine[] | null;
+  selectedOffer?: Offer | null;
   id: string;
   reference: string;
   clientName: string;

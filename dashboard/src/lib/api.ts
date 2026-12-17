@@ -1,3 +1,4 @@
+import { confirmAssistantWrite } from './assistant-confirm';
 // Client HTTP de l'API avec cookie de session et entreprise active.
 
 // URL de l'API (https://api.<domaine> en prod, imposée au build par vite.config.ts).
@@ -41,9 +42,10 @@ export const CLIENT_ERROR_CODE = 90001;
 // Messages pour les erreurs que l'utilisateur peut corriger lui-même.
 // Les autres codes (serveur, inconnus) gardent le message générique + code.
 const MESSAGES: Record<number, string> = {
+  90002: 'Action annulée.',
   10001: 'Votre session a expiré. Reconnectez-vous.',
   10002: 'Votre session a expiré. Reconnectez-vous.',
-  10004: 'E-mail ou mot de passe incorrect.',
+  10004: 'E-mail ou mot de passe incorrect, ou adresse pas encore confirmée (lien reçu par e-mail).',
   10005: 'Un compte existe déjà avec cet e-mail. Connectez-vous.',
   10006: 'Ce lien est invalide ou a expiré. Demandez-en un nouveau.',
   10008: 'Mot de passe incorrect pour ce compte existant.',
@@ -61,6 +63,7 @@ const MESSAGES: Record<number, string> = {
   10018: 'Impossible d’envoyer le code pour le moment. Réessayez dans quelques minutes.',
   10019: 'L’activation est indisponible pour ce compte.',
   10020: 'Confirmez votre mot de passe pour modifier les moyens de paiement.',
+  31429: 'Limite de messages atteinte. Consultez le compteur de l’assistant pour la prochaine disponibilité.',
   10429: 'Trop de tentatives. Réessayez dans quelques minutes.',
   11001: 'Aucune entreprise active. Sélectionnez ou créez une entreprise.',
   11002: 'Action réservée aux administrateurs.',
@@ -172,6 +175,7 @@ async function toApiError(res: Response): Promise<ApiError> {
 
 // fetch sans message navigateur exposé (« Failed to fetch »…)
 async function send(input: string, init: RequestInit): Promise<Response> {
+  if (!confirmAssistantWrite(input, init)) throw new ApiError(90002, 0);
   try {
     return await fetch(input, init);
   } catch {

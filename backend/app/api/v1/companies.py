@@ -6,15 +6,13 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 import stripe
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from app.api.deps import ActiveMembership, CurrentUser, DbSession, require_recent_auth
 from app.config import settings
-from fastapi import Depends
-from app.services.permissions import document_allowed
-from app.api.deps import require_recent_auth, ActiveMembership, CurrentUser, DbSession
 from app.models import (
     AuditLog,
     Company,
@@ -28,7 +26,13 @@ from app.models import (
     RecurringInvoice,
     User,
 )
-from app.schemas.company import CompanyCreateIn, CompanyDetailOut, CompanyUpdateIn
+from app.schemas.company import (
+    CompanyCreateIn,
+    CompanyDetailOut,
+    CompanyUpdateIn,
+    default_steps,
+)
+from app.services import audit_service, stripe_billing
 from app.services.company_setup import (
     is_known_metier,
     parse_metiers,
@@ -44,8 +48,13 @@ from app.services.payment_info import (
     normalize_iban,
     parse_methods,
 )
-from app.services import audit_service, stripe_billing
-from app.services.permissions import ADMIN_ROLES, require_admin, require_owner_password
+from app.services.permissions import (
+    ADMIN_ROLES,
+    document_allowed,
+    require_admin,
+    require_owner_password,
+)
+from app.services.quote_replies import active_domain
 from app.services.slugs import unique_company_slug
 
 router = APIRouter(prefix="/api/v1/companies", tags=["companies"])
@@ -79,6 +88,8 @@ def serialize_company(company: Company, role: str | None = None) -> CompanyDetai
         apeCode=company.ape_code,
         vatNumber=company.vat_number,
         vatExempt=company.vat_exempt,
+        quoteReminders=company.quote_reminders,
+        quoteReminderSteps=company.quote_reminder_steps or default_steps(),
         invoiceReminders=company.invoice_reminders,
         reminderPenalties=company.reminder_penalties,
         insuranceName=company.insurance_name,
@@ -101,7 +112,9 @@ def get_current_company(db: DbSession, membership: ActiveMembership) -> CompanyD
     company = db.get(Company, membership.company_id)
     if company is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entreprise introuvable")
-    return serialize_company(company, membership.role)
+    result = serialize_company(company, membership.role)
+    result.quoteReplyTracking = bool(active_domain(db))
+    return result
 
 
 @router.patch("/current", response_model=CompanyDetailOut)
@@ -173,6 +186,14 @@ def update_current_company(
         )
     if payload.vatExempt is not None:
         company.vat_exempt = payload.vatExempt
+    if payload.quoteReminderSteps is not None:
+        company.quote_reminder_steps = [step.model_dump() for step in payload.quoteReminderSteps]
+    if payload.quoteReminders is not None:
+        company.quote_reminders = payload.quoteReminders
+        if not payload.quoteReminders:
+            db.execute(update(Quote).where(
+                Quote.company_id == company.id, Quote.reminder_to.is_not(None)
+            ).values(reminder_to=None))
     if payload.invoiceReminders is not None:
         company.invoice_reminders = payload.invoiceReminders
     if payload.reminderPenalties is not None:

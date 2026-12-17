@@ -51,6 +51,14 @@
     overflow-x: clip;
   }
 
+  /* Dans l'espace de travail, seule la zone <main> défile : la page elle-même ne
+     défile jamais (sinon deux barres verticales sur mobile). */
+  html:has(.workspace),
+  body:has(.workspace) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   /* Échelle globale de l'interface : 16px partout, pour une densité d'outil pro */
   /* qui fait tenir chaque page dans l'écran sans défiler. */
   html {
@@ -228,5 +236,97 @@
     .workspace #workspace-nav {
       transition: none;
     }
+  }
+}
+
+/* Le panneau reste visible jusqu'à la fin du mouvement de fermeture. */
+.menu-panel[inert] {
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 -6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu-panel {
+    transition: opacity 150ms ease-out, translate 200ms cubic-bezier(.22, 1, .36, 1), visibility 200ms;
+  }
+
+  .menu-panel[inert] {
+    transition-duration: 120ms;
+  }
+
+  @starting-style {
+    .menu-panel {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+
+  #workspace-nav {
+    transition: translate 240ms cubic-bezier(.22, 1, .36, 1), visibility 240ms;
+  }
+}
+
+@media (min-width: 64rem) {
+  #workspace-nav section + section::before {
+    content: '';
+    position: absolute;
+    inset: 0.5rem 0.5rem auto;
+    border-top: 1px solid var(--color-slate-200);
+    opacity: 0;
+  }
+
+  #workspace-nav[data-collapsed='true'] section + section::before {
+    opacity: 1;
+  }
+
+  #workspace-nav[data-collapsed='true'] :is(.nav-caption, span.text-slate-900) {
+    opacity: 0;
+    transition-delay: 0ms;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    #workspace-nav {
+      transition: width 240ms cubic-bezier(.22, 1, .36, 1);
+    }
+
+    #workspace-nav :is(.nav-caption, span.text-slate-900) {
+      transition: opacity 100ms ease-out 75ms;
+    }
+
+    #workspace-nav section + section::before {
+      transition: opacity 130ms ease-out;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal-panel,
+  .modal-backdrop,
+  dialog.modal-panel::backdrop {
+    transition: opacity 180ms ease-out, translate 220ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  @starting-style {
+    .modal-panel,
+    .modal-backdrop,
+    dialog.modal-panel::backdrop {
+      opacity: 0;
+    }
+
+    .modal-panel {
+      translate: 0 8px;
+    }
+  }
+
+  .modal-presence[inert] :is(.modal-panel, .modal-backdrop),
+  .modal-presence[inert] dialog.modal-panel::backdrop {
+    opacity: 0;
+    transition-duration: 140ms;
+  }
+
+  .modal-presence[inert] .modal-panel {
+    translate: 0 5px;
   }
 }

@@ -96,6 +96,8 @@ def _plan_feature_labels(plan: str) -> list[str]:
     ]
     if plan != "gratuit":
         labels.append("Factures et relances automatiques")
+    if flags.get("internal_assistant"):
+        labels.append("Assistant interne avec Claude Haiku 5.5")
     if flags.get("white_label"):
         labels.append("Widget sans la mention Quottra")
     if flags.get("quote_customization"):
@@ -128,7 +130,7 @@ def _plan_out(db: DbSession, company: Company) -> PlanOut:
     trial_end = access.trial_end(company) if stripe_billing.enabled() else None
     return PlanOut(
         plan=company.plan,
-        features=plan_features(company.plan),
+        features={**plan_features(company.plan), "internal_assistant": access.internal_assistant_allowed(company)},
         quoteQuota=QuoteQuotaOut(used=quota.used, limit=quota.limit),
         onlinePayment=stripe_billing.enabled(),
         simulationAvailable=stripe_billing.simulation_enabled(),

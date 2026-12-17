@@ -112,6 +112,38 @@ def client(db_sessionmaker):
     app.dependency_overrides.clear()
 
 
+# Inscription (202, sans session) puis confirmation d'adresse et connexion.
+# `verified=False` : jeton émis directement, un compte non confirmé ne peut se connecter.
+def signup(client: TestClient, email: str, company_name: str = "Acme", *,
+           password: str = "motdepasse1234!", verified: bool = True) -> dict[str, str]:
+    from sqlalchemy import select
+
+    from app.core.security import create_access_token
+    from app.database import get_db
+    from app.main import app as fastapi_app
+    from app.models import User
+
+    r = client.post(
+        "/api/v1/auth/register",
+        json={"accept_terms": True, "email": email, "password": password, "company_name": company_name},
+    )
+    assert r.status_code == 202, r.text
+    gen = fastapi_app.dependency_overrides.get(get_db, get_db)()
+    db = next(gen)
+    try:
+        user_id = db.scalar(select(User.id).where(User.email == email))
+    finally:
+        gen.close()
+    if not verified:
+        return {"Authorization": f"Bearer {create_access_token(str(user_id))}"}
+    token = create_email_verification_token(user_id, email)
+    r = client.post("/api/v1/auth/verify-email", json={"token": token})
+    assert r.status_code == 204, r.text
+    r = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
 # Crée un compte + entreprise et renvoie les en-têtes authentifiés. L'adresse est
 # confirmée par le vrai lien de vérification, sauf si `verified=False`.
 def register(
@@ -121,17 +153,7 @@ def register(
     legal: bool = True,
     verified: bool = True,
 ) -> dict[str, str]:
-    r = client.post(
-        "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse1234!", "company_name": company_name},
-    )
-    assert r.status_code == 201, r.text
-    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    if verified:
-        user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
-        token = create_email_verification_token(user_id, email)
-        r = client.post("/api/v1/auth/verify-email", json={"token": token})
-        assert r.status_code == 204, r.text
+    headers = signup(client, email, company_name, verified=verified)
     if not legal:
         return headers
     # Mentions obligatoires renseignées : sinon l'envoi de devis est refusé.
