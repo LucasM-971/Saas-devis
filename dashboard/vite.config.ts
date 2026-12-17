@@ -39,6 +39,8 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     server: {
+      // Le calculateur de surfaces est partagé avec le widget embarqué.
+      fs: { allow: [__dirname, path.resolve(__dirname, "../widget/src")] },
       // PORT est injecté par les previews (agents) ; 5173 sinon.
       port: Number(process.env.PORT) || 5173,
       // Domaines OrbStack (*.orb.local)

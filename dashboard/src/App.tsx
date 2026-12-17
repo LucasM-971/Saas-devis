@@ -31,6 +31,7 @@ import Company from '@/pages/Company';
 import Catalog from '@/pages/Catalog';
 import Zone from '@/pages/Zone';
 import Subscription from '@/pages/Subscription';
+import Assistant from '@/pages/Assistant';
 import ChatAI from '@/pages/ChatAI';
 import Admin from '@/pages/Admin';
 import Contact from '@/pages/Contact';
@@ -86,6 +87,7 @@ export default function App() {
               <Route path="leads" element={<Leads />} />
               <Route path="members" element={<Members />} />
               <Route path="audit" element={<Audit />} />
+              <Route path="assistant" element={<Assistant />} />
               <Route path="chat" element={<ChatAI />} />
               <Route path="subscription" element={<Subscription />} />
               <Route path="entreprise" element={<Company />} />

@@ -11,7 +11,7 @@ export default function Company() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Entreprise" subtitle={activeMembership?.company.name} />
-      <div className="flex flex-col gap-6">
+      <div data-tour="company-form" className="flex flex-col gap-6">
         <CompanySection key={companyKey} />
         <StripeConnectSettings key={`s-${companyKey}`} />
       </div>

@@ -33,7 +33,7 @@ def _user_id(client, headers) -> int:
 
 def test_inscription_envoie_le_lien_de_verification(client, monkeypatch):
     sent: list[dict] = []
-    monkeypatch.setattr(auth_api, "send_email", lambda **kw: sent.append(kw))
+    monkeypatch.setattr(auth_api.notifications, "send_in_background", lambda **kw: sent.append(kw))
     headers = register(client, legal=False, verified=False)
 
     assert len(sent) == 1

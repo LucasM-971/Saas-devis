@@ -71,3 +71,5 @@ export function computeVatBreakdown(
     return { rate, base, amount: round2(base * rate) };
   });
 }
+
+export const OFFER_LABELS = { economy: 'Économique', standard: 'Standard', premium: 'Premium' };

@@ -81,7 +81,7 @@ export default function Contact() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="Contacter l’équipe Quottra" />
-      <Card>
+      <Card data-tour="contact-form">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Sujet" htmlFor="contact-topic">
             <Select id="contact-topic" value={topic} onChange={(e) => setTopic(e.target.value)}>
@@ -112,7 +112,7 @@ export default function Contact() {
           </Field>
           <Field label="Pièces jointes" htmlFor="contact-files" hint={`Images, PDF ou vidéos — ${MAX_FILES} fichiers, 15 Mo au total.`}>
             <div className="flex flex-col gap-2">
-              <label
+              <label data-tour="contact-files"
                 htmlFor="contact-files"
                 className="hover:border-brand-400 focus-within:ring-brand-500 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 px-3 py-4 text-sm font-medium text-brand-600 focus-within:ring-2 hover:text-slate-800"
               >

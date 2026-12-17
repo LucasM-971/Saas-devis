@@ -1,3 +1,4 @@
+import { openSurface } from '../../../../widget/src/surface.js';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Bot, Camera, Loader2, Send } from '@/lib/icons';
 import { formatCurrency } from '@/lib/format';
@@ -107,6 +108,18 @@ export function ChatThread({
       )}
 
       <div className="border-t border-slate-200 p-3">
+        {!inputDisabled && (
+          <button
+            type="button"
+            disabled={busy}
+            className="mb-2 rounded-full bg-[var(--chat-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--chat-accent)] disabled:opacity-50"
+            onClick={event => openSurface(event.currentTarget, result =>
+              onInput([input.trim(), result].filter(Boolean).join(' · '))
+            )}
+          >
+            Calculer une surface (m²)
+          </button>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -145,7 +158,7 @@ export function ChatThread({
             onChange={(e) => onInput(e.target.value)}
             placeholder={inputDisabled ? 'Limite de messages atteinte' : placeholder}
             disabled={busy || inputDisabled}
-            className="flex-1 rounded-full border border-slate-300 bg-slate-50 px-4 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--chat-accent)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--chat-accent-soft)] disabled:opacity-60"
+            className="min-w-0 flex-1 rounded-full border border-slate-300 bg-slate-50 px-4 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--chat-accent)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--chat-accent-soft)] disabled:opacity-60"
           />
           <button
             type="submit"

@@ -25,7 +25,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini entrypoint.sh ./
-COPY scripts/purge_donnees.py scripts/factures_recurrentes.py scripts/relancer_factures.py ./scripts/
+COPY scripts/purge_donnees.py scripts/factures_recurrentes.py scripts/relancer_factures.py scripts/relancer_devis.py scripts/reponses_devis.py ./scripts/
 
 # L'API n'a aucune raison de tourner root dans le conteneur.
 RUN useradd --create-home appuser && chown -R appuser:appuser /app

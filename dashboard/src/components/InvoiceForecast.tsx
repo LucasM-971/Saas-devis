@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronRight, CircleCheck, FileCheck2, Inbox, Maximize2 } from '@/lib/icons';
@@ -215,17 +216,19 @@ export function InvoiceForecast({ invoices, quotes, pending, ready }: Props) {
           </Link>
         </section>
       </Card>
-      {open && (
-        <DocumentStats
-          kind="invoices"
-          invoices={invoices}
-          quotes={quotes}
-          initialMetric={4}
-          initialPeriod={period}
-          open
-          onClose={() => setOpen(false)}
-        />
-      )}
+      <ModalPresence>
+        {open && (
+          <DocumentStats
+            kind="invoices"
+            invoices={invoices}
+            quotes={quotes}
+            initialMetric={4}
+            initialPeriod={period}
+            open
+            onClose={() => setOpen(false)}
+          />
+        )}
+      </ModalPresence>
     </div>
   );
 }

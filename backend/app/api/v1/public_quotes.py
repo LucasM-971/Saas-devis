@@ -12,12 +12,24 @@ from sqlalchemy import select
 from app.api.deps import DbSession
 from app.config import settings
 from app.core.rate_limit import (
-    PUBLIC_QUOTE_CODE_LIMITER, PUBLIC_QUOTE_LIMITER, _client_ip, check_rate_limit,
+    PUBLIC_QUOTE_CODE_LIMITER,
+    PUBLIC_QUOTE_LIMITER,
+    _client_ip,
+    check_rate_limit,
 )
-from app.email.notifications import _P, _button, _executor, _render, safe_send, send_in_background
+from app.email.notifications import (
+    _P,
+    _button,
+    _executor,
+    _render,
+    safe_send,
+    send_in_background,
+)
 from app.email.sender import EmailNotConfigured, send_email
 from app.models import Company, Quote
+from app.schemas.quote import Offer
 from app.services import audit_service, quote_links
+from app.services.quote_offers import alternatives, select_offer
 from app.services.quote_pdf import PdfUnavailable, render_quote_acceptance_pdf
 
 logger = logging.getLogger("devis_ai.public_quotes")
@@ -32,7 +44,15 @@ class PublicQuoteLine(BaseModel):
     total: float
 
 
+class PublicOffer(BaseModel):
+    subtotal: float
+    total: float
+    lines: list[PublicQuoteLine]
+
+
 class PublicQuoteOut(BaseModel):
+    offers: dict[str, PublicOffer] | None = None
+    selectedOffer: Offer | None = None
     reference: str
     companyName: str
     total: float
@@ -69,6 +89,7 @@ class CustomerInfo(BaseModel):
 class AcceptIn(PublicQuoteAccess):
     # Case « bon pour accord » : doit être cochée.
     agreed: bool
+    selectedOffer: Offer | None = None
     customer: CustomerInfo | None = None
 
 
@@ -95,6 +116,16 @@ def _require_code(quote: Quote, payload: PublicQuoteAccess) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Code de devis incorrect ou expiré")
 
 
+def _public_lines(quote: Quote) -> list[PublicQuoteLine]:
+    return [
+        PublicQuoteLine(
+            label=line.label, quantity=line.quantity, unit=line.unit,
+            unitPrice=line.unit_price, total=line.line_total,
+        )
+        for line in sorted(quote.lines, key=lambda x: x.position)
+    ]
+
+
 def _serialize(quote: Quote, company: Company) -> PublicQuoteOut:
     return PublicQuoteOut(
         reference=quote.reference,
@@ -107,16 +138,12 @@ def _serialize(quote: Quote, company: Company) -> PublicQuoteOut:
         state="pending" if quote.status == "sent" else quote.status,
         decidedAt=quote.customer_decision_at.isoformat() if quote.customer_decision_at else None,
         hasPdf=quote.sent_pdf is not None,
-        lines=[
-            PublicQuoteLine(
-                label=line.label,
-                quantity=float(line.quantity),
-                unit=line.unit,
-                unitPrice=float(line.unit_price),
-                total=float(line.line_total),
-            )
-            for line in sorted(quote.lines, key=lambda x: x.position)
-        ],
+        lines=_public_lines(quote),
+        selectedOffer=quote.selected_offer,
+        offers={
+            key: PublicOffer(total=variant.total, subtotal=variant.subtotal, lines=_public_lines(variant))
+            for key, variant in alternatives(quote).items()
+        } or None,
     )
 
 
@@ -268,6 +295,7 @@ def accept_public_quote(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Cochez « Bon pour accord » pour accepter le devis.",
         )
+    select_offer(quote, payload.selectedOffer)
     _decide(db, request, quote, "accepted")
     _apply_customer(quote, payload.customer)
     company = db.get(Company, quote.company_id)

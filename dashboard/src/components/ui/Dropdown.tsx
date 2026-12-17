@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 type Props = {
@@ -11,8 +11,27 @@ type Props = {
 // Menu déroulant générique : ferme au clic extérieur ou sur un élément.
 export function Dropdown({ trigger, align = 'right', className, children }: Props) {
   const button = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<'closed' | 'open' | 'closing'>('closed');
+  const open = state === 'open';
+  const close = () => setState((value) => (value === 'open' ? 'closing' : value));
+
+  // Attend uniquement les transitions actives. Une réouverture annule le démontage.
+  useLayoutEffect(() => {
+    if (state !== 'closing') return;
+    const animations = panel.current?.getAnimations?.() ?? [];
+    if (!animations.length) {
+      setState('closed');
+      return;
+    }
+    let cancelled = false;
+    Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (!cancelled) setState('closed');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state]);
 
   return (
     <div
@@ -32,23 +51,26 @@ export function Dropdown({ trigger, align = 'right', className, children }: Prop
         ref={button}
         aria-expanded={open}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : setState('open'))}
         className="block max-w-full rounded-xl"
       >
         {trigger}
       </button>
-      {open && (
+      {state !== 'closed' && (
         <>
           <button
             type="button"
+            hidden={!open}
             aria-hidden
             tabIndex={-1}
             className="fixed inset-0 z-10 cursor-default"
             onClick={close}
           />
           <div
+            ref={panel}
+            inert={!open}
             className={cn(
-              'bg-surface absolute z-20 mt-2 max-h-[65dvh] min-w-56 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 p-1.5 shadow-lg',
+              'menu-panel bg-surface absolute z-20 mt-2 max-h-[65dvh] min-w-56 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 p-1.5 shadow-lg',
               align === 'right' ? 'right-0' : 'left-0',
               className,
             )}

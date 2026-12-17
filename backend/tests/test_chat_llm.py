@@ -14,7 +14,7 @@ from app.llm.prompts import build_system_prompt
 from app.llm.schemas import BlocItem, ChatResponse, HistoryMessage, QAItem
 from app.main import app
 from app.models import Company, WidgetSettings
-from tests.conftest import drop_test_tables, make_test_engine
+from tests.conftest import signup, drop_test_tables, make_test_engine
 
 
 QAS = [QAItem(question="Le devis est-il gratuit ?", answer="Oui, c'est gratuit.")]
@@ -222,10 +222,7 @@ def test_preview_exige_une_authentification(env):
 
 def test_preview_utilise_la_kb_du_corps(env, monkeypatch):
     _TestingSession, api = env
-    token = api.post(
-        "/api/v1/auth/register",
-        json={"accept_terms": True, "email": "pro@acme.fr", "password": "motdepasse1234!", "company_name": "Acme"},
-    ).json()["access_token"]
+    token = signup(api, "pro@acme.fr")["Authorization"].removeprefix("Bearer ")
     captured: dict = {}
     _fake_llm(monkeypatch, captured)
 

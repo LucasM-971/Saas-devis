@@ -13,6 +13,7 @@ from io import BytesIO
 from app.core.template_image import template_image as _image
 from app.models import Company, Quote
 from app.services.pricing_engine import compute_discount, compute_vat_breakdown
+from app.services.quote_offers import LABELS, alternatives
 
 
 class PdfUnavailable(RuntimeError):
@@ -260,6 +261,29 @@ def _retractation_form(quote: Quote, company: Company) -> str:
     )
 
 
+def _offer_table(quote: Quote, company: Company, title: str) -> str:
+    return f"""  <div class="block-title">{title}</div>
+  <table class="lines">
+    <tr><th>Désignation</th><th class="num">Qté</th><th>Unité</th>
+        <th class="num">PU HT</th>{"<th class='num'>TVA</th>" if _mixed_rates(quote) else ""}<th class="num">Total HT</th></tr>
+    {_lines_rows(quote)}
+  </table>
+
+  <table class="totals">{_totals_rows(quote, company)}</table>
+"""
+
+
+def _offer_tables(quote: Quote, company: Company) -> str:
+    if not quote.offers:
+        title = LABELS.get(quote.selected_offer, "Détail des prestations")
+        return _offer_table(quote, company, title)
+    options = {**alternatives(quote), "standard": quote}
+    return "<p>Choisissez une seule formule. Les montants ne se cumulent pas.</p>" + "".join(
+        _offer_table(options[key], company, "Formule " + label)
+        for key, label in LABELS.items()
+    ) + "<p>Formule retenue : ______________________________</p>"
+
+
 def render_quote_html(quote: Quote, company: Company, template: dict | None = None) -> str:
     template = template or {}
     client_name = " ".join(
@@ -316,14 +340,7 @@ def render_quote_html(quote: Quote, company: Company, template: dict | None = No
   <div class="block-title">Adressé à</div>
   <div>{" · ".join(client_bits)}</div>
 
-  <div class="block-title">Détail des prestations</div>
-  <table class="lines">
-    <tr><th>Désignation</th><th class="num">Qté</th><th>Unité</th>
-        <th class="num">PU HT</th>{"<th class='num'>TVA</th>" if _mixed_rates(quote) else ""}<th class="num">Total HT</th></tr>
-    {_lines_rows(quote)}
-  </table>
-
-  <table class="totals">{_totals_rows(quote, company)}</table>
+  {_offer_tables(quote, company)}
   {conditions_html}
   {notes}
   {footer_html}
@@ -376,6 +393,8 @@ def render_quote_acceptance_pdf(quote: Quote) -> bytes:
         details = "".join(
             f"<p>{label} : {_esc(value)}</p>"
             for label, value in (
+                ("Formule retenue", LABELS.get(quote.selected_offer)),
+                ("Total TTC", _eur(quote.total) if quote.selected_offer else None),
                 ("Client", name), ("Adresse", quote.customer_address),
                 ("Chantier", quote.site_address), ("E-mail", quote.customer_email),
                 ("Téléphone", quote.customer_phone),

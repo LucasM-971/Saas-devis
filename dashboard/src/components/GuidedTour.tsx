@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Building2, ChartColumn, Check, FileText, Plus, Wallet, X, CircleHelp, Compass, ListChecks } from '@/lib/icons';
+import { ArrowLeft, ArrowRight, Plus, X, Compass } from '@/lib/icons';
 import type { IconComponent } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
+import { chapters } from './tourChapters';
 
 export type TourStep = {
   route?: string;
@@ -14,157 +15,15 @@ export type TourStep = {
   body: string;
 };
 
-const welcome: TourStep = {
-  section: 'Visite guidée',
-  icon: Compass,
-  title: 'Bienvenue sur Quottra',
-  body: 'Découvrez où préparer un devis, suivre vos demandes et vérifier vos encaissements.',
-};
-const create: TourStep = {
-  target: 'new-quote',
-  section: 'Devis',
-  icon: FileText,
-  title: 'Préparez un devis',
-  body: 'Renseignez le client, ajoutez des prestations du catalogue et vérifiez le total avant l’envoi.',
-};
-const help: TourStep = {
-  target: 'help',
-  section: 'Aide',
-  icon: CircleHelp,
-  title: 'Retrouvez cette visite',
-  body: 'Le point d’interrogation relance la visite à tout moment. Depuis une autre page, il vous présente les commandes de cette page.',
-};
-const homeSteps: TourStep[] = [
-  welcome,
-  create,
+const fullTour: TourStep[] = [
   {
-    target: 'stats',
-    section: 'Activité',
-    icon: ChartColumn,
-    title: 'Explorez vos chiffres',
-    body: 'Ouvrez un indicateur pour changer de période et retrouver les devis ou factures qui composent le total.',
+    section: 'Visite guidée',
+    icon: Compass,
+    title: 'Bienvenue sur Quottra',
+    body: 'Suivez une demande du premier contact au paiement, puis découvrez comment configurer vos documents, votre assistant et les accès de votre équipe.',
   },
-  {
-    target: 'collections',
-    section: 'Trésorerie',
-    icon: Wallet,
-    title: 'Suivez les paiements',
-    body: 'Comparez les encaissements d’un mois à l’autre. Survolez une barre ou touchez-la pour lire son montant exact.',
-  },
-  {
-    target: 'recent-quotes',
-    section: 'Suivi',
-    icon: ListChecks,
-    title: 'Reprenez un devis',
-    body: 'Ouvrez un devis récent pour le vérifier ou le modifier. « Voir tout » donne accès à la recherche et aux filtres par statut.',
-  },
-  help,
-  {
-    section: 'Visite terminée',
-    icon: Check,
-    title: 'À vous de jouer',
-    body: 'Vous pouvez préparer un devis maintenant ou poursuivre la configuration depuis le tableau de bord.',
-  },
+  ...chapters,
 ];
-
-// La visite reste sur la page en cours pour conserver les saisies et l’historique.
-const pageTips: Record<string, [string, string, string?]> = {
-  quotes: [
-    'Retrouvez un devis',
-    'Recherchez le client ou la référence, puis filtrez par statut pour afficher les devis à relancer.',
-    'quotes-list',
-  ],
-  invoices: [
-    'Suivez les règlements',
-    'Ouvrez une ligne pour consulter le solde d’un devis accepté et les paiements déjà reçus.',
-  ],
-  chat: [
-    'Partagez votre assistant',
-    'Vérifiez les réponses du chat, puis ouvrez « Partager & intégrer » pour le proposer à vos clients.',
-    'chat-tabs',
-  ],
-  settings: [
-    'Choisissez vos alertes',
-    'Dans « Notifications », choisissez les événements à suivre, comme l’acceptation d’un devis.',
-    'settings-tabs',
-  ],
-  members: [
-    'Vérifiez les accès',
-    'Consultez la liste des membres et le rôle attribué à chaque personne.',
-    'members-list',
-  ],
-  subscription: [
-    'Comparez les offres',
-    'Repérez les fonctionnalités incluses dans votre abonnement avant de choisir une autre offre.',
-    'plans',
-  ],
-  leads: [
-    'Organisez vos relances',
-    'Recherchez un prospect et ouvrez sa fiche pour retrouver ses coordonnées.',
-    'leads-list',
-  ],
-  audit: [
-    'Retracez une action',
-    'Filtrez le journal pour retrouver les opérations réalisées sur votre espace.',
-    'audit-filters',
-  ],
-  entreprise: [
-    'Vérifiez vos coordonnées',
-    'Complétez les informations de votre entreprise pour les faire apparaître sur vos devis.',
-  ],
-  catalogue: [
-    'Fixez vos tarifs',
-    'Pour chaque prestation, vérifiez l’unité et le prix à reprendre dans vos devis.',
-  ],
-  zone: [
-    'Délimitez votre secteur',
-    'Ajoutez les communes ou les codes postaux où vous intervenez.',
-  ],
-  'quote-template': [
-    'Personnalisez vos devis',
-    'Ajustez les couleurs et la mise en page, puis vérifiez l’aperçu avant d’enregistrer.',
-    'main',
-  ],
-  contact: [
-    'Décrivez votre demande',
-    'Indiquez la page concernée et le résultat attendu pour faciliter la réponse de l’équipe.',
-  ],
-  admin: [
-    'Consultez la console',
-    'Vérifiez l’entreprise sélectionnée avant toute action d’administration.',
-  ],
-};
-function localSteps(path: string): TourStep[] {
-  const tip = pageTips[path.split('/')[2]];
-  return [
-    {
-      ...welcome,
-      title: 'Les commandes de votre espace',
-      body: 'Découvrez les raccourcis disponibles sans quitter cette page. Vos modifications restent en place.',
-    },
-    {
-      target: 'company-switcher',
-      section: 'Entreprise',
-      icon: Building2,
-      title: 'Vérifiez votre entreprise',
-      body: 'Ce menu indique l’entreprise active. Avant d’en changer, enregistrez vos modifications.',
-    },
-    tip
-      ? {
-          icon: ListChecks,
-          section: 'Sur cette page',
-          target: tip[2] ?? 'page-header',
-          title: tip[0],
-          body: tip[1],
-        }
-      : create,
-    {
-      ...help,
-      title: 'Découvrir le tableau de bord',
-      body: 'Pour explorer les statistiques et les encaissements, ouvrez l’accueil puis relancez la visite avec ce bouton.',
-    },
-  ];
-}
 
 type Props = { open: boolean; onClose: () => void; steps?: TourStep[] };
 type Position = { top: number; left: number; width: number; height: number };
@@ -230,14 +89,13 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
   const location = useLocation();
   const navigate = useNavigate();
   const [origin] = useState(location);
-  const home = origin.pathname.replace(/\/$/, '') === '/dashboard';
-  const [defaults] = useState(() => (home ? homeSteps : localSteps(origin.pathname)));
-  const steps = custom ?? defaults;
+  const steps = custom ?? fullTour;
+  const [start, setStart] = useState(1);
   const [index, setIndex] = useState(0);
   const step = steps[index];
   const last = index === steps.length - 1;
   const intro = !custom && index === 0;
-  const finish = !custom && home && last;
+  const finish = !custom && last;
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<{ rect: Position | null; height: number }>({
@@ -245,14 +103,26 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
     height: 280,
   });
   const Icon = step.icon;
-  const duration = steps.length - 1 - (home ? 1 : 0);
 
+  const closing = useRef(false);
   const close = () => {
-    if (custom && location.pathname !== origin.pathname)
+    closing.current = true;
+    if (location.pathname !== origin.pathname)
       navigate(origin, { replace: true, state: origin.state });
     onClose();
   };
-  const next = () => (last ? close() : setIndex((i) => Math.min(i + 1, steps.length - 1)));
+  useEffect(() => {
+    const route = step.route ?? (!custom && !intro ? origin.pathname : undefined);
+    if (!closing.current && route && route !== location.pathname) {
+      navigate(route === origin.pathname ? origin : route, {
+        replace: true,
+        state: route === origin.pathname ? origin.state : null,
+      });
+    }
+  }, [step, intro, custom, origin, navigate, location.pathname]);
+
+  const next = () =>
+    last ? close() : intro ? setIndex(start) : setIndex((i) => Math.min(i + 1, steps.length - 1));
   const previous = () => setIndex((i) => Math.max(0, i - 1));
 
   useLayoutEffect(() => {
@@ -269,11 +139,6 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
         before.focus({ preventScroll: true });
     };
   }, []);
-
-  useEffect(() => {
-    if (step.route && step.route !== location.pathname) navigate(step.route, { replace: true });
-    if (!custom && location.key !== origin.key) onClose();
-  }, [custom, origin.key, location.key, location.pathname, step.route, navigate, onClose]);
 
   useLayoutEffect(() => {
     const box = panel.current!;
@@ -319,6 +184,7 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLSelectElement) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -376,11 +242,11 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
           </div>
           <div className="text-brand-600 flex-1 text-xs font-semibold">
             {step.section}
-            {!intro && !finish && (
+            {
               <span className="ml-2 font-medium text-slate-500 tabular-nums">
-                {custom ? index + 1 : index} / {custom ? steps.length : duration}
+                {index + 1} / {steps.length}
               </span>
-            )}
+            }
           </div>
           <button
             type="button"
@@ -398,18 +264,38 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
           {step.body}
         </p>
         {intro ? (
-          <p className="mt-4 text-xs font-medium text-slate-500">
-            {duration} étapes · Moins d’une minute
-          </p>
+          <>
+            <label className="mt-4 block text-sm font-medium">
+              Commencer par
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+                value={start}
+                onChange={(event) => setStart(Number(event.target.value))}
+              >
+                {chapters.map((first, i) => (
+                  <option key={first.route} value={steps.indexOf(first)}>
+                    {i === 0 ? 'Visite complète depuis l’accueil' : first.section}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-3 text-xs font-medium text-slate-500">
+              {chapters.length} rubriques à découvrir
+            </p>
+            {origin.pathname !== '/dashboard' && (
+              <p className="mt-2 text-xs text-slate-600">
+                La visite change de page. Enregistrez vos modifications avant de commencer.
+              </p>
+            )}
+          </>
         ) : (
           !finish && (
             <div aria-hidden className="mt-5 flex gap-1">
-              {Array.from({ length: custom ? steps.length : duration }, (_, i) => (
+              {Array.from({ length: steps.length }, (_, i) => (
                 <span
                   key={i}
                   className={
-                    'h-1 flex-1 rounded-full ' +
-                    (i < (custom ? index + 1 : index) ? 'bg-brand-500' : 'bg-slate-200')
+                    'h-1 flex-1 rounded-full ' + (i < index + 1 ? 'bg-brand-500' : 'bg-slate-200')
                   }
                 />
               ))}
@@ -446,6 +332,8 @@ function TourSession({ onClose, steps: custom }: Omit<Props, 'open'>) {
                 type="button"
                 className="max-sm:order-first max-sm:w-full"
                 onClick={() => {
+                  closing.current = true;
+                  onClose();
                   navigate('/dashboard/quotes?new=1');
                 }}
               >

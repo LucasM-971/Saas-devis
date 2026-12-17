@@ -76,16 +76,15 @@ export default function DashboardLayout() {
     });
 
   return (
-    <div className="workspace flex h-full flex-col">
+    <div className="workspace flex h-full max-h-dvh flex-col overflow-hidden">
       <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Overlay mobile derrière la sidebar */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-xs lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-            aria-hidden="true"
-          />
-        )}
+        <div
+          className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-xs transition-opacity duration-200 [&[inert]]:pointer-events-none [&[inert]]:opacity-0 motion-reduce:transition-none lg:hidden"
+          inert={!sidebarOpen}
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
 
         <Sidebar
           open={sidebarOpen}
@@ -106,9 +105,9 @@ export default function DashboardLayout() {
           <main
             data-tour="main"
             key={pathname}
-            className={`flex-1 ${noScroll ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}
+            className={`min-h-0 flex-1 overscroll-contain ${noScroll ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}
           >
-            <div className="mx-auto max-w-[90rem]">
+            <div className={`mx-auto max-w-[90rem] ${pathname === '/dashboard/assistant' ? 'h-full [&>.page-transition]:h-full' : ''}`}>
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}
               <PageTransition key={activeCompanyId ?? 'none'}>
                 <Outlet />

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import CHAR, Enum, Numeric, String
+from sqlalchemy import CHAR, JSON, Enum, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.field_crypto import EncryptedString
@@ -57,6 +57,8 @@ class Company(IdMixin, TimestampMixin, Base):
     # Franchise en base de TVA (art. 293 B du CGI)
     vat_exempt: Mapped[bool] = mapped_column(default=False)
     # Relances automatiques par e-mail des factures en retard (opt-in).
+    quote_reminders: Mapped[bool] = mapped_column(default=False)
+    quote_reminder_steps: Mapped[list[dict] | None] = mapped_column(JSON)
     invoice_reminders: Mapped[bool] = mapped_column(default=False)
     # Relances : chiffrer les pénalités de retard (C. com. L441-10) dans l'e-mail.
     reminder_penalties: Mapped[bool] = mapped_column(default=False)

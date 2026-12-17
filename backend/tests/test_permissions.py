@@ -8,7 +8,7 @@ from app.core.security import create_access_token
 from app.database import Base, get_db
 from app.main import app
 from app.models import Membership, User
-from tests.conftest import drop_test_tables, make_test_engine
+from tests.conftest import signup, drop_test_tables, make_test_engine
 
 
 @pytest.fixture
@@ -36,11 +36,7 @@ def env():
 
 
 def _register(client, email, company_name):
-    resp = client.post(
-        "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse1234!", "company_name": company_name},
-    )
-    token = resp.json()["access_token"]
+    token = signup(client, email, company_name)["Authorization"].removeprefix("Bearer ")
     me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     company_id = int(me.json()["memberships"][0]["company"]["id"])
     return token, company_id
