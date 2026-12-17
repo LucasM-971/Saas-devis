@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useEffect, useState } from 'react';
 import { api, BASE_URL } from '@/lib/api';
 import { Bell } from '@/lib/icons';
@@ -193,21 +194,23 @@ export function ReplyNotifications({
           </>
         )}
       </Dropdown>
-      {selected && (
-        <Modal
-          open
-          onClose={() => setSelected(undefined)}
-          title={'Échanges · ' + selected.reference}
-        >
-          <div className="select-text">
-            <QuoteReplies
-              id={selected.quoteId}
-              reference={selected.reference}
-              recipient={canWrite ? selected.clientEmail : undefined}
-            />
-          </div>
-        </Modal>
-      )}
+      <ModalPresence>
+        {selected && (
+          <Modal
+            open
+            onClose={() => setSelected(undefined)}
+            title={'Échanges · ' + selected.reference}
+          >
+            <div className="select-text">
+              <QuoteReplies
+                id={selected.quoteId}
+                reference={selected.reference}
+                recipient={canWrite ? selected.clientEmail : undefined}
+              />
+            </div>
+          </Modal>
+        )}
+      </ModalPresence>
     </>
   );
 }

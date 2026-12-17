@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, ChevronDown, ChevronUp, Download, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, BookOpen, Copy, Layers, MessageCircleQuestion, MessageSquarePlus, Pencil, Play, Share2, Upload } from '@/lib/icons';
@@ -638,13 +639,15 @@ function QASection({
         )}
       </Card>
 
-      {modal.mode !== 'closed' && (
-        <QAModal
-          initial={modal.mode === 'edit' ? modal.qa : undefined}
-          onSave={save}
-          onClose={() => setModal({ mode: 'closed' })}
-        />
-      )}
+      <ModalPresence>
+        {modal.mode !== 'closed' && (
+          <QAModal
+            initial={modal.mode === 'edit' ? modal.qa : undefined}
+            onSave={save}
+            onClose={() => setModal({ mode: 'closed' })}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }

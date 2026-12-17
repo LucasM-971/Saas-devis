@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useCallback, useMemo, useState } from 'react';
 import { CheckCircle2, FileText, Inbox, Trash2, Users, MessageSquareText, TrendingUp } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
@@ -275,14 +276,16 @@ export default function Leads() {
 
       <QuoteByIdModal quoteId={openQuoteId} onClose={closeQuote} onSaved={refetch} />
 
-      {transcript?.conversationId && (
-        <ConversationModal
-          conversationId={transcript.conversationId}
-          title={`Conversation — ${transcript.name}`}
-          subtitle="Prospect capté via le widget"
-          onClose={() => setTranscript(null)}
-        />
-      )}
+      <ModalPresence>
+        {transcript?.conversationId && (
+          <ConversationModal
+            conversationId={transcript.conversationId}
+            title={`Conversation — ${transcript.name}`}
+            subtitle="Prospect capté via le widget"
+            onClose={() => setTranscript(null)}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }

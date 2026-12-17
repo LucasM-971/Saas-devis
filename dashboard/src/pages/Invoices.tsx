@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { Link } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from '@/lib/icons';
@@ -177,7 +178,9 @@ export default function Invoices() {
         />
       </div>
 
-      {statsMetric !== null && <DocumentStats key={statsMetric} kind="invoices" quotes={quotes} invoices={invoices} open onClose={() => setStatsMetric(null)} initialMetric={statsMetric} />}
+      <ModalPresence>
+        {statsMetric !== null && <DocumentStats key={statsMetric} kind="invoices" quotes={quotes} invoices={invoices} open onClose={() => setStatsMetric(null)} initialMetric={statsMetric} />}
+      </ModalPresence>
 
       <Treasury invoices={invoices} onMore={() => setStatsMetric(4)} />
 
@@ -288,79 +291,95 @@ export default function Invoices() {
         )}
       </Card>
 
-      {followingId && (() => {
-        const row = allRows.find((r) => r.quote.id === followingId);
-        if (!row) return null;
-        return (
-          <FollowUpModal
-            row={row}
-            cardPayment={cardPayment}
-            onClose={() => setFollowingId(null)}
-            onOpenQuote={() => setOpenQuoteId(row.quote.id)}
-            onBill={() => { setFollowingId(null); setBilling(row); }}
-            onSend={(i) => setSending(i)}
-            onCollect={(i) => setCollecting(i)}
-            onDownload={downloadPdf}
-            onArchive={activeMembership?.role === 'owner' ? (i) => setArchiving(i) : undefined}
-            onCredit={(i) => setCrediting(i)}
+      <ModalPresence>
+        {followingId && (() => {
+          const row = allRows.find((r) => r.quote.id === followingId);
+          if (!row) return null;
+          return (
+            <FollowUpModal
+              row={row}
+              cardPayment={cardPayment}
+              onClose={() => setFollowingId(null)}
+              onOpenQuote={() => setOpenQuoteId(row.quote.id)}
+              onBill={() => { setFollowingId(null); setBilling(row); }}
+              onSend={(i) => setSending(i)}
+              onCollect={(i) => setCollecting(i)}
+              onDownload={downloadPdf}
+              onArchive={activeMembership?.role === 'owner' ? (i) => setArchiving(i) : undefined}
+              onCredit={(i) => setCrediting(i)}
+            />
+          );
+        })()}
+      </ModalPresence>
+      <ModalPresence>
+        {billing && (
+          <InvoiceFormModal
+            row={billing}
+            onClose={() => setBilling(null)}
+            onCreated={() => {
+              setBilling(null);
+              setFollowingId(billing.quote.id);
+              invoicesApi.refetch();
+            }}
           />
-        );
-      })()}
-      {billing && (
-        <InvoiceFormModal
-          row={billing}
-          onClose={() => setBilling(null)}
-          onCreated={() => {
-            setBilling(null);
-            setFollowingId(billing.quote.id);
-            invoicesApi.refetch();
-          }}
-        />
-      )}
-      {sending && (
-        <SendInvoiceModal
-          invoice={sending}
-          onClose={() => setSending(null)}
-          onSent={() => {
-            setSending(null);
-            invoicesApi.refetch();
-          }}
-        />
-      )}
-      {collecting && (
-        <PaymentModal
-          // L'objet suit la liste rechargée (ajout ou suppression d'un encaissement).
-          invoice={invoices.find((i) => i.id === collecting.id) ?? collecting}
-          onClose={() => setCollecting(null)}
-          onChanged={() => invoicesApi.refetch()}
-        />
-      )}
-      {crediting && (
-        <CreditNoteModal
-          invoice={crediting}
-          onClose={() => setCrediting(null)}
-          onCreated={() => {
-            setCrediting(null);
-            refetch();
-          }}
-        />
-      )}
-      {archiving && (
-        <ArchiveInvoiceModal
-          invoice={archiving}
-          onClose={() => setArchiving(null)}
-          onArchived={() => {
-            setArchiving(null);
-            invoicesApi.refetch();
-          }}
-        />
-      )}
-      {recurringOpen && (
-        <Modal open size="xl" onClose={() => setRecurringOpen(false)} title="Factures récurrentes">
-          <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
-        </Modal>
-      )}
-      {exporting && <ExportModal onClose={() => setExporting(false)} />}
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {sending && (
+          <SendInvoiceModal
+            invoice={sending}
+            onClose={() => setSending(null)}
+            onSent={() => {
+              setSending(null);
+              invoicesApi.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {collecting && (
+          <PaymentModal
+            // L'objet suit la liste rechargée (ajout ou suppression d'un encaissement).
+            invoice={invoices.find((i) => i.id === collecting.id) ?? collecting}
+            onClose={() => setCollecting(null)}
+            onChanged={() => invoicesApi.refetch()}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {crediting && (
+          <CreditNoteModal
+            invoice={crediting}
+            onClose={() => setCrediting(null)}
+            onCreated={() => {
+              setCrediting(null);
+              refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {archiving && (
+          <ArchiveInvoiceModal
+            invoice={archiving}
+            onClose={() => setArchiving(null)}
+            onArchived={() => {
+              setArchiving(null);
+              invoicesApi.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {recurringOpen && (
+          <Modal open size="xl" onClose={() => setRecurringOpen(false)} title="Factures récurrentes">
+            <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
+          </Modal>
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {exporting && <ExportModal onClose={() => setExporting(false)} />}
+      </ModalPresence>
       <QuoteByIdModal quoteId={openQuoteId} onClose={closeQuote} />
     </>
   );

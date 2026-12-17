@@ -79,13 +79,12 @@ export default function DashboardLayout() {
     <div className="workspace flex h-full max-h-dvh flex-col overflow-hidden">
       <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Overlay mobile derrière la sidebar */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-xs lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-            aria-hidden="true"
-          />
-        )}
+        <div
+          className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-xs transition-opacity duration-200 [&[inert]]:pointer-events-none [&[inert]]:opacity-0 motion-reduce:transition-none lg:hidden"
+          inert={!sidebarOpen}
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
 
         <Sidebar
           open={sidebarOpen}

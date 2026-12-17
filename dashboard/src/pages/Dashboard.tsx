@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Link } from 'react-router-dom';
@@ -130,16 +131,18 @@ export default function Dashboard() {
         />
       </div>
 
-      {detail && (
-        <DocumentStats
-          kind={detail.kind}
-          initialMetric={detail.metric}
-          quotes={quotes}
-          invoices={invoicesQuery.data ?? []}
-          open
-          onClose={() => setDetail(null)}
-        />
-      )}
+      <ModalPresence>
+        {detail && (
+          <DocumentStats
+            kind={detail.kind}
+            initialMetric={detail.metric}
+            quotes={quotes}
+            invoices={invoicesQuery.data ?? []}
+            open
+            onClose={() => setDetail(null)}
+          />
+        )}
+      </ModalPresence>
       <InvoiceForecast
         invoices={invoicesQuery.data ?? []}
         quotes={quotesQuery.data ?? []}

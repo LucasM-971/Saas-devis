@@ -267,7 +267,7 @@ function Header() {
     <div className="sticky top-0 z-40">
       <header
         className={cn(
-          'bg-white border-b focus-within:translate-y-0 transition-[border-color,transform] duration-300 ease-out motion-reduce:transition-none',
+          'bg-white border-b focus-within:translate-y-0 transition-[border-color,translate] duration-300 ease-out motion-reduce:transition-none',
           scrolled ? 'border-slate-200' : 'border-transparent',
           isHidden && '-translate-y-full',
         )}
@@ -326,7 +326,7 @@ function Header() {
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
             ref={menuButton}
-            aria-controls={menuOpen ? 'landing-menu' : undefined}
+            aria-controls="landing-menu"
             aria-expanded={menuOpen}
           >
             {menuOpen ? (
@@ -337,42 +337,40 @@ function Header() {
           </button>
         </div>
 
-        {menuOpen && (
-          <div id="landing-menu" className="lp-drop max-h-[calc(100dvh-4rem)] overflow-auto border-t border-slate-200 bg-white md:hidden">
-            <nav className="flex flex-col px-5 pt-2 pb-5" aria-label="Sections">
-              {NAV_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={(e) => {
-                    setMenuOpen(false);
-                    scrollToSection(e, link.href);
-                  }}
-                  aria-current={section === link.href ? 'location' : undefined}
-                  className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900 aria-[current=location]:font-semibold aria-[current=location]:text-brand-700"
-                >
-                  {link.label}
-                </a>
-              ))}
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-4">
-                {isAuthenticated ? (
-                  <Link to="/dashboard" className={cn(btnDark, 'col-span-2 h-12 text-base')}>
-                    Mon espace
+        <div id="landing-menu" inert={!menuOpen} className="menu-panel absolute inset-x-0 top-full shadow-lg max-h-[calc(100dvh-4rem)] overflow-auto border-t border-slate-200 bg-white md:hidden">
+          <nav className="flex flex-col px-5 pt-2 pb-5" aria-label="Sections">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={(e) => {
+                  setMenuOpen(false);
+                  scrollToSection(e, link.href);
+                }}
+                aria-current={section === link.href ? 'location' : undefined}
+                className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900 aria-[current=location]:font-semibold aria-[current=location]:text-brand-700"
+              >
+                {link.label}
+              </a>
+            ))}
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-4">
+              {isAuthenticated ? (
+                <Link to="/dashboard" className={cn(btnDark, 'col-span-2 h-12 text-base')}>
+                  Mon espace
+                </Link>
+              ) : (
+                <>
+                  <Link to="/login" className={cn(btnSecondary, 'h-12 text-base')}>
+                    Se connecter
                   </Link>
-                ) : (
-                  <>
-                    <Link to="/login" className={cn(btnSecondary, 'h-12 text-base')}>
-                      Se connecter
-                    </Link>
-                    <Link to="/register" className={cn(btnDark, 'h-12 text-base')}>
-                      Essai gratuit
-                    </Link>
-                  </>
-                )}
-              </div>
-            </nav>
-          </div>
-        )}
+                  <Link to="/register" className={cn(btnDark, 'h-12 text-base')}>
+                    Essai gratuit
+                  </Link>
+                </>
+              )}
+            </div>
+          </nav>
+        </div>
       </header>
     </div>
   );

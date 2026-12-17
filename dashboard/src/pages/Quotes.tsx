@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, FileText, Plus, X, Euro, MessageSquareText, TrendingUp, Upload } from '@/lib/icons';
@@ -196,16 +197,18 @@ export default function Quotes() {
         />
       </div>
 
-      {statsMetric !== null && (
-        <DocumentStats
-          key={statsMetric}
-          kind="quotes"
-          quotes={quotes}
-          open
-          onClose={() => setStatsMetric(null)}
-          initialMetric={statsMetric}
-        />
-      )}
+      <ModalPresence>
+        {statsMetric !== null && (
+          <DocumentStats
+            key={statsMetric}
+            kind="quotes"
+            quotes={quotes}
+            open
+            onClose={() => setStatsMetric(null)}
+            initialMetric={statsMetric}
+          />
+        )}
+      </ModalPresence>
 
       <Card data-tour="quotes-list" className="mt-6" padded={false}>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:p-4">
@@ -371,14 +374,16 @@ export default function Quotes() {
         onSaved={refetch}
       />
 
-      {transcript?.conversationId && (
-        <ConversationModal
-          conversationId={transcript.conversationId}
-          title={`Conversation — ${transcript.clientName || transcript.reference}`}
-          subtitle={`Devis ${transcript.reference}`}
-          onClose={() => setTranscript(null)}
-        />
-      )}
+      <ModalPresence>
+        {transcript?.conversationId && (
+          <ConversationModal
+            conversationId={transcript.conversationId}
+            title={`Conversation — ${transcript.clientName || transcript.reference}`}
+            subtitle={`Devis ${transcript.reference}`}
+            onClose={() => setTranscript(null)}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }
