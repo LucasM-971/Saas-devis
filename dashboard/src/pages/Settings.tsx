@@ -1,9 +1,11 @@
+import { PushSettings } from '@/components/PushSettings';
 import { useEffect, useState } from 'react';
 import type { Company, PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Bell, Check, Plus, Trash2, UserRound, Wand2 } from '@/lib/icons';
+import { QuoteReminderSettings } from '@/components/QuoteReminderSettings';
+import { Bell, Mail, Check, Plus, Trash2, UserRound, Wand2 } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
 import { Tabs, type Tab } from '@/components/Tabs';
@@ -46,9 +48,12 @@ export default function Settings() {
   // Onglet piloté par ?tab=
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
-  const tab = TABS.some((t) => t.id === requested) ? (requested as string) : 'profil';
-  const setTab = (id: string) => setParams(id === 'profil' ? {} : { tab: id }, { replace: true });
   const { activeMembership, user } = useAuth();
+  const tabs = activeMembership?.role === 'owner' || activeMembership?.role === 'admin'
+    ? [...TABS, { id: 'relances', label: 'Relances', icon: Mail }]
+    : TABS;
+  const tab = tabs.some((t) => t.id === requested) ? (requested as string) : 'profil';
+  const setTab = (id: string) => setParams(id === 'profil' ? {} : { tab: id }, { replace: true });
   // Remonte les sections liées à l'entreprise quand on change d'espace actif.
   const companyKey = activeMembership?.company.id ?? 'none';
 
@@ -62,7 +67,7 @@ export default function Settings() {
         className="mb-5"
       >
         <Tabs
-          tabs={TABS}
+          tabs={tabs}
           active={tab}
           onChange={setTab}
           className="max-sm:mx-0 max-sm:px-0 max-sm:[&_button]:flex-1 max-sm:[&_button]:justify-center max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs max-sm:[&_svg]:hidden"
@@ -76,7 +81,8 @@ export default function Settings() {
           <TwoFactorSettings />
         </div>
       )}
-      {tab === 'notifications' && <NotificationsSection />}
+      {tab === 'notifications' && <div className="space-y-6"><PushSettings key={user?.id} /><NotificationsSection /></div>}
+      {tab === 'relances' && <QuoteReminderSettings key={companyKey} />}
       {tab === 'donnees' && <DataSection key={`d-${companyKey}`} />}
     </div>
   );
@@ -140,7 +146,7 @@ function ProfileSection() {
   });
 
   return (
-    <Card>
+    <Card data-tour="profile-form">
       <CardHeader title="Informations personnelles" />
       <form onSubmit={handleSubmit(save)} className="flex flex-col gap-4" noValidate>
         <Field label="Nom complet" htmlFor="name" required error={errors.name?.message}>
@@ -419,7 +425,7 @@ export function CompanySection() {
           </Field>
         </div>
 
-        <div className="border-t border-slate-100 pt-4">
+        <div data-tour="company-payments" className="border-t border-slate-100 pt-4">
           <p className="text-sm font-semibold text-slate-900">Paiement des factures</p>
           <p className="mt-1 text-sm text-slate-500">
             Ces réglages s’appliquent aux nouvelles factures.
@@ -751,7 +757,7 @@ export function CatalogSection() {
         </div>
       ) : (
         <>
-          <div role="table" aria-label="Vos prix" className="px-5">
+          <div data-tour="catalog-prices" role="table" aria-label="Vos prix" className="px-5">
             <div
               role="row"
               className="hidden grid-cols-[minmax(0,1fr)_6.5rem_8rem_2.5rem] gap-2 border-b border-slate-100 pb-2 text-xs font-medium text-slate-500 sm:grid"

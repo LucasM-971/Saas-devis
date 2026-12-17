@@ -1,4 +1,5 @@
 import { useRef, useEffect, type ReactNode } from 'react';
+import { ModalPresence } from './ModalPresence';
 import { X } from '@/lib/icons';
 import { cn } from '@/lib/cn';
 
@@ -14,10 +15,18 @@ type Props = {
 const sizes = { md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl', stats: 'max-w-6xl' };
 
 // Fenêtre modale centrée. Ferme sur Échap ou clic sur le fond.
-export function Modal({ open, onClose, title, size = 'lg', children, footer }: Props) {
+export function Modal(props: Props) {
+  return (
+    <ModalPresence>
+      {props.open && <ModalContent {...props} />}
+    </ModalPresence>
+  );
+}
+
+function ModalContent({ onClose, title, size = 'lg', children, footer }: Props) {
+  const panel = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!open) return;
     if (size === 'stats') {
       const element = dialog.current!;
       const overflow = document.body.style.overflow;
@@ -28,16 +37,22 @@ export function Modal({ open, onClose, title, size = 'lg', children, footer }: P
         document.body.style.overflow = overflow;
       };
     }
-  }, [open, size]);
+  }, [size]);
 
   useEffect(() => {
-    if (!open || size === 'stats') return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    if (size === 'stats') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return;
+      if (document.querySelector('dialog[open]')) return;
+      // Les fenêtres imbriquées sont peintes dans l'ordre du document.
+      const panels = document.querySelectorAll('.modal-panel');
+      if (panels[panels.length - 1] !== panel.current || panel.current?.closest('[inert]')) return;
+      event.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose, size]);
-
-  if (!open) return null;
+  }, [onClose, size]);
 
   if (size === 'stats')
     return (
@@ -51,7 +66,7 @@ export function Modal({ open, onClose, title, size = 'lg', children, footer }: P
         onClick={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
-        className="bg-surface m-auto h-dvh max-h-dvh w-full max-w-6xl text-slate-900 shadow-xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm sm:h-[min(920px,94dvh)] sm:w-[94vw] sm:rounded-3xl"
+        className="modal-panel bg-surface m-auto h-dvh max-h-dvh w-full max-w-6xl text-slate-900 shadow-xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm sm:h-[min(920px,94dvh)] sm:w-[94vw] sm:rounded-3xl"
       >
         <div className="flex h-full flex-col">
           <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-7 sm:py-4">
@@ -79,12 +94,13 @@ export function Modal({ open, onClose, title, size = 'lg', children, footer }: P
       <button
         type="button"
         aria-label="Fermer"
-        className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs"
+        className="modal-backdrop absolute inset-0 bg-slate-950/40 backdrop-blur-xs"
         onClick={onClose}
       />
       <div
+        ref={panel}
         className={cn(
-          'bg-surface relative flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-3xl shadow-xl',
+          'modal-panel bg-surface relative flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-3xl shadow-xl',
           sizes[size],
         )}
       >

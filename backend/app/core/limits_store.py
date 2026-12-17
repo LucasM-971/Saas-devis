@@ -12,18 +12,19 @@ from app.config import settings
 from app.models.security_state import RateLimitBucket
 
 
+def bucket_key(name: str, technical_ids: bool) -> str:
+    if technical_ids:
+        return hashlib.sha256(name.encode()).hexdigest()
+    return hmac.new(settings.secret_key.encode(), name.encode(), "sha256").hexdigest()
+
+
 def reserve(*limits: tuple[str, int, float], technical_ids: bool = False) -> tuple[str, float] | None:
     """Réserve un hit dans chaque fenêtre ou renvoie la première limite atteinte."""
     ordered = []
     for name, count, seconds in limits:
         if count <= 0:
             return name, seconds
-        if technical_ids:
-            # Identifiants internes partagés avec les relances, sans clé de signature JWT.
-            key = hashlib.sha256(name.encode()).hexdigest()
-        else:
-            # Les adresses e-mail, IP et autres clés personnelles restent pseudonymisées.
-            key = hmac.new(settings.secret_key.encode(), name.encode(), "sha256").hexdigest()
+        key = bucket_key(name, technical_ids)
         ordered.append((key, name, count, seconds))
 
     with database.LimitSession.begin() as db:

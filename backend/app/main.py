@@ -4,6 +4,7 @@ from sqlalchemy import text
 import app.models
 from app.api.v1 import (
     admin,
+    assistant,
     audit,
     auth,
     billing,
@@ -19,6 +20,7 @@ from app.api.v1 import (
     onboarding,
     pricing,
     public_quotes,
+    push,
     quote_templates,
     quotes,
     recurring_invoices,
@@ -98,6 +100,7 @@ app.include_router(companies.router)
 app.include_router(billing.router)
 app.include_router(quotes.router)
 app.include_router(public_quotes.router)
+app.include_router(push.router)
 app.include_router(invoices.router)
 app.include_router(recurring_invoices.router)
 app.include_router(invoice_payments_online.router)
@@ -111,6 +114,7 @@ app.include_router(leads.router)
 app.include_router(members.router)
 app.include_router(invitations.router)
 app.include_router(stats.router)
+app.include_router(assistant.router)
 app.include_router(audit.router)
 app.include_router(chat.router)
 app.include_router(conversations.router)

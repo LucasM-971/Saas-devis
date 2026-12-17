@@ -1,3 +1,4 @@
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useState } from 'react';
 import { Repeat } from '@/lib/icons';
 import { EmptyState } from '@/components/EmptyState';
@@ -159,16 +160,18 @@ export function RecurringInvoices({ onIssued }: { onIssued: () => void }) {
           </table>
         </div>
       )}
-      {editing && (
-        <RecurringFormModal
-          initial={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            list.refetch();
-          }}
-        />
-      )}
+      <ModalPresence>
+        {editing && (
+          <RecurringFormModal
+            initial={editing === 'new' ? null : editing}
+            onClose={() => setEditing(null)}
+            onSaved={() => {
+              setEditing(null);
+              list.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }

@@ -8,7 +8,7 @@ import app.models  # noqa: F401
 from app.database import Base, get_db
 from app.main import app
 from app.models import Conversation
-from tests.conftest import drop_test_tables, make_test_engine
+from tests.conftest import signup, drop_test_tables, make_test_engine
 
 
 @pytest.fixture
@@ -36,11 +36,7 @@ def env():
 
 
 def _register(client, email, company_name):
-    resp = client.post(
-        "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse1234!", "company_name": company_name},
-    )
-    token = resp.json()["access_token"]
+    token = signup(client, email, company_name)["Authorization"].removeprefix("Bearer ")
     me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     company_id = int(me.json()["memberships"][0]["company"]["id"])
     return token, company_id
@@ -97,3 +93,32 @@ def test_conversation_d_une_autre_entreprise_renvoie_404(env):
 def test_conversation_requiert_authentification(env):
     _TestingSession, client = env
     assert client.get("/api/v1/conversations/1").status_code == 401
+
+
+# Audit C1 : sans autorisation sur le dossier, le transcript reste privé.
+@pytest.mark.parametrize("role", ["viewer", "member"])
+def test_transcript_requiert_l_autorisation_du_dossier(env, role):
+    from sqlalchemy import select
+
+    from app.models import Membership, User
+    from app.models.document_grant import DocumentGrant
+
+    TestingSession, client = env
+    _owner, company_id = _register(client, "alice@acme.fr", "Acme")
+    conversation_id = _seed_conversation(TestingSession, company_id)
+    token, _own = _register(client, "bob@acme.fr", "Bob")
+    session = TestingSession()
+    user_id = session.scalar(select(User.id).where(User.email == "bob@acme.fr"))
+    membership = Membership(user_id=user_id, company_id=company_id, role=role, status="active")
+    session.add(membership)
+    session.commit()
+    headers = {"Authorization": f"Bearer {token}", "X-Company-Id": str(company_id)}
+
+    assert client.get(f"/api/v1/conversations/{conversation_id}", headers=headers).status_code == 403
+
+    if role == "member":
+        session.add(DocumentGrant(company_id=company_id, membership_id=membership.id,
+                                  kind="conversation", document_id=conversation_id))
+        session.commit()
+        assert client.get(f"/api/v1/conversations/{conversation_id}", headers=headers).status_code == 200
+    session.close()

@@ -1,3 +1,6 @@
+import { OfferPicker } from '@/components/OfferPicker';
+import { OFFER_LABELS } from '@/lib/quote-math';
+import type { Offer } from '@/types';
 // Page publique envoyée au client : consulter, accepter ou refuser son devis.
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
@@ -27,7 +30,10 @@ const EMPTY: Record<keyof CustomerInfo, string> = {
   siteAddress: '',
 };
 
+type PublicOffer = { total: number; subtotal: number; lines: PublicQuote['lines'] };
 type PublicQuote = {
+  selectedOffer?: Offer | null;
+  offers?: { economy: PublicOffer; premium: PublicOffer } | null;
   reference: string;
   companyName: string;
   total: number;
@@ -58,6 +64,7 @@ function QuoteResponseForm({ token }: { token: string }) {
   const [access, setAccess] = useState<QuoteView | null>(null);
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [choice, setChoice] = useState<Offer>('standard');
   const [agreed, setAgreed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -96,7 +103,7 @@ function QuoteResponseForm({ token }: { token: string }) {
   const credentials = { token, code: code.trim() };
   const decide = (action: 'accept' | 'reject') => act(async () => {
     const body = action === 'accept'
-      ? { agreed, customer: Object.fromEntries(Object.entries(info).map(([key, value]) => [key, value.trim() || null])) }
+      ? { agreed, ...(quote?.offers && { selectedOffer: choice }), customer: Object.fromEntries(Object.entries(info).map(([key, value]) => [key, value.trim() || null])) }
       : { reason: reason.trim() || null };
     setQuote(await api.post<PublicQuote>(`${base}/${action}`, { ...body, ...credentials }));
     setCode('');
@@ -148,11 +155,21 @@ function QuoteResponseForm({ token }: { token: string }) {
     </Shell>
   );
 
+  const display = quote.state === 'pending' && quote.offers && choice !== 'standard' ? quote.offers[choice] : quote;
   return (
     <Shell>
       <p className="text-sm font-medium text-brand-600">{quote.companyName}</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Devis {quote.reference}</h1>
 
+      {quote.selectedOffer && <p>Formule retenue · {OFFER_LABELS[quote.selectedOffer]}</p>}
+      {quote.offers && quote.state === 'pending' && (
+        <section className="mt-5">
+          <h2 className="text-sm font-semibold">Choisissez votre formule</h2>
+          <OfferPicker value={choice} disabled={busy || rejecting}
+            onChange={next => { if (next !== choice) setAgreed(false); setChoice(next); }}
+            prices={{ economy: quote.offers.economy.total, standard: quote.total, premium: quote.offers.premium.total }} />
+        </section>
+      )}
       <table className="mt-6 w-full overflow-hidden rounded-xl text-sm">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-600">
@@ -162,7 +179,7 @@ function QuoteResponseForm({ token }: { token: string }) {
           </tr>
         </thead>
         <tbody>
-          {quote.lines.map((l, i) => (
+          {display.lines.map((l, i) => (
             <tr key={i} className="border-b border-slate-100">
               <td className="px-3 py-3 text-slate-800">{l.label}</td>
               <td className="px-2 py-3 text-right whitespace-nowrap tabular-nums text-slate-600">{l.quantity}</td>
@@ -173,7 +190,7 @@ function QuoteResponseForm({ token }: { token: string }) {
       </table>
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-brand-50 px-3 py-3 font-semibold text-brand-800">
         <span>Total TTC</span>
-        <span className="text-xl tracking-tight tabular-nums">{formatCurrency(quote.total)}</span>
+        <span className="text-xl tracking-tight tabular-nums">{formatCurrency(display.total)}</span>
       </div>
       {quote.validUntil && (
         <p className="mt-2 text-xs text-slate-600">Valable jusqu'au {formatDate(quote.validUntil)}</p>
@@ -187,6 +204,8 @@ function QuoteResponseForm({ token }: { token: string }) {
       {access.emailCodeAvailable && quote.state === 'pending' && (
         <Button className="mt-4 sm:ml-2" variant="ghost" disabled={busy} onClick={() => {
           setQuote(null);
+          setAgreed(false);
+          setChoice('standard');
           setCode('');
           setCodeSent(false);
           setRejecting(false);
@@ -243,14 +262,14 @@ function QuoteResponseForm({ token }: { token: string }) {
               id="agree"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              label={`Bon pour accord : j'accepte le devis ${quote.reference} d'un montant de ${formatCurrency(quote.total)} TTC et ses conditions.`}
+              label={`Bon pour accord : j'accepte ${quote.offers ? 'la formule ' + OFFER_LABELS[choice] + ' du' : 'le'} devis ${quote.reference} d'un montant de ${formatCurrency(display.total)} TTC et ses conditions.`}
             />
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button disabled={!agreed} loading={busy} onClick={() => decide('accept')}>
                 Valider et accepter
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>
-                Refuser
+                {quote.offers ? 'Refuser les trois formules' : 'Refuser'}
               </Button>
             </div>
           </>

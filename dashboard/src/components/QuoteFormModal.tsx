@@ -1,5 +1,9 @@
+import { OfferPicker } from '@/components/OfferPicker';
+import { OFFER_LABELS } from '@/lib/quote-math';
+import type { Offer } from '@/types';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Download, Link2, Plus, Send, Trash2 } from '@/lib/icons';
+import { QuoteReplies } from './QuoteReplies';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -32,7 +36,23 @@ const emptyLine = (): LineDraft => ({
   vatRate: '',
 });
 
+function toDraft(lines: QuoteDraft['lines'] | Quote['lines'] | null | undefined): LineDraft[] {
+  return lines?.length ? lines.map(l => ({
+    label: l.label, unit: l.unit ?? 'unit', quantity: String(l.quantity),
+    unitPrice: String(l.unitPrice),
+    vatRate: 'vatRate' in l && l.vatRate != null ? String(l.vatRate) : '',
+  })) : [emptyLine()];
+}
+
+function parseLines(lines: LineDraft[]) {
+  return lines.map(l => ({
+    label: l.label, unit: l.unit, quantity: Number(l.quantity) || 0,
+    unitPrice: Number(l.unitPrice) || 0, vatRate: l.vatRate === '' ? null : Number(l.vatRate),
+  }));
+}
+
 type Props = {
+  showReplies?: boolean;
   open: boolean;
   quote: Quote | null; // null = création
   draft?: QuoteDraft | null; // pré-remplissage après import d'un fichier (création only)
@@ -47,7 +67,7 @@ function defaultValidity() {
   return d.toISOString().slice(0, 10);
 }
 
-export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSaved }: Props) {
+export function QuoteFormModal({ showReplies, open, quote, draft, onClose: closeDialog, onSaved }: Props) {
   const { activeMembership } = useAuth();
   // Objet entreprise complet (identité + mentions légales) transmis au PDF.
   const company: PdfCompany = activeMembership?.company ?? FALLBACK_COMPANY;
@@ -57,7 +77,8 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
   const { data: grille } = useApi<PriceItem[]>('/api/v1/pricing/items');
   const { data: template } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
-  const [tab, setTab] = useState<'edit' | 'preview' | 'chat'>('edit');
+  const hasThread = quote?.emailStatus === 'sent' || !!quote?.emailReplyCount;
+  const [tab, setTab] = useState<'edit' | 'preview' | 'chat' | 'replies'>('edit');
   const [issuedLink, setSharedLink] = useState<{
     quoteId: string;
     url: string;
@@ -79,7 +100,15 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
   const [validUntil, setValidUntil] = useState('');
   const [executionDelay, setExecutionDelay] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('');
-  const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
+  const [standard, setStandard] = useState([emptyLine()]);
+  const [economy, setEconomy] = useState([emptyLine()]);
+  const [premium, setPremium] = useState([emptyLine()]);
+  const [multiple, setMultiple] = useState(false);
+  const [choice, setChoice] = useState<Offer>('standard');
+  const lines = { standard, economy, premium }[choice];
+  const setLines = { standard: setStandard, economy: setEconomy, premium: setPremium }[choice];
+  const [materials, setMaterials] = useState('');
+  const [labor, setLabor] = useState('');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const archivePath = quote && ['envoye', 'accepte', 'refuse', 'expire'].includes(quote.status)
@@ -97,7 +126,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
   // Initialise le formulaire : devis édité, sinon brouillon importé, sinon vide.
   useEffect(() => {
     if (!open) return;
-    setTab('edit');
+    setTab(showReplies && quote?.emailReplyCount ? 'replies' : 'edit');
     setShowErrors(false);
     // En création, un brouillon importé sert de source de pré-remplissage.
     const src = quote ?? (draft && !quote ? draft : null);
@@ -112,35 +141,21 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
     setValidUntil(src?.validUntil ?? defaultValidity());
     setExecutionDelay(src?.executionDelay ?? '');
     setPaymentTerms(src?.paymentTerms ?? '');
-    setLines(
-      src && src.lines.length
-        ? src.lines.map((l) => ({
-            label: l.label,
-            unit: l.unit ?? 'unit',
-            quantity: String(l.quantity),
-            unitPrice: String(l.unitPrice),
-            vatRate: 'vatRate' in l && l.vatRate != null ? String(l.vatRate) : '',
-          }))
-        : [emptyLine()],
-    );
-  }, [open, quote, draft, activeMembership]);
+    setStandard(toDraft(src?.lines));
+    setEconomy(toDraft(quote?.economyLines));
+    setPremium(toDraft(quote?.premiumLines));
+    setMultiple(!!quote?.economyLines);
+    setChoice('standard');
+    setMaterials(String(quote?.materialsCost ?? ''));
+    setLabor(String(quote?.laborCost ?? ''));
+  }, [open, quote, draft, activeMembership, showReplies]);
 
-  const parsed = useMemo(
-    () =>
-      lines.map((l) => ({
-        label: l.label,
-        unit: l.unit,
-        quantity: Number(l.quantity) || 0,
-        unitPrice: Number(l.unitPrice) || 0,
-        vatRate: l.vatRate === '' ? null : Number(l.vatRate),
-      })),
-    [lines],
-  );
+  const parsed = useMemo(() => parseLines(lines), [lines]);
 
   const draftQuote: Quote = useMemo(
     () => ({
       id: quote?.id ?? 'draft',
-      reference: quote?.reference ?? 'NOUVEAU',
+      reference: (quote?.reference ?? 'NOUVEAU') + (multiple ? ' - ' + OFFER_LABELS[choice] : ''),
       clientName: clientName || 'Client',
       clientEmail: clientEmail || undefined,
       status: quote?.status ?? 'brouillon',
@@ -151,7 +166,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
       createdAt: quote?.createdAt ?? new Date().toISOString().slice(0, 10),
       lines: parsed.map((l, i) => ({ id: String(i), ...l })),
     }),
-    [quote, clientName, clientEmail, vatRate, discountType, discountValue, notes, parsed],
+    [quote, clientName, clientEmail, vatRate, discountType, discountValue, notes, parsed, multiple, choice],
   );
 
   const totals = useMemo(() => computeQuoteTotals(draftQuote), [draftQuote]);
@@ -197,14 +212,32 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
       return next;
     });
 
-  const validLines = parsed.filter((l) => l.label.trim() && l.quantity > 0);
+  const validLines = (items: LineDraft[]) => parseLines(items).filter(l => l.label.trim() && l.quantity > 0);
+  const price = (items: LineDraft[]) => computeQuoteTotals({
+    ...draftQuote, lines: parseLines(items).map((l, i) => ({ ...l, id: String(i) })),
+  }).total;
+  const costs = Number(materials) + Number(labor);
+  const margin = Math.round((totals.netSubtotal - costs) * 100) / 100;
+  const validCosts = [materials, labor].every(v => !v || (/^\d+(\.\d{1,2})?$/.test(v) && Number.isFinite(Number(v))));
+
 
   // Valide le formulaire ; renvoie le corps à enregistrer, ou null (erreur affichée).
   const buildBody = () => {
     if (!clientName.trim()) return void setError('Le nom du client est requis.'), null;
     if (clientEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim()))
       return void setError("L'email du client n'est pas valide."), null;
-    if (validLines.length === 0) return void setError('Ajoutez au moins une ligne valide.'), null;
+    if (!validCosts) return void setError('Saisissez des coûts positifs ou nuls au centime près.'), null;
+    if (multiple) {
+      for (const key of ['economy', 'standard', 'premium'] as const) {
+        const items = { economy, standard, premium }[key];
+        if (!validLines(items).length || items.some(l => (l.label.trim() || l.unitPrice) && (!l.label.trim() || !(Number(l.quantity) > 0) || Number(l.unitPrice) < 0))) {
+          setChoice(key);
+          setTab('edit');
+          return void setError('Complétez les postes de la formule ' + OFFER_LABELS[key] + '.'), null;
+        }
+      }
+    }
+    if (!validLines(standard).length) return void setError('Ajoutez au moins une ligne valide.'), null;
     return {
       clientName,
       clientEmail: clientEmail || undefined,
@@ -217,13 +250,11 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
       validUntil: validUntil || null,
       executionDelay: executionDelay || null,
       paymentTerms: paymentTerms || null,
-      lines: validLines.map((l) => ({
-        label: l.label,
-        unit: l.unit,
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        vatRate: l.vatRate,
-      })),
+      lines: validLines(standard),
+      economyLines: multiple ? validLines(economy) : null,
+      premiumLines: multiple ? validLines(premium) : null,
+      materialsCost: materials ? Number(materials) : null,
+      laborCost: labor ? Number(labor) : null,
     };
   };
 
@@ -247,7 +278,15 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
   const changeStatus = async (status: QuoteStatus) => {
     if (!quote) return;
     try {
-      await api.patch(`/api/v1/quotes/${quote.id}/status`, { status });
+      if (status === 'pret') {
+        const body = buildBody();
+        if (!body) return;
+        await api.patch(`/api/v1/quotes/${quote.id}`, body);
+      }
+      await api.patch(`/api/v1/quotes/${quote.id}/status`, {
+        status,
+        ...(quote.economyLines && status === 'accepte' && { selectedOffer: choice }),
+      });
     } catch (e) {
       toast.error('Statut non modifié', { description: userMessage(e) });
       return;
@@ -344,7 +383,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
     try {
       await api.download(
         `${archivePath}/${version}`,
-        `${draftQuote.reference}${version === 'accepted' ? '-accepte' : ''}.pdf`,
+        `${quote?.reference ?? draftQuote.reference}${version === 'accepted' ? '-accepte' : ''}.pdf`,
       );
     } catch (e) {
       setError(userMessage(e));
@@ -380,7 +419,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             : buildQuotePdf(draftQuote, company, template ?? undefined).save(`${draftQuote.reference}.pdf`)}
         >
           <Download className="size-4" />
-          {archivePath ? 'PDF présenté' : 'PDF'}
+          {archivePath ? 'PDF présenté' : multiple ? 'PDF · ' + OFFER_LABELS[choice] : 'PDF'}
         </Button>
         {quote?.status === 'accepte' && quote.customerDecisionAt && (
           <Button size="sm" variant="secondary" onClick={() => downloadArchive('accepted')}>
@@ -403,7 +442,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
                 variant={action.variant}
                 onClick={() => changeStatus(action.to)}
               >
-                {action.label}
+                {quote.economyLines && action.to === 'accepte' ? 'Accepter · ' + OFFER_LABELS[choice] : action.label}
               </Button>
             ),
           )}
@@ -435,9 +474,9 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
         <Button size="sm" variant="ghost" onClick={onClose}>
           Annuler
         </Button>
-        <Button size="sm" onClick={save} loading={saving}>
+        {!archivePath && <Button size="sm" onClick={save} loading={saving}>
           Enregistrer
-        </Button>
+        </Button>}
       </div>
     </div>
   );
@@ -450,7 +489,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
       title={
         quote ? `Devis ${quote.reference}` : draft ? 'Devis importé — à vérifier' : 'Nouveau devis'
       }
-      footer={footer}
+      footer={tab === 'replies' ? undefined : footer}
     >
       {sharedLink && (
         <div className="mb-4 grid gap-2 rounded-lg border border-slate-200 p-3">
@@ -468,11 +507,12 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
         </div>
       )}
       {/* Onglets */}
-      <div className="mb-3 flex gap-1 rounded-lg bg-slate-100 p-1">
+      <div className={cn("mb-3 flex gap-1 rounded-lg bg-slate-100 p-1", hasThread && "max-sm:grid max-sm:grid-cols-2")}>
         {(['edit', 'preview', 'chat'] as const).map((id) => (
           <button
             key={id}
             type="button"
+            aria-pressed={tab === id}
             onClick={() => setTab(id)}
             className={cn(
               'flex-1 rounded-md py-1 text-sm font-medium transition-colors',
@@ -484,9 +524,22 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             {id === 'edit' ? 'Modifier' : id === 'preview' ? 'Aperçu PDF' : 'Conversation'}
           </button>
         ))}
+        {hasThread && (
+          <button type="button" aria-pressed={tab === 'replies'} onClick={() => setTab('replies')}
+            className="min-h-9 flex-1 rounded-md py-1 text-sm font-medium text-brand-700 hover:text-brand-800 aria-pressed:bg-white aria-pressed:shadow-sm">
+            Échanges{quote?.emailReplyCount ? ` (${quote.emailReplyCount})` : ''}
+          </button>
+        )}
       </div>
 
-      {tab === 'edit' ? (
+      {tab === 'replies' && quote ? (
+        <QuoteReplies
+          key={quote.id}
+          id={quote.id}
+          recipient={activeMembership?.role === 'viewer' ? undefined : quote.clientEmail}
+          reference={quote.reference}
+        />
+      ) : tab === 'edit' ? (
         <div className="grid grid-cols-1 items-start gap-x-4 gap-y-2.5 sm:grid-cols-2 [&>*]:min-w-0">
           {draft && !quote && (
             <div
@@ -516,6 +569,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Client" htmlFor="qf-client" required className="sm:col-span-2">
             <Input
               id="qf-client"
+              disabled={!!archivePath}
               invalid={nameInvalid}
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
@@ -525,6 +579,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Email du client" htmlFor="qf-email" required>
             <Input
               id="qf-email"
+              disabled={!!archivePath}
               invalid={emailInvalid}
               type="email"
               value={clientEmail}
@@ -535,6 +590,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Adresse du client" htmlFor="qf-addr" required className="sm:col-span-2">
             <Input
               id="qf-addr"
+              disabled={!!archivePath}
               invalid={addressInvalid}
               value={clientAddress}
               onChange={(e) => setClientAddress(e.target.value)}
@@ -544,6 +600,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Lieu des travaux (si différent)" htmlFor="qf-site" className="sm:col-span-2">
             <Input
               id="qf-site"
+              disabled={!!archivePath}
               value={siteAddress}
               onChange={(e) => setSiteAddress(e.target.value)}
               placeholder="Par défaut : adresse du client"
@@ -552,6 +609,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Valable jusqu'au" htmlFor="qf-valid">
             <Input
               id="qf-valid"
+              disabled={!!archivePath}
               type="date"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
@@ -560,6 +618,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Début et durée des travaux" htmlFor="qf-delay">
             <Input
               id="qf-delay"
+              disabled={!!archivePath}
               value={executionDelay}
               onChange={(e) => setExecutionDelay(e.target.value)}
               placeholder="Ex. début sous 3 semaines, 5 jours"
@@ -568,6 +627,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="Modalités de paiement" htmlFor="qf-pay" className="sm:col-span-2">
             <Input
               id="qf-pay"
+              disabled={!!archivePath}
               value={paymentTerms}
               onChange={(e) => setPaymentTerms(e.target.value)}
               placeholder="Ex. 30 % à la commande, solde à la fin des travaux"
@@ -576,6 +636,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           <Field label="TVA" htmlFor="qf-vat">
             <Select
               id="qf-vat"
+              disabled={!!archivePath}
               value={vatRate}
               onChange={(e) => setVatRate(Number(e.target.value))}
             >
@@ -588,6 +649,29 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           </Field>
 
           <div className="sm:col-span-2">
+            {!archivePath && (
+              <label className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-800">
+                <input type="checkbox" checked={multiple} className="size-4 accent-brand-600"
+                  onChange={e => {
+                    if (e.target.checked) {
+                      setEconomy(standard);
+                      setPremium(standard);
+                    } else if (!window.confirm('Retirer les formules Économique et Premium et conserver Standard ?')) return;
+                    setMultiple(e.target.checked);
+                    setChoice('standard');
+                  }} />
+                Proposer trois formules
+              </label>
+            )}
+            {quote?.selectedOffer && <p className="mb-2 text-sm font-semibold text-brand-700">Formule retenue · {OFFER_LABELS[quote.selectedOffer]}</p>}
+            {multiple && (
+              <div className="mb-4">
+                <p className="text-xs text-slate-600">{archivePath ? 'Sélectionnez une formule pour consulter ses postes.' : 'Les postes Standard sont copiés à l’activation. Personnalisez chaque formule avant l’envoi. La remise est commune.'}</p>
+                <OfferPicker value={choice} onChange={setChoice}
+                  prices={{ economy: price(economy), standard: price(standard), premium: price(premium) }} />
+              </div>
+            )}
+            <fieldset disabled={!!archivePath}>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">Postes</p>
               {grille && grille.length > 0 && (
@@ -711,6 +795,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             >
               <Plus className="size-4" /> Ajouter une ligne
             </button>
+            </fieldset>
           </div>
 
           {/* Remise globale */}
@@ -718,6 +803,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             <div className="flex items-center gap-2">
               <Select
                 id="qf-discount-type"
+                disabled={!!archivePath}
                 value={discountType}
                 onChange={(e) => setDiscountType(e.target.value as DiscountType | '')}
                 className="w-36"
@@ -732,6 +818,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
                     type="number"
                     min="0"
                     step="0.01"
+                    disabled={!!archivePath}
                     value={discountValue}
                     onChange={(e) => setDiscountValue(e.target.value)}
                     placeholder={discountType === 'percent' ? '10' : '100'}
@@ -751,6 +838,7 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
           >
             <textarea
               id="qf-notes"
+              disabled={!!archivePath}
               rows={1}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -802,6 +890,30 @@ export function QuoteFormModal({ open, quote, draft, onClose: closeDialog, onSav
             </div>
           </div>
 
+          <section className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+            <h3 className="text-sm font-semibold text-slate-900">Rentabilité estimée{multiple && ' · ' + OFFER_LABELS[choice]}</h3>
+            <p className="mt-1 text-xs text-slate-600">Données internes, invisibles au client.{multiple && ' Coûts communs aux trois formules.'}</p>
+            <div className="my-3 grid gap-3 sm:grid-cols-2">
+              <Field label="Matériaux (€ HT)" htmlFor="qf-materials">
+                <Input id="qf-materials" type="number" step="0.01" min="0" readOnly={!!archivePath}
+                  value={materials} placeholder="0,00" onChange={e => setMaterials(e.target.value)} />
+              </Field>
+              <Field label="Main-d’œuvre (€ HT)" htmlFor="qf-labor">
+                <Input id="qf-labor" type="number" step="0.01" min="0" readOnly={!!archivePath}
+                  value={labor} placeholder="0,00" onChange={e => setLabor(e.target.value)} />
+              </Field>
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums" aria-live="polite">
+              {!validCosts ? <span className="text-rose-700">Coûts positifs ou nuls, au centime près.</span>
+                : !materials || !labor ? <span>Renseignez les deux coûts, même nuls, pour calculer la marge.</span>
+                : <>
+                  <span>Coût total HT · {formatCurrency(costs)}</span>
+                  <strong className={margin < 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                    Marge · {formatCurrency(margin)}{totals.netSubtotal > 0 && ' (' + formatPercent(margin / totals.netSubtotal) + ' du HT net)'}
+                  </strong>
+                </>}
+            </div>
+          </section>
         </div>
       ) : tab === 'chat' ? (
         quote?.conversationId ? (

@@ -176,7 +176,7 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
           </ul>
         )}
       </div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+      <div data-tour="zone-map" className="mb-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <p className="text-sm font-medium text-slate-900">Sélection sur la carte</p>
         <div
           role="group"

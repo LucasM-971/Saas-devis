@@ -48,21 +48,37 @@ def test_contact_joint_images_pdf_videos(client, monkeypatch):
     monkeypatch.setattr(contact_api, "send_email", lambda **kw: sent.append(kw))
     headers = register(client)
     files = [
-        ("files", ("capture.png", b"\x89PNG data", "image/png")),
+        ("files", ("capture.png", b"\x89PNG\r\n\x1a\ndata", "image/png")),
         ("files", ("devis.pdf", b"%PDF-1.4", "application/pdf")),
-        ("files", ("bug.mp4", b"video", "video/mp4")),
+        ("files", ("bug.mp4", b"\x00\x00\x00\x18ftypmp42video", "video/mp4")),
     ]
 
     r = client.post("/api/v1/contact", data=BODY, files=files, headers=headers)
 
     assert r.status_code == 204, r.text
-    assert [a[0] for a in sent[0]["attachments"]] == ["capture.png", "devis.pdf", "bug.mp4"]
+    assert [(a[0], a[2]) for a in sent[0]["attachments"]] == [
+        ("piece-jointe-1.png", "image/png"),
+        ("piece-jointe-2.pdf", "application/pdf"),
+        ("piece-jointe-3.mp4", "video/mp4"),
+    ]
+
+
+# Audit C3 : le type déclaré et le nom du fichier ne suffisent pas.
+def test_contact_refuse_un_executable_deguise(client, monkeypatch):
+    sent: list[dict] = []
+    monkeypatch.setattr(contact_api, "send_email", lambda **kw: sent.append(kw))
+    headers = register(client)
+    files = [("files", ("bug.mp4", b"MZ\x90\x00 faux executable", "video/mp4"))]
+    assert client.post("/api/v1/contact", data=BODY, files=files, headers=headers).status_code == 400
+    assert sent == []
 
 
 def test_contact_refuse_les_autres_formats(client, monkeypatch):
     monkeypatch.setattr(contact_api, "send_email", lambda **kw: None)
     headers = register(client)
     files = [("files", ("script.exe", b"MZ", "application/octet-stream"))]
+    assert client.post("/api/v1/contact", data=BODY, files=files, headers=headers).status_code == 400
+    files = [("files", ("page.html", b"<html><script>", "image/png"))]
     assert client.post("/api/v1/contact", data=BODY, files=files, headers=headers).status_code == 400
 
 

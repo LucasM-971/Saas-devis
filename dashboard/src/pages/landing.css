@@ -31,17 +31,6 @@
   }
 }
 
-@keyframes lp-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* Entrée du hero : un seul mouvement, en escalier via --i. */
 .lp-enter {
   animation: lp-rise var(--lp-dur-long) var(--lp-ease-out) both;
@@ -136,11 +125,6 @@
   }
 }
 
-/* Menu mobile et changement d'offre. */
-.lp-drop {
-  animation: lp-drop var(--lp-dur-short) var(--lp-ease-out) both;
-}
-
 .lp-swap {
   animation: lp-rise var(--lp-dur-short) var(--lp-ease-out) both;
 }
@@ -182,7 +166,6 @@
   .lp-msg,
   .lp-dot,
   .lp-tap,
-  .lp-drop,
   .lp-swap {
     animation: none;
   }

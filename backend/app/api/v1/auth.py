@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import require_recent_auth, CurrentUser, DbSession, is_demo_account
 from app.api.v1.admin import is_superadmin
@@ -124,26 +125,38 @@ MAX_FAILED_LOGINS = 5
 LOCK_DURATION = timedelta(minutes=15)
 
 
-# Crée un compte + sa première entreprise (rôle owner) et renvoie un token.
+class RegisterOut(BaseModel):
+    verification_required: bool = True
+
+
+# Crée un compte + sa première entreprise (rôle owner). Réponse identique que l'adresse
+# soit libre ou non (audit C2) : la session ne s'ouvre qu'après confirmation de l'adresse.
 @router.post(
     "/register",
-    response_model=TokenOut,
-    status_code=status.HTTP_201_CREATED,
+    response_model=RegisterOut,
+    status_code=status.HTTP_202_ACCEPTED,
     dependencies=[_auth_rate_limit],
 )
-def register(payload: RegisterIn, db: DbSession, request: Request, response: Response) -> TokenOut:
-    browser_session_requested(request)
-    if db.scalar(select(User.id).where(User.email == payload.email)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cet email est déjà utilisé")
+def register(payload: RegisterIn, db: DbSession) -> RegisterOut:
     if not payload.accept_terms:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Vous devez accepter les conditions générales pour créer un compte.",
         )
+    # Haché dans tous les cas : le temps de réponse ne trahit pas un compte existant.
+    password_hash = hash_password(payload.password)
+    existing = db.scalar(select(User).where(User.email == payload.email))
+    if existing is not None:
+        subject, html = notifications.account_exists_email(
+            first_name=existing.first_name,
+            reset_url=f"{settings.frontend_url.rstrip('/')}/forgot-password",
+        )
+        notifications.send_in_background(to=existing.email, subject=subject, html=html)
+        return RegisterOut()
 
     user = User(
         email=payload.email,
-        password_hash=hash_password(payload.password),
+        password_hash=password_hash,
         first_name=payload.first_name,
         last_name=payload.last_name,
         terms_version=TERMS_VERSION,
@@ -161,17 +174,18 @@ def register(payload: RegisterIn, db: DbSession, request: Request, response: Res
     db.flush()
 
     db.add(Membership(user_id=user.id, company_id=company.id, role="owner"))
-    db.commit()
-    # Un seul e-mail : bienvenue + lien de confirmation d'adresse.
+    try:
+        db.commit()
+    except IntegrityError:
+        # Inscription concurrente sur la même adresse : même réponse.
+        db.rollback()
+        return RegisterOut()
+    # Un seul e-mail : bienvenue + lien de confirmation d'adresse (hors requête).
     subject, html = notifications.welcome_email(
         first_name=user.first_name, company_name=company.name, verify_url=_verify_url(user)
     )
-    try:
-        send_email(to=user.email, subject=subject, html=html)
-    except (EmailNotConfigured, smtplib.SMTPException, OSError):
-        logger.warning("Envoi de l'e-mail de bienvenue impossible (user %s)", user.id)
-
-    return open_session(db, user, request, response)
+    notifications.send_in_background(to=user.email, subject=subject, html=html)
+    return RegisterOut()
 
 
 class VerifyEmailIn(BaseModel):
@@ -323,6 +337,10 @@ def login(payload: LoginIn, request: Request, response: Response, db: DbSession)
                 user.locked_until = now + LOCK_DURATION
                 user.failed_logins = 0
             db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants invalides")
+    # Adresse non confirmée : même refus qu'un mauvais mot de passe (audit C2), sinon
+    # s'inscrire puis se connecter révélerait si l'adresse avait déjà un compte.
+    if user.email_verified_at is None and not is_demo_account(user):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants invalides")
     if password_upgrade_needed(payload.password, user.password_hash):
         user.password_hash = hash_password(payload.password)
@@ -581,6 +599,9 @@ def reset_password(payload: ResetPasswordIn, db: DbSession) -> None:
         raise HTTPException(400, "Lien invalide ou expiré : refaites une demande.")
     user.recovery_version += 1
     user.password_hash = password_hash
+    # Le lien reçu par e-mail prouve la possession de l'adresse.
+    if user.email_verified_at is None:
+        user.email_verified_at = now
     user.failed_logins = 0
     user.locked_until = None
     # Révoque les sessions ouvertes (art. 32) : un mot de passe changé coupe tout.

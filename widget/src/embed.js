@@ -94,7 +94,8 @@ const STYLES = `
   .da-contact__error { margin: 0; font-size: 12px; color: #dc2626; }
   .da-contact__error:empty { display: none; }
   .da-composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e2e8f0; }
-  .da-input { flex: 1; border: 1px solid #cbd5e1; border-radius: 999px; padding: 9px 14px; font-size: 14px; outline: none; }
+  .da-area { align-self: flex-start; margin: 6px 12px; padding: 8px 12px; font-size: 12px; font-weight: 600; background: var(--da-soft); color: var(--da-accent); border-radius: 999px; cursor: pointer; border: 0; }
+  .da-input { min-width: 0; flex: 1; border: 1px solid #cbd5e1; border-radius: 999px; padding: 9px 14px; font-size: 14px; outline: none; }
   .da-input:focus { border-color: var(--da-accent); box-shadow: 0 0 0 3px var(--da-soft); }
   .da-send { width: 38px; height: 38px; flex: none; border: none; border-radius: 50%; background: var(--da-accent); color: #fff; cursor: pointer; display: grid; place-items: center; }
   .da-send:disabled, .da-input:disabled, .da-photo:disabled { opacity: .55; }

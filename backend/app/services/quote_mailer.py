@@ -3,7 +3,7 @@
 import html as html_lib
 from decimal import Decimal
 
-from app.email.sender import render_template, send_email
+from app.email.sender import _html_to_text, render_template, send_email
 from app.models import Company, Quote
 
 
@@ -18,7 +18,7 @@ def send_quote_email(
     *,
     reply_to: str | None = None,
     respond_url: str | None = None,
-) -> None:
+) -> str:
     assert quote.customer_email, "e-mail client requis"
     client_name = " ".join(
         p for p in [quote.customer_first_name, quote.customer_last_name] if p
@@ -49,14 +49,17 @@ def send_quote_email(
         company_name=html_lib.escape(company.name),
         client_name=html_lib.escape(client_name),
         reference=quote.reference,
-        total=_eur(quote.total),
+        total=_eur(quote.total) + (" pour la formule Standard (trois formules au choix)" if quote.offers else ""),
         notes_block=notes_block,
         respond_block=respond_block,
     )
     send_email(
         to=quote.customer_email,
-        subject="Votre devis — Quottra",
+        subject=f"Votre devis {quote.reference} — {company.name}",
         html=html,
         attachments=[(f"devis-{quote.reference}.pdf", pdf, "application/pdf")],
         reply_to=reply_to,
+        from_name=f"{company.name} via Quottra",
     )
+    # La version texte ne contient pas les URL privées des boutons.
+    return _html_to_text(html)

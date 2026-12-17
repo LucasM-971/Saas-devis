@@ -1,5 +1,18 @@
+import { useCallback, useEffect } from 'react';
+import { toast } from '@/lib/toast';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Check, ChevronDown, Lock, Plus, UserRound, CircleHelp, LogOut, Menu } from '@/lib/icons';
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  Lock,
+  Plus,
+  UserRound,
+  CircleHelp,
+  LogOut,
+  Menu,
+} from '@/lib/icons';
+import { ReplyNotifications } from './ReplyNotifications';
 import { Button } from '@/components/ui/Button';
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,7 +31,19 @@ type Props = { menuOpen?: boolean; onMenuToggle: () => void; onStartTour: () => 
 export function Topbar({ menuOpen, onMenuToggle, onStartTour }: Props) {
   const { user, memberships, activeMembership, switchCompany, logout } = useAuth();
   const navigate = useNavigate();
-  const pathname = useLocation().pathname.replace(/\/$/, '');
+  const location = useLocation();
+  const pathname = location.pathname.replace(/\/$/, '');
+  const params = new URLSearchParams(location.search);
+  const target = params.get('company');
+  const reply = pathname === '/dashboard' ? params.get('reply') : null;
+  const handled = useCallback(() => navigate('/dashboard', { replace: true }), [navigate]);
+  useEffect(() => {
+    if (!reply || !activeMembership) return;
+    if (!target || !memberships.some((m) => m.company.id === target && m.role !== 'viewer')) {
+      toast.error('Cette conversation est indisponible.');
+      handled();
+    } else if (activeMembership.company.id !== target) switchCompany(target);
+  }, [reply, target, activeMembership, memberships, switchCompany, handled]);
   const showCreate = !['/dashboard', '/dashboard/quotes'].includes(pathname);
   // Multi-entreprises réservé à l'offre Pro (sur une entreprise dont l'user est propriétaire).
   const canAddCompany = memberships.some((m) => m.role === 'owner' && m.company.plan === 'pro');
@@ -97,6 +122,15 @@ export function Topbar({ menuOpen, onMenuToggle, onStartTour }: Props) {
 
       {/* Actions droite */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+        {user && activeMembership && (
+          <ReplyNotifications
+            key={`${user.id}:${activeMembership.company.id}:${activeMembership.role}`}
+            companyId={activeMembership.company.id}
+            replyId={target === activeMembership.company.id && reply ? reply : undefined}
+            onHandled={handled}
+            canWrite={activeMembership.role !== 'viewer'}
+          />
+        )}
         {/* Bouton texte sur sm+, icône seule sur xs */}
         <button
           type="button"

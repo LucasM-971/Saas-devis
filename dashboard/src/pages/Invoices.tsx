@@ -1,3 +1,5 @@
+import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { Link } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, ArrowRight, Clock, FilePenLine, Wallet, Download, FileSpreadsheet, Link2, Mail, MessageSquare, Receipt, Repeat } from '@/lib/icons';
@@ -103,6 +105,7 @@ export default function Invoices() {
   const rows = useMemo(() => billingByQuote(quotes, invoices), [quotes, invoices]);
   const summary = useMemo(() => summarize(rows, invoices), [rows, invoices]);
   const allRows = useMemo<FollowRow[]>(() => [...rows, ...standaloneRows(invoices)], [rows, invoices]);
+  const totals = documentTotals({ rows: allRows });
 
   const refetch = () => {
     quotesApi.refetch();
@@ -145,7 +148,7 @@ export default function Invoices() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="invoice-stats" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={FilePenLine} label="CA signé" hint="Devis acceptés" value={formatCurrency(summary.signed)} onClick={() => setStatsMetric(0)} />
         <StatCard
           icon={Receipt}
@@ -177,11 +180,13 @@ export default function Invoices() {
         />
       </div>
 
-      {statsMetric !== null && <DocumentStats key={statsMetric} kind="invoices" quotes={quotes} invoices={invoices} open onClose={() => setStatsMetric(null)} initialMetric={statsMetric} />}
+      <ModalPresence>
+        {statsMetric !== null && <DocumentStats key={statsMetric} kind="invoices" quotes={quotes} invoices={invoices} open onClose={() => setStatsMetric(null)} initialMetric={statsMetric} />}
+      </ModalPresence>
 
       <Treasury invoices={invoices} onMore={() => setStatsMetric(4)} />
 
-      <Card className="mt-6" padded={false}>
+      <Card data-tour="invoices-list" className="mt-6" padded={false}>
         {allRows.length === 0 ? (
             <EmptyState
               icon={Receipt}
@@ -192,17 +197,33 @@ export default function Invoices() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm max-sm:block">
-                <thead className="max-sm:sr-only">
-                  <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
-                    <th className="px-3 py-2.5 font-medium sm:px-5">Devis / facture</th>
-                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
+                <thead className="max-sm:block">
+                  <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500 max-sm:grid max-sm:grid-cols-2 max-sm:[&>th:nth-child(n+3)]:hidden">
+                    <th className="px-3 py-2.5 font-medium sm:px-5">
+                      Devis / facture
+                      <HeaderTotal>
+                        {totals.count} {totals.count > 1 ? 'documents' : 'document'} ·{' '}
+                        {totals.clients}
+                      </HeaderTotal>
+                    </th>
+                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">
+                      Montant TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                    </th>
                     <th className="hidden px-3 py-2.5 font-medium sm:px-5 md:table-cell">
                       Avancement
                     </th>
                     <th className="hidden px-3 py-2.5 text-right font-medium sm:px-5 lg:table-cell">
                       Encaissé
+                      <HeaderTotal>
+                        {formatCurrency(allRows.reduce((sum, row) => sum + row.paid, 0))}
+                      </HeaderTotal>
                     </th>
-                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">Reste à facturer</th>
+                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">
+                      Reste à facturer
+                      <HeaderTotal>
+                        {formatCurrency(allRows.reduce((sum, row) => sum + row.remaining, 0))}
+                      </HeaderTotal>
+                    </th>
                     <th className="px-3 py-2.5 text-right font-medium sm:px-5">Action</th>
                   </tr>
                 </thead>
@@ -288,79 +309,95 @@ export default function Invoices() {
         )}
       </Card>
 
-      {followingId && (() => {
-        const row = allRows.find((r) => r.quote.id === followingId);
-        if (!row) return null;
-        return (
-          <FollowUpModal
-            row={row}
-            cardPayment={cardPayment}
-            onClose={() => setFollowingId(null)}
-            onOpenQuote={() => setOpenQuoteId(row.quote.id)}
-            onBill={() => { setFollowingId(null); setBilling(row); }}
-            onSend={(i) => setSending(i)}
-            onCollect={(i) => setCollecting(i)}
-            onDownload={downloadPdf}
-            onArchive={activeMembership?.role === 'owner' ? (i) => setArchiving(i) : undefined}
-            onCredit={(i) => setCrediting(i)}
+      <ModalPresence>
+        {followingId && (() => {
+          const row = allRows.find((r) => r.quote.id === followingId);
+          if (!row) return null;
+          return (
+            <FollowUpModal
+              row={row}
+              cardPayment={cardPayment}
+              onClose={() => setFollowingId(null)}
+              onOpenQuote={() => setOpenQuoteId(row.quote.id)}
+              onBill={() => { setFollowingId(null); setBilling(row); }}
+              onSend={(i) => setSending(i)}
+              onCollect={(i) => setCollecting(i)}
+              onDownload={downloadPdf}
+              onArchive={activeMembership?.role === 'owner' ? (i) => setArchiving(i) : undefined}
+              onCredit={(i) => setCrediting(i)}
+            />
+          );
+        })()}
+      </ModalPresence>
+      <ModalPresence>
+        {billing && (
+          <InvoiceFormModal
+            row={billing}
+            onClose={() => setBilling(null)}
+            onCreated={() => {
+              setBilling(null);
+              setFollowingId(billing.quote.id);
+              invoicesApi.refetch();
+            }}
           />
-        );
-      })()}
-      {billing && (
-        <InvoiceFormModal
-          row={billing}
-          onClose={() => setBilling(null)}
-          onCreated={() => {
-            setBilling(null);
-            setFollowingId(billing.quote.id);
-            invoicesApi.refetch();
-          }}
-        />
-      )}
-      {sending && (
-        <SendInvoiceModal
-          invoice={sending}
-          onClose={() => setSending(null)}
-          onSent={() => {
-            setSending(null);
-            invoicesApi.refetch();
-          }}
-        />
-      )}
-      {collecting && (
-        <PaymentModal
-          // L'objet suit la liste rechargée (ajout ou suppression d'un encaissement).
-          invoice={invoices.find((i) => i.id === collecting.id) ?? collecting}
-          onClose={() => setCollecting(null)}
-          onChanged={() => invoicesApi.refetch()}
-        />
-      )}
-      {crediting && (
-        <CreditNoteModal
-          invoice={crediting}
-          onClose={() => setCrediting(null)}
-          onCreated={() => {
-            setCrediting(null);
-            refetch();
-          }}
-        />
-      )}
-      {archiving && (
-        <ArchiveInvoiceModal
-          invoice={archiving}
-          onClose={() => setArchiving(null)}
-          onArchived={() => {
-            setArchiving(null);
-            invoicesApi.refetch();
-          }}
-        />
-      )}
-      {recurringOpen && (
-        <Modal open size="xl" onClose={() => setRecurringOpen(false)} title="Factures récurrentes">
-          <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
-        </Modal>
-      )}
-      {exporting && <ExportModal onClose={() => setExporting(false)} />}
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {sending && (
+          <SendInvoiceModal
+            invoice={sending}
+            onClose={() => setSending(null)}
+            onSent={() => {
+              setSending(null);
+              invoicesApi.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {collecting && (
+          <PaymentModal
+            // L'objet suit la liste rechargée (ajout ou suppression d'un encaissement).
+            invoice={invoices.find((i) => i.id === collecting.id) ?? collecting}
+            onClose={() => setCollecting(null)}
+            onChanged={() => invoicesApi.refetch()}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {crediting && (
+          <CreditNoteModal
+            invoice={crediting}
+            onClose={() => setCrediting(null)}
+            onCreated={() => {
+              setCrediting(null);
+              refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {archiving && (
+          <ArchiveInvoiceModal
+            invoice={archiving}
+            onClose={() => setArchiving(null)}
+            onArchived={() => {
+              setArchiving(null);
+              invoicesApi.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {recurringOpen && (
+          <Modal open size="xl" onClose={() => setRecurringOpen(false)} title="Factures récurrentes">
+            <RecurringInvoices onIssued={() => invoicesApi.refetch()} />
+          </Modal>
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {exporting && <ExportModal onClose={() => setExporting(false)} />}
+      </ModalPresence>
       <QuoteByIdModal quoteId={openQuoteId} onClose={closeQuote} />
     </>
   );
@@ -708,7 +745,7 @@ function Treasury({ invoices, onMore }: { invoices: Invoice[]; onMore: () => voi
 
   return (
     <Card className="mt-4 grid divide-y divide-slate-200 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:divide-x md:divide-y-0" padded={false}>
-      <section className="min-w-0 p-4 sm:p-5">
+      <section data-tour="invoice-age" className="min-w-0 p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Reste à encaisser par ancienneté</h2>
         <p className="mt-1 text-xs text-slate-500">
           Délai moyen de paiement · {delay == null ? '—' : `${delay} jour${delay > 1 ? 's' : ''}`}
@@ -730,7 +767,7 @@ function Treasury({ invoices, onMore }: { invoices: Invoice[]; onMore: () => voi
           ))}
         </dl>
       </section>
-      <section className="min-w-0 p-4 sm:p-5">
+      <section data-tour="invoice-history" className="min-w-0 p-4 sm:p-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Encaissements sur 12 mois</h2>

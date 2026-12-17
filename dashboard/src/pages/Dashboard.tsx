@@ -1,7 +1,12 @@
+import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
+import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
 import { Link } from 'react-router-dom';
+import { ReplyCount } from '@/components/ReplyCount';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
 import {
+  Mail,
   ArrowRight,
   ChevronRight,
   Search,
@@ -30,6 +35,7 @@ import { formatCurrency, formatDate, formatPercent } from '@/lib/format';
 import type { Invoice, Quote } from '@/types';
 
 export default function Dashboard() {
+  const { activeMembership } = useAuth();
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ kind: 'quotes' | 'invoices'; metric: number } | null>(
     null,
@@ -47,6 +53,7 @@ export default function Dashboard() {
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(5);
   const results = quoteWorklist(quotes, filter, search);
+  const totals = documentTotals({ quotes: results });
   const recent = results.slice(0, limit);
   const following = filter === 'À suivre';
   const dateLabel = (q: Quote) =>
@@ -126,16 +133,18 @@ export default function Dashboard() {
         />
       </div>
 
-      {detail && (
-        <DocumentStats
-          kind={detail.kind}
-          initialMetric={detail.metric}
-          quotes={quotes}
-          invoices={invoicesQuery.data ?? []}
-          open
-          onClose={() => setDetail(null)}
-        />
-      )}
+      <ModalPresence>
+        {detail && (
+          <DocumentStats
+            kind={detail.kind}
+            initialMetric={detail.metric}
+            quotes={quotes}
+            invoices={invoicesQuery.data ?? []}
+            open
+            onClose={() => setDetail(null)}
+          />
+        )}
+      </ModalPresence>
       <InvoiceForecast
         invoices={invoicesQuery.data ?? []}
         quotes={quotesQuery.data ?? []}
@@ -146,8 +155,17 @@ export default function Dashboard() {
       {/* Suivi des devis */}
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <Card data-tour="recent-quotes" className="min-w-0" padded={false}>
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="flex flex-wrap items-center justify-between gap-y-1 border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
             <h2 className="text-base font-semibold text-slate-900">Suivi des devis</h2>
+            {(activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
+              <Link
+                to="/dashboard/settings?tab=relances"
+                className="text-brand-600 hover:text-brand-700 ml-auto mr-3 flex min-h-9 items-center gap-1 text-sm font-medium"
+              >
+                <Mail className="hidden size-4 sm:block" aria-hidden />
+                Relances
+              </Link>
+            )}
             <Link
               to="/dashboard/quotes"
               className="group text-brand-600 hover:text-brand-700 flex items-center gap-1 text-sm font-medium"
@@ -160,7 +178,7 @@ export default function Dashboard() {
             <div
               role="group"
               aria-label="Filtrer les devis"
-              className="flex gap-1 rounded-lg bg-slate-100 p-1 max-sm:w-full"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 max-sm:w-full sm:flex"
             >
               {worklistFilters.map((item) => (
                 <button
@@ -208,6 +226,14 @@ export default function Dashboard() {
           {recent.length > 0 && (
             <>
               <ul className="divide-y divide-slate-100 sm:hidden">
+                <li className="flex items-center justify-between gap-2 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-500">
+                  <span>
+                    {totals.count} devis · {totals.clients}
+                  </span>
+                  <span className="text-right">
+                    Total TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                  </span>
+                </li>
                 {recent.map((quote) => (
                   <li key={quote.id}>
                     <button
@@ -219,6 +245,7 @@ export default function Dashboard() {
                         <p className="truncate text-sm font-medium text-slate-900">
                           {quote.clientName}
                         </p>
+                        <ReplyCount count={quote.emailReplyCount} />
                         <p className="text-xs text-slate-500">{quote.reference}</p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                           <span
@@ -242,13 +269,23 @@ export default function Dashboard() {
                 <table className="w-full text-sm whitespace-nowrap">
                   <thead>
                     <tr className="bg-slate-50/60 text-left text-xs font-medium text-slate-500">
-                      <th className="hidden px-4 py-2.5 font-medium 2xl:table-cell">Référence</th>
-                      <th className="px-4 py-2.5 font-medium">Client</th>
+                      <th className="hidden px-4 py-2.5 font-medium 2xl:table-cell">
+                        Référence<HeaderTotal>{totals.count} devis</HeaderTotal>
+                      </th>
+                      <th className="px-4 py-2.5 font-medium">
+                        Client
+                        <HeaderTotal>
+                          <span className="2xl:hidden">{totals.count} devis · </span>
+                          {totals.clients}
+                        </HeaderTotal>
+                      </th>
                       <th className="px-4 py-2.5 font-medium">
                         {following ? 'Fin de validité' : 'Création'}
                       </th>
                       <th className="px-4 py-2.5 font-medium">Statut</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Montant TTC</th>
+                      <th className="px-4 py-2.5 text-right font-medium">
+                        Montant TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                      </th>
                       <th className="w-8 py-2.5 pr-4" />
                     </tr>
                   </thead>
@@ -273,6 +310,7 @@ export default function Dashboard() {
                           >
                             {quote.clientName}
                           </button>
+                          <ReplyCount count={quote.emailReplyCount} />
                           <span className="text-xs text-slate-500 2xl:hidden">
                             {quote.reference}
                           </span>
@@ -309,6 +347,7 @@ export default function Dashboard() {
         <PipelinePanel quotes={quotesQuery.data ?? []} />
       </div>
       <QuoteFormModal
+        showReplies={filter === 'Réponses'}
         open={openId !== null}
         quote={(quotesQuery.data ?? []).find((q) => q.id === openId) ?? null}
         onClose={() => setOpenId(null)}

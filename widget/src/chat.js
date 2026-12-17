@@ -1,3 +1,4 @@
+import { openSurface } from './surface.js';
 /** Interface de chat du widget (DOM vanilla). */
 
 // Limites de l'API publique
@@ -142,6 +143,12 @@ export function createChat(mount, { config, api }) {
 
   mount.appendChild(thread);
   mount.appendChild(footer);
+  const areaBtn = el('button', 'da-area', 'Calculer une surface (m²)');
+  areaBtn.type = 'button';
+  areaBtn.onclick = () => openSurface(areaBtn, result => {
+    field.value = [field.value.trim(), result].filter(Boolean).join(' · ');
+  });
+  mount.appendChild(areaBtn);
   mount.appendChild(composer);
 
   function scrollToEnd() {
@@ -259,6 +266,7 @@ export function createChat(mount, { config, api }) {
 
   function setBusy(v) {
     busy = v;
+    areaBtn.disabled = v || limitReached;
     field.disabled = v;
     sendBtn.disabled = v;
     photoBtn.disabled = v;

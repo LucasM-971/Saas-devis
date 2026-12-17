@@ -230,7 +230,7 @@ export function QuoteTemplateEditor() {
 
       {tab === 'style' && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          <div className="min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
+          <div data-tour="template-style" className="min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
             <Step n={1} title="Logo">
               {tpl.logoDataUrl ? (
                 <div className="space-y-3">
@@ -377,7 +377,7 @@ export function QuoteTemplateEditor() {
           </div>
 
           {/* Aperçu, reste visible pendant le défilement */}
-          <div className="lg:sticky lg:top-24 lg:self-start">
+          <div data-tour="template-preview" className="lg:sticky lg:top-24 lg:self-start">
             <div className="h-[calc(100dvh-180px)] min-h-[400px] overflow-hidden rounded-card border border-slate-200 bg-slate-100">
               {pdfUrl && (
                 <iframe
