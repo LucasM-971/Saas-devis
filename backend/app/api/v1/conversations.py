@@ -17,13 +17,15 @@ def get_conversation(
     if conversation is None or conversation.company_id != membership.company_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation introuvable")
 
-    photos_allowed = document_allowed(db, membership, "conversation", conversation_id)
+    # Le transcript contient les mêmes données personnelles que les photos.
+    if not document_allowed(db, membership, "conversation", conversation_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Accès à la conversation requis")
     transcript = conversation.transcript or []
     messages = [
         ConversationMessageOut(
             role=m.get("role", "user"),
             content=m.get("content", ""),
-            photoId=str(m["photo_id"]) if photos_allowed and m.get("photo_id") else None,
+            photoId=str(m["photo_id"]) if m.get("photo_id") else None,
         )
         for m in transcript
         if isinstance(m, dict)

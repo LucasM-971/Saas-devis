@@ -43,7 +43,7 @@ export const CLIENT_ERROR_CODE = 90001;
 const MESSAGES: Record<number, string> = {
   10001: 'Votre session a expiré. Reconnectez-vous.',
   10002: 'Votre session a expiré. Reconnectez-vous.',
-  10004: 'E-mail ou mot de passe incorrect.',
+  10004: 'E-mail ou mot de passe incorrect, ou adresse pas encore confirmée (lien reçu par e-mail).',
   10005: 'Un compte existe déjà avec cet e-mail. Connectez-vous.',
   10006: 'Ce lien est invalide ou a expiré. Demandez-en un nouveau.',
   10008: 'Mot de passe incorrect pour ce compte existant.',

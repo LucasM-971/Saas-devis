@@ -168,9 +168,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Le formulaire bloque sans la case cochée ; le serveur trace version + date.
         accept_terms: true,
       });
-      await loadSession();
+      // Pas de session : elle s'ouvre à la connexion, une fois l'adresse confirmée.
     },
-    [loadSession],
+    [],
   );
 
   // Parcours public « Voir la démo » : compte viewer en lecture seule.

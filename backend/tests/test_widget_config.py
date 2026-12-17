@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 import app.models  # noqa: F401
 from app.database import Base, get_db
 from app.main import app
-from tests.conftest import drop_test_tables, make_test_engine
+from tests.conftest import signup, drop_test_tables, make_test_engine
 
 
 @pytest.fixture
@@ -35,10 +35,7 @@ def client():
 
 
 def _register(client, email="pro@acme.fr"):
-    token = client.post(
-        "/api/v1/auth/register",
-        json={"accept_terms": True, "email": email, "password": "motdepasse1234!", "company_name": "Acme"},
-    ).json()["access_token"]
+    token = signup(client, email)["Authorization"].removeprefix("Bearer ")
     return token
 
 
