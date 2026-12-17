@@ -76,13 +76,13 @@ it('propose la visite et permet de créer un devis à la fin', () => {
   );
   expect(screen.getByRole('button', { name: 'Plus tard' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Commencer' }));
-  expect(screen.getByText('2 / 15')).toBeInTheDocument();
+  expect(screen.getByText(`2 / ${NAV_ITEMS.length + 1}`)).toBeInTheDocument();
   const visited = new Set<string>();
   for (let i = 0; i < 60 && screen.queryByText('Suivant'); i++) {
     visited.add(screen.getByRole('status').textContent!);
     fireEvent.click(screen.getByText('Suivant'));
   }
-  expect(screen.getByText('15 / 15')).toBeInTheDocument();
+  expect(screen.getByText(`${NAV_ITEMS.length + 1} / ${NAV_ITEMS.length + 1}`)).toBeInTheDocument();
   visited.add(screen.getByRole('status').textContent!);
   expect(visited).toEqual(new Set(NAV_ITEMS.map((item) => item.to)));
   expect(screen.getByRole('status').textContent).toBe('/dashboard/contact');

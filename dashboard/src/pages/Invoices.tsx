@@ -1,3 +1,4 @@
+import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
 import { ModalPresence } from '@/components/ui/ModalPresence';
 import { Link } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -104,6 +105,7 @@ export default function Invoices() {
   const rows = useMemo(() => billingByQuote(quotes, invoices), [quotes, invoices]);
   const summary = useMemo(() => summarize(rows, invoices), [rows, invoices]);
   const allRows = useMemo<FollowRow[]>(() => [...rows, ...standaloneRows(invoices)], [rows, invoices]);
+  const totals = documentTotals({ rows: allRows });
 
   const refetch = () => {
     quotesApi.refetch();
@@ -195,17 +197,33 @@ export default function Invoices() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm max-sm:block">
-                <thead className="max-sm:sr-only">
-                  <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
-                    <th className="px-3 py-2.5 font-medium sm:px-5">Devis / facture</th>
-                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
+                <thead className="max-sm:block">
+                  <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500 max-sm:grid max-sm:grid-cols-2 max-sm:[&>th:nth-child(n+3)]:hidden">
+                    <th className="px-3 py-2.5 font-medium sm:px-5">
+                      Devis / facture
+                      <HeaderTotal>
+                        {totals.count} {totals.count > 1 ? 'documents' : 'document'} ·{' '}
+                        {totals.clients}
+                      </HeaderTotal>
+                    </th>
+                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">
+                      Montant TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                    </th>
                     <th className="hidden px-3 py-2.5 font-medium sm:px-5 md:table-cell">
                       Avancement
                     </th>
                     <th className="hidden px-3 py-2.5 text-right font-medium sm:px-5 lg:table-cell">
                       Encaissé
+                      <HeaderTotal>
+                        {formatCurrency(allRows.reduce((sum, row) => sum + row.paid, 0))}
+                      </HeaderTotal>
                     </th>
-                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">Reste à facturer</th>
+                    <th className="px-3 py-2.5 text-right font-medium sm:px-5">
+                      Reste à facturer
+                      <HeaderTotal>
+                        {formatCurrency(allRows.reduce((sum, row) => sum + row.remaining, 0))}
+                      </HeaderTotal>
+                    </th>
                     <th className="px-3 py-2.5 text-right font-medium sm:px-5">Action</th>
                   </tr>
                 </thead>

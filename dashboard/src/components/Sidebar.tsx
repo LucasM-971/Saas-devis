@@ -33,6 +33,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
         '/dashboard/catalogue',
         '/dashboard/quote-template',
         '/dashboard/zone',
+        '/dashboard/assistant',
         '/dashboard/chat',
       ],
     },
@@ -141,6 +142,9 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
               >
                 <Icon aria-hidden="true" strokeWidth={1.8} className="size-[18px] shrink-0" />
                 <span className="nav-caption whitespace-nowrap">{label}</span>
+                {to === '/dashboard/assistant' && (
+                  <span className="nav-caption ml-auto rounded bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700">Pro</span>
+                )}
               </NavLink>
             ))}
           </section>

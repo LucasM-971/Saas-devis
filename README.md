@@ -14,6 +14,31 @@ et l'envoie depuis son **dashboard**.
 
 ---
 
+## Mesures, rentabilité et formules
+
+- Dans le chat hébergé ou le widget, **Calculer une surface** insère une mesure dans le message. Pour une pièce rectangulaire de 5 × 4 m et de 2,50 m de haut, avec 3 m² d’ouvertures, le résultat est de 42 m² de murs ou 62 m² avec plafond.
+- Dans un devis modifiable, **Rentabilité estimée** soustrait les matériaux et la main-d’œuvre du HT après remise. Le pourcentage rapporte cette marge au HT net. Les deux coûts sont internes et communs aux formules. Saisir zéro si un poste ne coûte rien.
+- **Proposer trois formules** copie les lignes Standard dans Économique et Premium. Modifier chaque liste indépendamment. Le PDF envoyé présente les trois formules. Le choix accepté devient la base de facturation. Avant acceptation, les agrégats utilisent Standard.
+- Dans **Outils → Assistant interne** (abonnement Pro), demander « Quels devis ont été envoyés ? », puis « Et ceux de plus de 3 000 € ? » et « Prépare une relance pour le premier ». La mémoire reprend les filtres et les références des dix premiers résultats du dernier échange compris. Une recherche complète ou « sans filtre » permet de changer de sélection. Les relances s’ouvrent dans la messagerie pour relecture.
+
+### Historique et confidentialité de l’assistant interne
+
+Le volet Historique permet de retrouver une discussion par titre, la rouvrir, la renommer ou la supprimer. Chaque discussion appartient à une seule adhésion utilisateur-entreprise. Une nouvelle conversation repart sans contexte et conserve les précédentes. Les réponses affichées dans l’historique reflètent les montants à la date de la demande. Les nouvelles recherches interrogent les données actuelles.
+
+Chaque entreprise Pro dispose de **50 messages sur 5 heures** et de **1 000 messages sur 30 jours**, partagés entre les membres. Les deux fenêtres sont glissantes. Chaque message traité compte une fois, même sans résultat ou avec une réponse locale de secours. La lecture de l’historique est gratuite. Nouvelle discussion, suppression et redémarrage ne réinitialisent pas ces compteurs MySQL. Le chatbot public ne consomme pas ces quotas supplémentaires. Les plafonds de sécurité globaux des appels IA restent communs.
+
+Claude Haiku 5.5 reçoit la question et jusqu’à trois questions précédentes sous forme masquée. Les mots du vocabulaire métier sont conservés dans l’ordre. Le serveur remplace les noms reconnus, les références, les valeurs et les termes hors vocabulaire par des marqueurs. Le thème et le sens de la demande sont donc communiqués au fournisseur. Les messages complets et les résultats de la base restent sur le serveur Quottra.
+
+Pour une demande de données, le modèle choisit une analyse structurée en lecture seule. Quottra calcule les chiffres de l’entreprise active, puis Haiku rédige la réponse avec des marqueurs contrôlés. Le serveur réinsère les données locales en un seul passage. Les conseils et clarifications sont rédigés directement par Haiku. Une rédaction aux marqueurs invalides peut être retentée une fois sans transmettre la réponse rejetée ni les valeurs. Un message compte une fois dans le quota Pro, y compris si trois appels sont nécessaires. En cas d’indisponibilité ou de réponse non vérifiable, un avertissement signale le mode local.
+
+Une question peut combiner une analyse principale et jusqu’à trois totaux complémentaires sur la même période, par exemple la TVA nette et les encaissements. Un changement de client retire la référence du document précédent. Les questions masquées avant la mise à jour restent consultables dans la conversation mais sont exclues du contexte envoyé au modèle.
+
+Les analyses couvrent les devis, la marge avec coûts renseignés, le taux d’acceptation, les factures, les avoirs, les encaissements, les soldes dus et échus, les clients, les prospects, le catalogue, les zones et la fiche entreprise. Le CA facturé HT suit la TVA de l’export comptable et les dates d’émission, avoirs déduits. Les encaissements TTC suivent les dates des paiements. Les clients sont regroupés par nom, les homonymes peuvent donc être confondus. Les listes sont limitées à 15 lignes (10 pour les cartes de devis) et les regroupements à 20, les totaux portent sur la sélection complète.
+
+Seuls les membres autorisés à écrire d’une entreprise Pro avec abonnement valide (ou offre Pro simulée en développement) ont accès à l’assistant et à son historique. Le chat public des prospects a son propre fonctionnement. Les titres, échanges et filtres sont chiffrés en base. Les adresses de relance sont relues à l’ouverture, sans copie dans les résultats archivés. Le texte saisi reste enregistré jusqu’à suppression de la discussion ou de l’adhésion.
+
+Les migrations `045_quote_offers.py` et `046_assistant_history.py` ajoutent les options de devis et l’historique. Pour l’API, configurer une clé Fernet dédiée `ASSISTANT_ENCRYPTION_KEY` dans le fichier d’environnement privé. La sauvegarder séparément de la base. Sa perte empêche de relire les fils chiffrés avec cette clé. En son absence, les nouveaux échanges utilisent le chiffrement des champs existant de Quottra.
+
 ## Sommaire
 
 1. [Fonctionnement global](#1-fonctionnement-global)

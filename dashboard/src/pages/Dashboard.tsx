@@ -1,3 +1,4 @@
+import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
 import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
@@ -52,6 +53,7 @@ export default function Dashboard() {
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(5);
   const results = quoteWorklist(quotes, filter, search);
+  const totals = documentTotals({ quotes: results });
   const recent = results.slice(0, limit);
   const following = filter === 'À suivre';
   const dateLabel = (q: Quote) =>
@@ -224,6 +226,14 @@ export default function Dashboard() {
           {recent.length > 0 && (
             <>
               <ul className="divide-y divide-slate-100 sm:hidden">
+                <li className="flex items-center justify-between gap-2 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-500">
+                  <span>
+                    {totals.count} devis · {totals.clients}
+                  </span>
+                  <span className="text-right">
+                    Total TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                  </span>
+                </li>
                 {recent.map((quote) => (
                   <li key={quote.id}>
                     <button
@@ -259,13 +269,23 @@ export default function Dashboard() {
                 <table className="w-full text-sm whitespace-nowrap">
                   <thead>
                     <tr className="bg-slate-50/60 text-left text-xs font-medium text-slate-500">
-                      <th className="hidden px-4 py-2.5 font-medium 2xl:table-cell">Référence</th>
-                      <th className="px-4 py-2.5 font-medium">Client</th>
+                      <th className="hidden px-4 py-2.5 font-medium 2xl:table-cell">
+                        Référence<HeaderTotal>{totals.count} devis</HeaderTotal>
+                      </th>
+                      <th className="px-4 py-2.5 font-medium">
+                        Client
+                        <HeaderTotal>
+                          <span className="2xl:hidden">{totals.count} devis · </span>
+                          {totals.clients}
+                        </HeaderTotal>
+                      </th>
                       <th className="px-4 py-2.5 font-medium">
                         {following ? 'Fin de validité' : 'Création'}
                       </th>
                       <th className="px-4 py-2.5 font-medium">Statut</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Montant TTC</th>
+                      <th className="px-4 py-2.5 text-right font-medium">
+                        Montant TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                      </th>
                       <th className="w-8 py-2.5 pr-4" />
                     </tr>
                   </thead>

@@ -11,7 +11,7 @@ from app.config import settings
 from app.core.legal import missing_quote_mentions
 from app.core.rate_limit import IMPORT_LIMITER, check_rate_limit, llm_capacity
 from app.email.sender import EmailNotConfigured
-from app.models import Company, Quote, QuoteLine, User
+from app.models import Company, Quote, User
 from app.models.quote import QuoteReply
 from app.schemas.quote import (
     QuoteCreate,
@@ -29,10 +29,10 @@ from app.services.permissions import (
     require_verified_email,
     require_writer,
 )
-from app.services.pricing_engine import LineInput, compute_quote
 from app.services.quota import quota_for_creation
 from app.core import content_guard
 from app.services.quote_mailer import send_quote_email
+from app.services.quote_offers import price_lines, select_offer
 from app.services.quote_pdf import PdfUnavailable, render_quote_pdf
 from app.services.quote_replies import new_address
 from app.services.quote_state_machine import (
@@ -70,6 +70,11 @@ def _serialize(quote: Quote) -> QuoteOut:
         id=str(quote.id),
         reference=quote.reference,
         clientName=client_name,
+        materialsCost=quote.materials_cost,
+        laborCost=quote.labor_cost,
+        economyLines=(quote.offers or {}).get("economy"),
+        premiumLines=(quote.offers or {}).get("premium"),
+        selectedOffer=quote.selected_offer,
         clientEmail=quote.customer_email,
         status=to_fr(quote.status),
         emailStatus=quote.email_status,
@@ -106,19 +111,15 @@ def _serialize(quote: Quote) -> QuoteOut:
 
 # Recalcule les montants du devis à partir du payload (source de vérité serveur).
 def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
-    tax_rate = Decimal(str(payload.vatRate * 100))
-    computed = compute_quote(
-        [
-            LineInput(
-                l.label, l.unit, Decimal(str(l.unitPrice)), Decimal(str(l.quantity)),
-                tax_rate=None if l.vatRate is None else Decimal(str(l.vatRate * 100)),
-            )
-            for l in payload.lines
-        ],
-        tax_rate,
-        discount_type=payload.discountType,
-        discount_value=Decimal(str(payload.discountValue)),
-    )
+    tax_rate = Decimal(str(payload.vatRate)) * 100
+    quote.materials_cost = payload.materialsCost
+    quote.labor_cost = payload.laborCost
+    quote.offers = None
+    if payload.economyLines and payload.premiumLines:
+        quote.offers = {
+            "economy": [line.model_dump() for line in payload.economyLines],
+            "premium": [line.model_dump() for line in payload.premiumLines],
+        }
     # Découpe le nom complet en prénom/nom, tronqué à 100 caractères
     first, _, last = payload.clientName.strip().partition(" ")
     quote.customer_first_name = first[:100]
@@ -133,20 +134,7 @@ def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
     quote.valid_until = payload.validUntil
     quote.execution_delay = (payload.executionDelay or "").strip() or None
     quote.payment_terms = (payload.paymentTerms or "").strip() or None
-    quote.subtotal = computed.subtotal
-    quote.total = computed.total
-    quote.lines = [
-        QuoteLine(
-            label=c.label,
-            unit=c.unit,
-            quantity=c.quantity,
-            unit_price=c.unit_price,
-            line_total=c.line_total,
-            tax_rate=c.tax_rate,
-            position=i,
-        )
-        for i, c in enumerate(computed.lines)
-    ]
+    price_lines(quote, payload.lines)
 
 
 @router.get("", response_model=list[QuoteOut])
@@ -338,6 +326,8 @@ def update_status(
         assert_transition(quote.status, target)
     except InvalidTransition as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    if target == "accepted":
+        select_offer(quote, payload.selectedOffer)
     quote.status = target
     if target in ("accepted", "rejected", "expired"):
         quote_links.revoke_link(quote)

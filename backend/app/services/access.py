@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models import Company, Membership
 from app.services import stripe_billing
-from app.services.features import plans_with
+from app.services.features import has_feature, plans_with
 
 # Statuts Stripe qui donnent accès (past_due : Stripe retente encore le paiement).
 ACCESS_STATUSES = frozenset({"trialing", "active", "past_due"})
@@ -66,3 +66,11 @@ def has_access(db: Session, company: Company) -> bool:
     if company.trial_ends_at is not None and company.trial_ends_at > _now():
         return True
     return _covered_by_multi_company_plan(db, company)
+
+
+def internal_assistant_allowed(company: Company) -> bool:
+    if not has_feature(company.plan, "internal_assistant"):
+        return False
+    return stripe_billing.simulation_enabled() or (
+        bool(company.stripe_subscription_id) and company.subscription_status in ACCESS_STATUSES
+    )

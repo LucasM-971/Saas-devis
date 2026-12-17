@@ -128,7 +128,14 @@ export type QuoteLine = {
 
 export type DiscountType = 'percent' | 'amount';
 
+export type Offer = 'economy' | 'standard' | 'premium';
+
 export type Quote = {
+  materialsCost?: number | null;
+  laborCost?: number | null;
+  economyLines?: QuoteLine[] | null;
+  premiumLines?: QuoteLine[] | null;
+  selectedOffer?: Offer | null;
   id: string;
   reference: string;
   clientName: string;

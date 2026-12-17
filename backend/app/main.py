@@ -4,6 +4,7 @@ from sqlalchemy import text
 import app.models
 from app.api.v1 import (
     admin,
+    assistant,
     audit,
     auth,
     billing,
@@ -113,6 +114,7 @@ app.include_router(leads.router)
 app.include_router(members.router)
 app.include_router(invitations.router)
 app.include_router(stats.router)
+app.include_router(assistant.router)
 app.include_router(audit.router)
 app.include_router(chat.router)
 app.include_router(conversations.router)

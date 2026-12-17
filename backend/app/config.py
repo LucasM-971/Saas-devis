@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Clé Fernet des champs chiffrés en base (IBAN, BIC). Vide : dérivée de SECRET_KEY.
     # Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     field_encryption_key: str = ""
+    assistant_encryption_key: str = ""
     # "dev" ou "prod" ; en prod, les comptes seedés à privilèges ont un mot de passe aléatoire
     environment: Literal["dev", "test", "demo", "prod"] = "dev"
     service_role: Literal["api", "migrations", "relances"] = "api"

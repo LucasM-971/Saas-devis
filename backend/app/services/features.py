@@ -43,18 +43,21 @@ _FEATURES: dict[str, dict[str, bool]] = {
         "quote_customization": False,
         "unlimited_quotes": False,
         "multi_company": False,
+        "internal_assistant": False,
         "white_label": False,
     },
     "essentiel": {
         "quote_customization": True,  # modèle de devis (logo, couleurs, mise en page)
         "unlimited_quotes": False,
         "multi_company": False,  # sinon FREE_MAX_OWNED_COMPANIES espace(s)
+        "internal_assistant": False,
         "white_label": False,  # retire « Propulsé par Quottra » du widget
     },
     "pro": {
         "quote_customization": True,
         "unlimited_quotes": True,
         "multi_company": True,
+        "internal_assistant": True,
         "white_label": True,
     },
 }

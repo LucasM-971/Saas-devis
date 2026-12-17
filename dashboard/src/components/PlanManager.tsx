@@ -54,6 +54,7 @@ const PLANS: {
     yearly: 49,
     includes: [
       'Devis illimités',
+      'Assistant interne avec Claude Haiku 5.5',
       'Assistant IA qui qualifie vos demandes',
       'Page de demande de devis en ligne',
       'Factures et relances automatiques',

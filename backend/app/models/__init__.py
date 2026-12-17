@@ -1,3 +1,4 @@
+from app.models.assistant import AssistantThread, AssistantTurn
 from app.models.document_grant import DocumentGrant
 from app.models.api_key import ApiKey
 from app.models.audit_log import AuditLog
@@ -22,6 +23,7 @@ from app.models.user import User
 from app.models.widget import WidgetSettings
 
 __all__ = [
+    "AssistantThread", "AssistantTurn",
     "DocumentGrant",
     "ApiKey",
     "AuditLog",

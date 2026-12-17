@@ -77,6 +77,7 @@ services:
       API_PROXY_TARGET: http://backend:8000
     volumes:
       - ./dashboard:/app
+      - ./widget/src:/widget/src:ro
       # Volume nommé qui masque le node_modules de l'hôte.
       - dashboard_node_modules:/app/node_modules
     ports:

@@ -56,6 +56,12 @@ export const chapters = [
     'Dans « Ajouter un lieu », recherchez une commune ou un code postal. Vérifiez la liste des lieux retenus pour éviter les homonymes.',
   ),
   chapter(
+    'assistant',
+    'page-header',
+    'Repérez les devis à relancer',
+    'Demandez « Prépare les relances après 10 jours ». Vérifiez les devis proposés, puis ouvrez le brouillon dans votre messagerie pour le personnaliser.',
+  ),
+  chapter(
     'chat',
     'chat-tabs',
     'Partagez votre assistant',

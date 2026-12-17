@@ -1,3 +1,4 @@
+import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
 import { ModalPresence } from '@/components/ui/ModalPresence';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -93,6 +94,7 @@ export default function Quotes() {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [quotes, filter, search, exactStatus],
   );
+  const totals = documentTotals({ quotes: visible });
   // Les indicateurs et leur fenêtre de détail couvrent la même période, indépendamment de la liste.
   const stats = useMemo(() => computeDashboardStats(quotes), [quotes]);
   const amount = useMemo(
@@ -277,12 +279,20 @@ export default function Quotes() {
               <thead>
                 <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500">
                   <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-5">
-                    Référence
+                    Référence<HeaderTotal>{totals.count} devis</HeaderTotal>
                   </th>
-                  <th className="px-3 py-2.5 font-medium sm:px-5">Client</th>
+                  <th className="px-3 py-2.5 font-medium sm:px-5">
+                    Client
+                    <HeaderTotal>
+                      <span className="sm:hidden">{totals.count} devis · </span>
+                      {totals.clients}
+                    </HeaderTotal>
+                  </th>
                   <th className="hidden px-3 py-2.5 font-medium sm:px-5 xl:table-cell">Date</th>
                   <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-5">Statut</th>
-                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">Montant TTC</th>
+                  <th className="px-3 py-2.5 text-right font-medium sm:px-5">
+                    Montant TTC<HeaderTotal>{totals.amount}</HeaderTotal>
+                  </th>
                 </tr>
               </thead>
               <tbody>

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     CHAR,
+    JSON,
     BigInteger,
     Enum,
     ForeignKey,
@@ -44,6 +45,10 @@ class Quote(IdMixin, TimestampMixin, Base):
     execution_delay: Mapped[str | None] = mapped_column(String(160))
     payment_terms: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(Enum(*QUOTE_STATUSES), default="draft")
+    materials_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    labor_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    offers: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    selected_offer: Mapped[str | None] = mapped_column(String(12))
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     # Remise globale : pourcentage ou montant en euros (null = pas de remise).
     discount_type: Mapped[str | None] = mapped_column(Enum("percent", "amount"))

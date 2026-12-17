@@ -49,7 +49,7 @@ def send_quote_email(
         company_name=html_lib.escape(company.name),
         client_name=html_lib.escape(client_name),
         reference=quote.reference,
-        total=_eur(quote.total),
+        total=_eur(quote.total) + (" pour la formule Standard (trois formules au choix)" if quote.offers else ""),
         notes_block=notes_block,
         respond_block=respond_block,
     )

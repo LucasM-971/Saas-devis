@@ -92,6 +92,13 @@ def _structured_call(
     if settings.llm_provider == "ollama":
         return _ollama_call(system=system, messages=messages, schema=schema)
 
+    return haiku_structured(system=system, messages=messages, schema=schema, effort=effort, max_tokens=max_tokens)
+
+
+def haiku_structured(
+    *, system: str, messages: list[dict], schema: dict, effort: str | None = None,
+    max_tokens: int = 1024,
+) -> dict:
     client = _client()
     output_config: dict = {"format": {"type": "json_schema", "schema": schema}}
     if effort:
