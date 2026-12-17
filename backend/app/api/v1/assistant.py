@@ -9,18 +9,19 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
-from app.api.deps import ActiveMembership, DbSession
+from app.api.deps import ActiveMembership, CurrentUser, DbSession
+from app.api.v1.zones import ZoneIn, list_zones, replace_zones
 from app.config import settings
 from app.core.field_crypto import decrypt_value, encrypt_value
 from app.core.rate_limit import SlidingWindowLimiter, check_rate_limit, llm_capacity
 from app.llm.client import LLMUnavailable
-from app.models import AssistantThread, AssistantTurn, Company, Quote
-from app.services import assistant_ai, assistant_quota
+from app.models import AssistantThread, AssistantTurn, Company, Quote, ServiceZone
+from app.services import assistant_actions, assistant_ai, assistant_quota, assistant_zones
 from app.services.access import internal_assistant_allowed
 from app.services.assistant_memory import LABELS, Filters, local
 from app.services.assistant_question import anonymize, fold
 from app.services.assistant_reports import report
-from app.services.permissions import require_writer
+from app.services.permissions import require_admin, require_writer
 
 
 def private(response: Response, membership: ActiveMembership, db: DbSession):
@@ -147,6 +148,73 @@ def usage(membership: ActiveMembership):
     return assistant_quota.usage(membership.company_id)
 
 
+@router.post("/threads/{thread_id}/actions/{proposal_id}/{decision}")
+def decide(thread_id:int,proposal_id:str,decision:str,db:DbSession,membership:ActiveMembership,user:CurrentUser):
+    thread=owned(db,membership,thread_id,lock=True)
+    turn=db.scalar(select(AssistantTurn).where(AssistantTurn.thread_id==thread.id).order_by(AssistantTurn.id.desc()).limit(1).with_for_update())
+    data=read(turn.payload) if turn else {}
+    if decision not in ("confirm","cancel") or data.get("result",{}).get("actionId")!=proposal_id:
+        raise HTTPException(409,"Proposition inactive.")
+    item=data["context"].pop("pendingAction")
+    label=data["result"]["answer"]
+    result={"answer":("Modification confirmée" if decision=="confirm" else "Action annulée")+" · "+label,"rows":[]}
+    data["result"]=result
+    turn.payload=seal(data)
+    if decision=="cancel":
+        db.commit()
+    else:
+        if datetime.now(UTC).replace(tzinfo=None)-turn.created_at>timedelta(minutes=15):
+            raise HTTPException(409,"Proposition expirée.")
+        assistant_actions.execute(db,membership,user,item)
+    return result
+
+
+@router.post("/threads/{thread_id}/zone/{proposal_id}")
+def confirm_zone(
+    thread_id: int, proposal_id: str, db: DbSession, membership: ActiveMembership
+):
+    require_admin(membership)
+    thread = owned(db, membership, thread_id, lock=True)
+    turn = db.scalar(
+        select(AssistantTurn)
+        .where(AssistantTurn.thread_id == thread.id)
+        .order_by(AssistantTurn.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    data = read(turn.payload) if turn else {}
+    proposal = data.get("result", {}).get("zoneChange")
+    if not proposal or proposal["id"] != proposal_id:
+        raise HTTPException(409, "Cette proposition n’est plus active.")
+    db.scalar(
+        select(Company.id).where(Company.id == membership.company_id).with_for_update()
+    )
+    active_ids = db.scalars(
+        select(ServiceZone.id)
+        .where(
+            ServiceZone.company_id == membership.company_id,
+            ServiceZone.is_active.is_(True),
+        )
+        .order_by(ServiceZone.id)
+        .with_for_update()
+    )
+    if [str(zone_id) for zone_id in active_ids] != [
+        z["id"] for z in proposal["previous"]
+    ]:
+        raise HTTPException(409, "Les zones ont changé. Renouvelez la demande.")
+    result = {
+        "answer": f"Zone d’intervention mise à jour. Vous intervenez uniquement à {proposal['label']}.",
+        "rows": [],
+    }
+    data["result"] = result
+    turn.payload = seal(data)
+    # La route des zones journalise le changement et valide la transaction commune.
+    replace_zones(
+        [ZoneIn(areaType="commune", areaCode=proposal["code"])], db, membership
+    )
+    return result
+
+
 @router.post("")
 def ask(body: Question, db: DbSession, membership: ActiveMembership):
     check_rate_limit(_LIMIT, str(membership.id))
@@ -171,7 +239,10 @@ def ask(body: Question, db: DbSession, membership: ActiveMembership):
     previous = (
         Filters.model_validate(context["filters"]) if "filters" in context else None
     )
+    city = assistant_zones.requested_city(body.message)
     masked = anonymize(db, membership.company_id, body.message)
+    if city:
+        masked.text = "change mon secteur d action et mets uniquement [VILLE]"
     history = context.get("maskedQuestionsV2", [])[-3:]
     try:
         filters = local(body.message, previous, context.get("rows"))
@@ -184,12 +255,29 @@ def ask(body: Question, db: DbSession, membership: ActiveMembership):
         except (LLMUnavailable, ValueError):
             plan = None
     slots = {}
-    result, context = respond(
-        db, membership, body.message, masked, plan, filters, context, slots
-    )
+    context.pop("pendingAction",None)
+    page=assistant_actions.destination(body.message,plan)
+    if city:
+        result = assistant_zones.prepare(
+            city, membership, list_zones(db, membership), plan
+        )
+        context = {}
+    elif page:
+        result,context=assistant_actions.prepare(db,membership,body.message,page)
+    elif plan and plan.metric == "change_zone":
+        result = {
+            "answer": "Précisez la ville, par exemple « Limite ma zone à Paris ».",
+            "rows": [],
+        }
+    else:
+        result, context = respond(
+            db, membership, body.message, masked, plan, filters, context, slots
+        )
     if (
         plan
-        and plan.metric not in ("clarify", "advice")
+        and not city
+        and not page
+        and plan.metric not in ("clarify", "advice", "change_zone")
         and not result.pop("clarification", False)
     ):
         try:

@@ -202,3 +202,8 @@ def search_areas(query: str, limit: int = 8) -> list[dict]:
         for c in hits[: max(0, limit - len(out))]:
             out.append({"type": "commune", "code": c.insee, "label": f"{c.name} ({c.departement})"})
     return out[:limit]
+
+
+def matching_communes(name: str) -> list[Commune]:
+    """Correspondance exacte, sans choisir arbitrairement parmi les homonymes."""
+    return list(_by_name().get(_norm(name), ()))

@@ -146,3 +146,27 @@ it('bloque les envois et indique la reprise quand la fenêtre est pleine', () =>
     usage.session.nextAt = null;
   }
 });
+
+it('attend une confirmation avant de remplacer les zones', async () => {
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValueOnce({
+      thread,
+      answer: 'Limiter à Paris ?',
+      rows: [],
+      zoneChange: { id: 'xyz', label: 'Paris (75)', previous: [{ id: '4', label: 'Lyon' }] },
+    })
+    .mockResolvedValueOnce({ answer: 'Zone mise à jour', rows: [] });
+  render(<Assistant />);
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, {
+    target: { value: "change mon secteur d'action et met uniquement paris" },
+  });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(await screen.findByText(/désactivées : Lyon/)).toBeVisible();
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmer le remplacement' }));
+  expect(await screen.findByText('Zone mise à jour')).toBeVisible();
+  expect(post).toHaveBeenLastCalledWith('/api/v1/assistant/threads/123/zone/xyz');
+  expect(screen.queryByText('Confirmer le remplacement')).toBeNull();
+});

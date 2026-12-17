@@ -24,8 +24,6 @@ def default_steps():
     return [
         QuoteReminderStep(days=3, subject="Votre devis {reference}",
             message="Bonjour {client},\n\nAvez-vous bien reçu notre devis {reference} ? Vous pouvez répondre à cet e-mail pour toute question.\n\n{entreprise}"),
-        QuoteReminderStep(days=10, subject="Une question sur le devis {reference} ?",
-            message="Bonjour {client},\n\nNotre devis {reference} est valable jusqu’au {validite}. Souhaitez-vous en discuter ?\n\n{entreprise}"),
     ]
 
 

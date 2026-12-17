@@ -107,7 +107,7 @@ def replace_zones(
         seen.add(code)
         cleaned.append((code, (entry.label or "").strip() or code))
 
-    company = db.get(Company, company_id)
+    company = db.get(Company, company_id, with_for_update=True)
     limit = zone_limit(company.plan if company else "")
     total = len(cleaned) + len(circles) + len(areas)
     if limit is not None and total > limit:
@@ -119,7 +119,7 @@ def replace_zones(
     existing = db.scalars(
         select(ServiceZone).where(
             ServiceZone.company_id == company_id, ServiceZone.is_active.is_(True)
-        )
+        ).with_for_update()
     ).all()
     for zone in existing:
         zone.is_active = False

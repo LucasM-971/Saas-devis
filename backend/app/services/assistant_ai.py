@@ -39,6 +39,8 @@ class Plan(BaseModel):
         "leads",
         "catalog",
         "zones",
+        "change_zone",
+        "dashboard",
         "advice",
         "clarify",
     ]
@@ -54,6 +56,7 @@ class Plan(BaseModel):
             "margin",
         ]
     ] = []
+    page: Literal["quotes","invoices","template","members","support","leads","chat","settings","subscription","company","newCompany","catalog","zones","audit","home","admin","menu"] | None = None
     operation: Literal["list", "sum", "count", "average", "max", "min", "compare"]
     group: Literal["none", "month", "year", "client", "status", "method"]
     period: Literal[
@@ -96,11 +99,19 @@ class Plan(BaseModel):
 
 SYSTEM = """Tu es l'assistant Quottra pour artisans. Interprète la dernière question anonymisée,
 selon le contexte si elle complète la précédente. Les valeurs sont masquées, le serveur les rétablit.
-Choisis un plan de lecture sans SQL. Aucun accès direct, aucune écriture, aucun envoi.
+Pour une demande d'action dans le tableau de bord, metric dashboard et page dans la liste autorisée :
+quotes (devis), invoices (factures, paiements et avoirs), template (modèle de devis), members (équipe et invitations),
+support, leads (prospects), chat (chatbot public), settings (profil, notifications, sécurité, relances),
+subscription (abonnement), company (entreprise, TVA), newCompany (créer une entreprise), catalog (tarifs),
+zones (zones multiples), audit (journal), home, admin (console plateforme), menu si incertain.
+Une demande de consultation ou de calcul reste une analyse. Préparer une relance de devis reste quotes.
+Pour limiter une zone à une ville, priorité à change_zone. Hors dashboard, page=null.
+Ne prétends jamais avoir exécuté une modification. Choisis un plan de lecture sans SQL. Aucun accès direct, aucune écriture, aucun envoi.
 quotes = devis ou relance de devis, margin = marge des devis, conversion = taux acceptés parmi décisions,
 invoices = factures, revenue = chiffre d'affaires HT net des avoirs, billed = facturé TTC net des avoirs,
 tax = TVA facturée, payments = sommes encaissées, due = reste à encaisser, overdue = impayés échus,
 credits = avoirs, clients = clients distincts, leads = prospects, catalog = prix, zones = zones.
+Pour remplacer une zone par [VILLE], metric change_zone et answer une courte question de confirmation contenant exactement [VILLE], terminée par ?. Aucune modification déjà effectuée.
 contact = coordonnées d'un client précis, company = fiche entreprise (nom, SIRET, adresse, contact, offre).
 Une facture impayée est due, overdue seulement si explicitement en retard ou échue.
 Meilleurs clients par CA = revenue group client, impayés par client = due group client.
@@ -125,6 +136,8 @@ def interpret(question: Question, history: list[str]) -> Plan:
     schema.pop("title", None)
     for field in schema["properties"].values():
         field.pop("title", None)
+    schema["properties"]["page"].pop("default",None)
+    schema["required"].append("page")
     schema["properties"]["additional"].pop("default", None)
     schema["required"].append("additional")
     messages = [

@@ -478,3 +478,84 @@ def test_retry_invalid_slots_without_resending_values(monkeypatch):
         {"VALEUR": "1464 €"},
     )
     assert answer == "La moyenne est de 1464 €."
+
+
+def test_zone_change_requires_confirmation(client, db_sessionmaker, monkeypatch):
+    headers = pro(client, db_sessionmaker)
+    zones = "/api/v1/zones"
+    original = client.put(zones, headers=headers, json=[{"postalCode": "69001"}]).json()
+
+    def model(**kwargs):
+        assert "paris" not in str(kwargs).lower()
+        assert "69001" not in str(kwargs)
+        return analysis(
+            "change_zone", answer="Confirmez-vous le remplacement par [VILLE] ?"
+        )
+
+    monkeypatch.setattr("app.llm.client.haiku_structured", model)
+
+    def propose():
+        r = client.post(
+            BASE,
+            headers=headers,
+            json={"message": "change mon secteur d'action et met uniquement paris"},
+        ).json()
+        assert r["generated"] and "Paris (75)" in r["answer"]
+        return BASE + "/threads/" + r["thread"]["id"] + "/zone/" + r["zoneChange"]["id"]
+
+    url = propose()
+    assert client.get(zones, headers=headers).json() == original
+    client.put(zones, headers=headers, json=[{"postalCode": "33000"}])
+    assert client.post(url, headers=headers).status_code == 409
+    url = propose()
+    assert client.post(url, headers=headers).status_code == 200
+    assert client.post(url, headers=headers).status_code == 409
+    current = client.get(zones, headers=headers).json()
+    assert len(current) == 1 and current[0]["areaCode"] == "75056"
+    assert (
+        "zoneChange"
+        not in client.get(url.split("/zone/")[0], headers=headers).json()["turns"][0][
+            "result"
+        ]
+    )
+
+
+def test_action_confirmation(client,db_sessionmaker,monkeypatch):
+    headers=pro(client,db_sessionmaker)
+    monkeypatch.setattr("app.llm.client.haiku_structured",lambda **kw:analysis("dashboard",page="company"))
+    def ask(msg):
+        r=client.post(BASE,headers=headers,json={"message":msg}).json()
+        return BASE+"/threads/"+r["thread"]["id"]+"/actions/"+r["actionId"]+"/"
+    def rate():
+        return client.get("/api/v1/companies/current",headers=headers).json()["defaultVatRate"]
+    original=rate()
+    path=ask("Change la TVA par défaut à 5,5 %")
+    assert rate()==original
+    assert client.post(path+"cancel",headers=headers).status_code==200
+    assert client.post(path+"confirm",headers=headers).status_code==409
+    assert rate()==original
+    path=ask("Change la TVA par défaut à 5,5 %")
+    assert client.post(path+"confirm",headers=headers).status_code==200
+    assert rate()==0.055
+    assert client.post(path+"confirm",headers=headers).status_code==409
+    with db_sessionmaker() as db:
+        db.add(Quote(company_id=db.query(Company).one().id,status="draft",reference="DEV-2026-001",total=200))
+        db.commit()
+    path=ask("Supprime le devis DEV-2026-001")
+    with db_sessionmaker() as db:
+        assert db.query(Quote).count()==1
+    assert client.post(path+"confirm",headers=headers).status_code==200
+    with db_sessionmaker() as db:
+        assert db.query(Quote).count()==0
+
+
+def test_action_no_arbitrary_execution(client,db_sessionmaker,monkeypatch):
+    headers=pro(client,db_sessionmaker)
+    monkeypatch.setattr("app.llm.client.haiku_structured",lambda **kw:analysis("dashboard",page="members"))
+    r=client.post(BASE,headers=headers,json={"message":"Gère mon équipe"}).json()
+    assert r["workspace"]=="members" and "actionId" not in r
+    with db_sessionmaker() as db:
+        db.query(Membership).one().role="member"
+        db.commit()
+    r=client.post(BASE,headers=headers,json={"message":"Invite inconnu@example.fr comme admin"}).json()
+    assert "actionId" not in r

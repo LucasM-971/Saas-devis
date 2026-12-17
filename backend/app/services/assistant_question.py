@@ -51,6 +51,11 @@ rien zéro y a t il pas seulement uniquement tous toutes aussi encore dont dont 
 leur leurs lui rapport ils elles me se vos votre es sais capable fonctionne oui non détails
 classe classer classement répartition ventile ventilé regroupe regrouper global globale
 siret siren raison sociale abonnement offre fiche informations société joindre appeler numéro postal trouver rue ville comparer meilleur principale davantage préparation explication classement pourcentage augmentation baisse diminuer trimestre trimestriel annuel cumul cumulés hebdomadaire semaine semaines période entre pendant reçu nette net nettes variation parmi donc alors maintenant cela ça si toujours mêmes nouvelle recherche filtre seuil limite
+cree creer creation ajoute ajouter modifie modifier supprime supprimer retire retirer invite inviter invitation administrateur membre membres equipe lecteur collaborateur role
+active activer desactive desactiver automatique automatiques configure configurer change changer remplacer remplace ouvre ouvrir personnalise personnaliser modele apparence logo
+widget chatbot chat ia reponses profil notifications reglages securite compte abonnement forfait resilie resilier annule annuler
+secteur zone perimetre action convertis transforme transformer marque enregistre encaisse envoie importe exporte telecharge
+journal historique accueil support console plateforme donnees entreprise entreprises nouveau nouvelle statut recurrente lien
 euro euros janvier février mars avril mai juin juillet août septembre octobre novembre décembre
 """).split()
 )

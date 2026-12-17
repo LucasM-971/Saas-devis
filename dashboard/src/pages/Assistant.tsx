@@ -25,6 +25,7 @@ type Usage = { session: Allowance; period: Allowance };
 
 type Result = {
   answer: string;
+  zoneChange?: { id: string; label: string; previous: { id: string; label: string }[] };
   summary?: string | null;
   generated?: boolean;
   calculation?: string;
@@ -196,7 +197,8 @@ function Conversation() {
   const followReply = useRef(true);
   const reply = useRef<HTMLDivElement>(null);
   const last = history.at(-1);
-  const busy = pending || loading || (!!last && !last.error && !last.result);
+  const [savingZone, setSavingZone] = useState(false);
+  const busy = savingZone || pending || loading || (!!last && !last.error && !last.result);
 
   function reset() {
     setHistory([]);
@@ -328,7 +330,37 @@ function Conversation() {
                   </div>
                   <div ref={turn === last ? reply : undefined} className="mt-2 sm:pl-7">
                     {turn.result ? (
-                      <Answer result={turn.result} open={setQuote} />
+                      <>
+                        <Answer result={turn.result} open={setQuote} />
+                        {turn === last && active && turn.result.zoneChange && (
+                          <ZoneProposal
+                            key={turn.result.zoneChange.id}
+                            proposal={turn.result.zoneChange}
+                            busy={busy}
+                            apply={async () => {
+                              setSavingZone(true);
+                              try {
+                                const result = await api.post<Result>(
+                                  threadsPath +
+                                    '/' +
+                                    active.id +
+                                    '/zone/' +
+                                    turn.result!.zoneChange!.id,
+                                );
+                                setHistory((old) =>
+                                  old.map((t) =>
+                                    t.result?.zoneChange?.id === turn.result!.zoneChange!.id
+                                      ? { ...t, result }
+                                      : t,
+                                  ),
+                                );
+                              } finally {
+                                setSavingZone(false);
+                              }
+                            }}
+                          />
+                        )}
+                      </>
                     ) : turn.error ? (
                       <div role="alert" className="text-rose-800">
                         {turn.error}
@@ -538,5 +570,47 @@ function Answer({ result: r, open }: { result: Result; open: (id: string) => voi
         </div>
       )}
     </>
+  );
+}
+
+function ZoneProposal({
+  proposal,
+  busy,
+  apply,
+}: {
+  proposal: NonNullable<Result['zoneChange']>;
+  busy: boolean;
+  apply: () => Promise<void>;
+}) {
+  const [error, setError] = useState('');
+  return (
+    <section className="mt-3 rounded-xl border border-slate-200 bg-white p-4">
+      <strong className="text-slate-900">Nouvelle zone unique · {proposal.label}</strong>
+      <p className="mt-1 text-slate-600">
+        {proposal.previous.length
+          ? 'Zones qui seront désactivées : ' + proposal.previous.map((z) => z.label).join(', ')
+          : 'Aucune zone actuellement définie.'}
+      </p>
+      <button
+        type="button"
+        className="bg-brand-600 hover:bg-brand-700 mt-3 rounded-lg px-4 py-2 font-medium text-white disabled:opacity-50"
+        disabled={busy}
+        onClick={async () => {
+          setError('');
+          try {
+            await apply();
+          } catch (e) {
+            setError(userMessage(e) + ' Renouvelez votre demande si les zones ont changé.');
+          }
+        }}
+      >
+        Confirmer le remplacement
+      </button>
+      {error && (
+        <p role="alert" className="mt-2 text-rose-700">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
