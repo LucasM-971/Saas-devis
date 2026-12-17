@@ -31,6 +31,7 @@ from app.services.permissions import (
 )
 from app.services.pricing_engine import LineInput, compute_quote
 from app.services.quota import quota_for_creation
+from app.core import content_guard
 from app.services.quote_mailer import send_quote_email
 from app.services.quote_pdf import PdfUnavailable, render_quote_pdf
 from app.services.quote_replies import new_address
@@ -453,6 +454,14 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
         )
 
     company = db.get(Company, membership.company_id)
+    # Données antérieures aux validations : on bloque aussi à l'envoi.
+    if content_guard.contains_brand(company.name):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, content_guard.BRAND_MESSAGE)
+    if content_guard.contains_url(quote.notes):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Retirez les liens des notes du devis avant de l'envoyer.",
+        )
     missing = missing_quote_mentions(company)
     if not quote.customer_address:
         missing.append("adresse du client (sur le devis)")

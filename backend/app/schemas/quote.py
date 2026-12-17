@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.core.content_guard import check_no_url
+
 # Schémas alignés sur les types du front (camelCase, statuts FR, TVA en ratio 0..1).
 
 # Doit correspondre à app.models.base.UNITS
@@ -38,6 +40,7 @@ class QuoteCreate(BaseModel):
     discountType: str | None = Field(default=None, pattern="^(percent|amount)$")
     discountValue: float = Field(default=0, ge=0, allow_inf_nan=False)
     notes: str | None = None
+    _notes_guard = field_validator("notes")(check_no_url)
     clientAddress: str | None = Field(default=None, max_length=255)
     siteAddress: str | None = Field(default=None, max_length=255)
     validUntil: date | None = None

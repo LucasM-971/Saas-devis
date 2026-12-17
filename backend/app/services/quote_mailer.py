@@ -55,10 +55,11 @@ def send_quote_email(
     )
     send_email(
         to=quote.customer_email,
-        subject="Votre devis — Quottra",
+        subject=f"Votre devis {quote.reference} — {company.name}",
         html=html,
         attachments=[(f"devis-{quote.reference}.pdf", pdf, "application/pdf")],
         reply_to=reply_to,
+        from_name=f"{company.name} via Quottra",
     )
     # La version texte ne contient pas les URL privées des boutons.
     return _html_to_text(html)

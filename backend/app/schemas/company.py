@@ -3,6 +3,8 @@ from itertools import pairwise
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.content_guard import check_company_name
+
 
 class QuoteReminderStep(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
@@ -73,6 +75,7 @@ class CompanyDetailOut(BaseModel):
 # Longueurs alignées sur les colonnes
 class CompanyUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=150)
+    _name_guard = field_validator("name")(check_company_name)
     siret: str | None = Field(default=None, max_length=20)
     address: str | None = Field(default=None, max_length=255)
     contactEmail: str | None = Field(default=None, max_length=255)
@@ -118,6 +121,7 @@ class CompanyUpdateIn(BaseModel):
 
 class CompanyCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=150)
+    _name_guard = field_validator("name")(check_company_name)
     siret: str | None = Field(default=None, max_length=20)
     address: str | None = Field(default=None, max_length=255)
     contactEmail: str | None = Field(default=None, max_length=255)

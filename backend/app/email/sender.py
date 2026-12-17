@@ -8,7 +8,7 @@ import ssl
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formatdate, make_msgid, parseaddr
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from pathlib import Path
 
 from app.config import settings
@@ -59,6 +59,7 @@ def send_email(
     attachments: list[Attachment] | None = None,
     reply_to: str | None = None,
     in_reply_to: str | None = None,
+    from_name: str | None = None,
 ) -> None:
     to = _header_value(to)
     subject = _header_value(subject)
@@ -73,7 +74,11 @@ def send_email(
         raise EmailNotConfigured("SMTP_HOST manquant (email_mode=smtp)")
 
     message = MIMEMultipart("mixed")
-    message["From"] = settings.email_from
+    from_header = settings.email_from
+    if from_name:
+        # Nom affiché « Entreprise via Quottra », adresse inchangée (SPF/DKIM).
+        from_header = formataddr((_header_value(from_name).strip()[:120], parseaddr(settings.email_from)[1]))
+    message["From"] = from_header
     message["To"] = to
     message["Subject"] = subject
     message["Date"] = formatdate(usegmt=True)

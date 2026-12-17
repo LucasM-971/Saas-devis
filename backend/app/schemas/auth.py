@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.core.content_guard import check_company_name
 
 from app.core.password_policy import NewPassword
 from app.schemas.company import CompanyDetailOut
@@ -13,6 +15,8 @@ class RegisterIn(BaseModel):
     last_name: str | None = Field(default=None, max_length=100)
     # Case « J'accepte les CGU/CGV » : doit valoir True, tracée avec sa version.
     accept_terms: bool = False
+
+    _company_name = field_validator("company_name")(check_company_name)
 
 
 class LoginIn(BaseModel):
