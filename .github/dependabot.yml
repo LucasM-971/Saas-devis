@@ -4,13 +4,27 @@ updates:
     directory: /dashboard
     schedule: { interval: weekly }
     groups:
-      minor-patch: { update-types: [minor, patch] }
+      npm-minor-patch:
+        update-types: [minor, patch]
+      npm-major:
+        update-types: [major]
   - package-ecosystem: pip
     directory: /backend
     schedule: { interval: weekly }
+    groups:
+      pip-minor-patch:
+        update-types: [minor, patch]
+      pip-major:
+        update-types: [major]
   - package-ecosystem: docker
     directory: /backend
     schedule: { interval: monthly }
+    groups:
+      docker:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      github-actions:
+        patterns: ["*"]
