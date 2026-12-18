@@ -78,7 +78,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
       id="workspace-nav"
       data-collapsed={collapsed}
       className={cn(
-        'bg-surface fixed inset-y-0 left-0 z-40 flex w-[min(18rem,88vw)] shrink-0 flex-col border-r border-slate-200 max-lg:shadow-xl select-none lg:w-60',
+        'bg-chrome fixed inset-y-0 left-0 z-40 flex w-[min(18rem,88vw)] shrink-0 flex-col border-r border-slate-200 max-lg:shadow-xl select-none lg:w-60',
         collapsed && 'lg:w-[4.5rem]',
         'lg:visible lg:relative lg:z-20 lg:translate-x-0',
         open ? 'translate-x-0' : 'invisible -translate-x-full max-lg:pointer-events-none',
@@ -135,15 +135,15 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
                     'group relative flex h-11 items-center gap-2.5 overflow-clip rounded-xl px-3 text-sm font-medium transition-colors lg:h-9',
 
                     isActive
-                      ? 'bg-brand-50 text-brand-800 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-600'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950',
+                      ? 'bg-brand-50 text-brand-900 ring-1 ring-brand-200 ring-inset before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-600'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950',
                   )
                 }
               >
                 <Icon aria-hidden="true" strokeWidth={1.8} className="size-[18px] shrink-0" />
                 <span className="nav-caption whitespace-nowrap">{label}</span>
-                {to === '/dashboard/assistant' && (
-                  <span className="nav-caption ml-auto rounded bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700">Pro</span>
+                {(to === '/dashboard/assistant' || to === '/dashboard/quote-template') && (
+                  <span className="nav-caption ml-auto rounded border border-brand-200 bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-brand-700">Pro</span>
                 )}
               </NavLink>
             ))}
