@@ -1,10 +1,10 @@
-"""Règle de complexité des mots de passe : 15 caractères minimum dont un caractère spécial."""
+"""Règle de complexité des mots de passe : 8 caractères minimum dont un caractère spécial."""
 
 from typing import Annotated
 
 from pydantic import AfterValidator, Field
 
-PASSWORD_MIN_LENGTH = 15
+PASSWORD_MIN_LENGTH = 8
 
 
 def password_problem(password: str) -> str | None:
