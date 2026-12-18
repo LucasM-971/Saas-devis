@@ -159,7 +159,7 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
             {places.map((p) => (
               <li
                 key={p.type + '-' + p.code}
-                className="bg-brand-50 text-brand-800 inline-flex max-w-full items-center gap-1.5 rounded-lg pl-2.5 text-sm font-medium"
+                className="bg-brand-50 text-slate-900 inline-flex max-w-full items-center gap-1.5 rounded-lg pl-2.5 text-sm font-medium"
               >
                 <MapPin aria-hidden className="size-3.5 shrink-0" />
                 <span className="[overflow-wrap:anywhere]">{p.label}</span>
@@ -167,7 +167,7 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
                   type="button"
                   aria-label={`Retirer ${p.label}`}
                   onClick={() => removePlace(p)}
-                  className="text-brand-600 hover:bg-brand-100 hover:text-danger grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:-outline-offset-2"
+                  className="text-slate-900 hover:bg-brand-100 hover:text-danger grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:-outline-offset-2"
                 >
                   <X className="size-4" aria-hidden />
                 </button>

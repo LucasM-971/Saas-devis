@@ -292,7 +292,7 @@ function SectionIcon({
 }) {
   return (
     <span
-      className={`bg-brand-50 text-brand-600 grid shrink-0 place-items-center rounded-xl ${size === 'lg' ? 'size-11' : 'size-9'}`}
+      className={`bg-brand-50 text-slate-900 grid shrink-0 place-items-center rounded-xl ${size === 'lg' ? 'size-11' : 'size-9'}`}
     >
       <Icon className={size === 'lg' ? 'size-5' : 'size-[1.125rem]'} />
     </span>
@@ -612,14 +612,14 @@ function QASection({
                   <div className="flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                     <button
                       onClick={() => duplicate(qa.id)}
-                      className="hover:text-brand-600 hover:bg-brand-50 rounded p-1.5 text-slate-400"
+                      className="hover:text-slate-900 hover:bg-brand-50 rounded p-1.5 text-slate-400"
                       aria-label="Dupliquer"
                     >
                       <Copy className="size-3.5" />
                     </button>
                     <button
                       onClick={() => setModal({ mode: 'edit', qa })}
-                      className="hover:text-brand-600 hover:bg-brand-50 rounded p-1.5 text-slate-400"
+                      className="hover:text-slate-900 hover:bg-brand-50 rounded p-1.5 text-slate-400"
                       aria-label="Modifier"
                     >
                       <Pencil className="size-3.5" />
@@ -751,7 +751,7 @@ function ShareTab({ publicId }: { publicId?: string }) {
       {/* Étape 1 — lien partageable (sans site web) */}
       <Card padded={false}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-600 tabular-nums">1</span>
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-sm font-semibold text-slate-900 tabular-nums">1</span>
           <div>
             <h2 className="text-base font-semibold text-slate-900">Lien à donner à vos clients</h2>
             <p className="mt-0.5 text-sm text-slate-500">À envoyer par SMS, e-mail ou réseaux.</p>
@@ -763,7 +763,7 @@ function ShareTab({ publicId }: { publicId?: string }) {
             href={link}
             target="_blank"
             rel="noreferrer"
-            className="text-brand-600 hover:text-brand-800 text-sm font-medium"
+            className="text-slate-900 hover:text-slate-900 text-sm font-medium"
           >
             Ouvrir le chat
           </a>
@@ -773,7 +773,7 @@ function ShareTab({ publicId }: { publicId?: string }) {
       {/* Étape 2 — widget embarqué (site web) */}
       <Card padded={false}>
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-600 tabular-nums">2</span>
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-sm font-semibold text-slate-900 tabular-nums">2</span>
           <div>
             <h2 className="text-base font-semibold text-slate-900">Widget sur votre site</h2>
             <p className="mt-0.5 text-sm text-slate-500">

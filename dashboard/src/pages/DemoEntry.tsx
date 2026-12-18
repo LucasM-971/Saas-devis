@@ -42,7 +42,7 @@ export default function DemoEntry() {
           </Button>
           <Link
             to="/"
-            className="mt-4 inline-block text-sm font-medium text-brand-600 hover:text-brand-700"
+            className="mt-4 inline-block text-sm font-medium text-slate-900 hover:text-slate-900"
           >
             ← Retour à l'accueil
           </Link>
@@ -54,7 +54,7 @@ export default function DemoEntry() {
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas text-slate-600">
       <div role="status" className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-card">
-        <Loader2 className="size-5 animate-spin text-brand-600" /> Ouverture de la démo…
+        <Loader2 className="size-5 animate-spin text-slate-900" /> Ouverture de la démo…
       </div>
     </div>
   );

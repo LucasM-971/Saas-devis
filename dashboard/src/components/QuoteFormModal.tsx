@@ -663,7 +663,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
                 Proposer trois formules
               </label>
             )}
-            {quote?.selectedOffer && <p className="mb-2 text-sm font-semibold text-brand-700">Formule retenue · {OFFER_LABELS[quote.selectedOffer]}</p>}
+            {quote?.selectedOffer && <p className="mb-2 text-sm font-semibold text-slate-900">Formule retenue · {OFFER_LABELS[quote.selectedOffer]}</p>}
             {multiple && (
               <div className="mb-4">
                 <p className="text-xs text-slate-600">{archivePath ? 'Sélectionnez une formule pour consulter ses postes.' : 'Les postes Standard sont copiés à l’activation. Personnalisez chaque formule avant l’envoi. La remise est commune.'}</p>
@@ -791,7 +791,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, emptyLine()])}
-              className="text-brand-600 hover:text-brand-700 mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium"
+              className="text-slate-900 hover:text-slate-900 mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium"
             >
               <Plus className="size-4" /> Ajouter une ligne
             </button>

@@ -71,7 +71,7 @@ export function Topbar({ menuOpen, onMenuToggle }: Props) {
             data-tour="company-switcher"
             className="flex min-w-0 items-center gap-2.5 rounded-xl py-1 pr-1 text-sm font-semibold text-slate-800 hover:bg-slate-50 sm:pr-2"
           >
-            <span className="text-brand-600 hidden size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 sm:grid">
+            <span className="text-slate-900 hidden size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 sm:grid">
               <Building2 className="size-4" />
             </span>
             <span className="max-w-[26vw] truncate sm:max-w-[29vw]">
@@ -100,7 +100,7 @@ export function Topbar({ menuOpen, onMenuToggle }: Props) {
             ))}
             <div className="my-1 h-px bg-slate-100" />
             <DropdownItem
-              className="text-brand-600 hover:bg-brand-50"
+              className="text-slate-900 hover:bg-brand-50"
               onClick={() => {
                 close();
                 navigate(canAddCompany ? '/dashboard/companies/new' : '/dashboard/subscription');
@@ -148,7 +148,7 @@ export function Topbar({ menuOpen, onMenuToggle }: Props) {
           className="w-[min(16rem,calc(100vw-2rem))]"
           trigger={
             <span className="flex items-center gap-1.5 rounded-lg p-1 hover:bg-slate-100">
-              <span className="border-brand-100 bg-brand-50 text-brand-700 grid size-9 place-items-center rounded-full border text-xs font-semibold">
+              <span className="border-brand-100 bg-brand-50 text-slate-900 grid size-9 place-items-center rounded-full border text-xs font-semibold">
                 {initials(user?.name ?? '?')}
               </span>
               <ChevronDown className="hidden size-4 text-slate-500 sm:block" />

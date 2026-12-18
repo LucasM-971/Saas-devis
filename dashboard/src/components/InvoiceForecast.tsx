@@ -133,7 +133,7 @@ export function InvoiceForecast({ invoices, quotes, pending, ready }: Props) {
             type="button"
             onClick={() => setOpen(true)}
             aria-haspopup="dialog"
-            className="text-brand-600 hover:bg-brand-50 flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-medium"
+            className="text-slate-900 hover:bg-brand-50 flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-medium"
           >
             Voir le détail <Maximize2 className="size-3.5" aria-hidden />
           </button>
@@ -151,7 +151,7 @@ export function InvoiceForecast({ invoices, quotes, pending, ready }: Props) {
               label: 'Devis à valider',
               count: ready,
               Icon: FileCheck2,
-              tone: 'text-brand-600 bg-brand-50',
+              tone: 'text-slate-900 bg-brand-50',
             },
             {
               status: 'en_attente',
@@ -210,7 +210,7 @@ export function InvoiceForecast({ invoices, quotes, pending, ready }: Props) {
           )}
           <Link
             to="/dashboard/invoices"
-            className="text-brand-600 hover:text-brand-800 mt-auto flex min-h-9 items-center gap-1 text-sm font-medium"
+            className="text-slate-900 hover:text-slate-900 mt-auto flex min-h-9 items-center gap-1 text-sm font-medium"
           >
             Voir les factures <ArrowRight className="size-4" aria-hidden />
           </Link>

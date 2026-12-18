@@ -36,7 +36,7 @@ export function TradePicker({ value, onChange }: Props) {
             )}
           >
             <Icon
-              className={cn('size-5 shrink-0', active ? 'text-brand-600' : 'text-slate-400')}
+              className={cn('size-5 shrink-0', active ? 'text-slate-900' : 'text-slate-400')}
               aria-hidden="true"
             />
             <span className="min-w-0 flex-1 text-sm font-medium text-slate-900">{t.label}</span>

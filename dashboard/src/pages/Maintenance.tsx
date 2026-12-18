@@ -13,7 +13,7 @@ export default function Maintenance() {
   return (
     <main className="bg-canvas flex min-h-full items-center justify-center px-4 py-16">
       <div className="rounded-3xl border border-slate-200 bg-surface shadow-card w-full max-w-md p-6 text-center sm:p-8">
-        <div className="bg-brand-50 text-brand-600 mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full">
+        <div className="bg-brand-50 text-slate-900 mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full">
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"

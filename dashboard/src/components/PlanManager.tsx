@@ -299,7 +299,7 @@ export function PlanManager() {
               <ul className={'mt-4 flex-1 space-y-1 text-sm text-slate-700'}>
                 {p.includes.map((item) => (
                   <li key={item} className="flex items-start gap-2">
-                    <Check className="text-brand-600 mt-0.5 size-4 shrink-0" />
+                    <Check className="text-slate-900 mt-0.5 size-4 shrink-0" />
                     {item}
                   </li>
                 ))}

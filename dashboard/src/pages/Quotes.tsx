@@ -242,7 +242,7 @@ export default function Quotes() {
               type="button"
               onClick={() => setExactStatus(null)}
               aria-label={`Retirer le filtre ${STATUS_META[exactStatus].label}`}
-              className="bg-brand-50 text-brand-700 hover:bg-brand-100 inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-full px-3 text-xs font-medium"
+              className="bg-brand-50 text-slate-900 hover:bg-brand-100 inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-full px-3 text-xs font-medium"
             >
               {STATUS_META[exactStatus].label} <X className="size-3.5" aria-hidden />
             </button>
@@ -311,7 +311,7 @@ export default function Quotes() {
                           <button
                             type="button"
                             aria-label={`Ouvrir le devis ${quote.reference} de ${quote.clientName}`}
-                            className="hover:text-brand-600 block cursor-pointer text-left font-medium [overflow-wrap:anywhere] text-slate-900"
+                            className="hover:text-slate-900 block cursor-pointer text-left font-medium [overflow-wrap:anywhere] text-slate-900"
                           >
                             {quote.clientName || quote.reference}
                           </button>
@@ -332,7 +332,7 @@ export default function Quotes() {
                               e.stopPropagation();
                               setTranscript(quote);
                             }}
-                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
+                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-slate-900 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
                           >
                             <MessageSquareText className="size-3.5" />
                             Chat

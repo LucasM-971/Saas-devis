@@ -116,7 +116,7 @@ function Editor({ company, initial }: { company: Company; initial: QuoteReminder
                       className="min-w-0 flex-1 truncate text-left text-slate-700 hover:text-slate-950"
                     >
                       {preview(step.subject, company.name) || 'Sans objet'}
-                      <span className="ml-2 text-xs text-brand-700">{isOpen ? 'Fermer' : 'Modifier'}</span>
+                      <span className="ml-2 text-xs text-slate-900">{isOpen ? 'Fermer' : 'Modifier'}</span>
                     </button>
                     {steps.length > 1 && (
                       <Button
@@ -156,7 +156,7 @@ function Editor({ company, initial }: { company: Company; initial: QuoteReminder
                       <p className="text-xs text-slate-500">
                         Variables :{' '}
                         {variables.map((key) => (
-                          <code key={key} className="mr-1.5 text-brand-700">{'{' + key + '}'}</code>
+                          <code key={key} className="mr-1.5 text-slate-900">{'{' + key + '}'}</code>
                         ))}
                       </p>
                       <div className="rounded-lg bg-slate-100 p-3 wrap-anywhere">

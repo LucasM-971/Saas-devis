@@ -135,7 +135,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
                     'group relative flex h-11 items-center gap-2.5 overflow-clip rounded-xl px-3 text-sm font-medium transition-colors lg:h-9',
 
                     isActive
-                      ? 'bg-brand-50 text-brand-900 ring-1 ring-brand-200 ring-inset before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-600'
+                      ? 'bg-brand-50 text-slate-900 ring-1 ring-brand-200 ring-inset before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-600'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950',
                   )
                 }
@@ -143,7 +143,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
                 <Icon aria-hidden="true" strokeWidth={1.8} className="size-[18px] shrink-0" />
                 <span className="nav-caption min-w-0 truncate">{label}</span>
                 {(to === '/dashboard/assistant' || to === '/dashboard/quote-template') && (
-                  <span className="nav-caption ml-auto shrink-0 rounded border border-brand-200 bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-brand-700">Pro</span>
+                  <span className="nav-caption ml-auto shrink-0 rounded border border-brand-200 bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-slate-900">Pro</span>
                 )}
               </NavLink>
             ))}

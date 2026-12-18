@@ -14,11 +14,11 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
     <div className="min-h-dvh bg-canvas px-4 pb-10">
       <header className="mx-auto flex max-w-3xl items-center justify-between py-5">
         <Logo />
-        <Link to="/" className="inline-flex min-h-10 items-center gap-2 text-sm text-slate-600 hover:text-brand-600">
+        <Link to="/" className="inline-flex min-h-10 items-center gap-2 text-sm text-slate-600 hover:text-slate-900">
           <ArrowLeft className="size-4" /> Retour à l'accueil
         </Link>
       </header>
-      <article className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-[15px] leading-7 text-slate-700 shadow-card [overflow-wrap:anywhere] sm:p-10 [&_a]:text-brand-600 [&_a]:underline-offset-4 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+      <article className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-[15px] leading-7 text-slate-700 shadow-card [overflow-wrap:anywhere] sm:p-10 [&_a]:text-slate-900 [&_a]:underline-offset-4 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
         <p className="border-b border-slate-200 pb-6 text-sm text-slate-500">Version du <time dateTime={TERMS_VERSION}>{TERMS_VERSION.split('-').reverse().join('/')}</time></p>
         {children}

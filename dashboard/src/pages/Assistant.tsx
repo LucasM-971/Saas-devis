@@ -78,13 +78,13 @@ function ProAssistant() {
       <>
         <PageHeader title="Assistant interne" />
         <section className="mx-auto mt-12 max-w-lg rounded-2xl border border-slate-200 bg-white p-7 text-center">
-          <Sparkles className="text-brand-600 mx-auto mb-4" size={32} />
+          <Sparkles className="text-slate-900 mx-auto mb-4" size={32} />
           <h2 className="text-xl font-semibold">Disponible avec l’abonnement Pro</h2>
           <p className="my-4 text-sm leading-6 text-slate-600">
             Analysez vos devis, factures et encaissements avec l’assistant IA. Les noms et les
             montants restent dans Quottra.
           </p>
-          <a className="text-brand-700 font-medium hover:underline" href="/dashboard/subscription">
+          <a className="text-slate-900 font-medium hover:underline" href="/dashboard/subscription">
             Voir les abonnements
           </a>
         </section>
@@ -142,7 +142,7 @@ function UsageDetails({ usage }: { usage: Usage }) {
               </div>
             </dd>
             {nextAt && (
-              <dd className="text-brand-600 col-span-2 text-xs leading-5">
+              <dd className="text-slate-900 col-span-2 text-xs leading-5">
                 {recoveryDelay(nextAt, now)}
               </dd>
             )}
@@ -287,7 +287,7 @@ function Conversation() {
             <button
               aria-label="Historique"
               title="Historique"
-              className="hover:text-brand-700 hover:border-brand-300 flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition sm:gap-2 sm:px-4 sm:text-sm"
+              className="hover:text-slate-900 hover:border-brand-300 flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition sm:gap-2 sm:px-4 sm:text-sm"
               onClick={() => setShowHistory(true)}
             >
               <PanelLeftOpen size={17} /> Historique
@@ -325,7 +325,7 @@ function Conversation() {
                     {turn.message}
                   </p>
                   <div className="mt-6 flex items-center gap-2 font-semibold text-slate-900">
-                    <Sparkles size={21} className="text-brand-600" />
+                    <Sparkles size={21} className="text-slate-900" />
                     Quottra
                   </div>
                   <div ref={turn === last ? reply : undefined} className="mt-2 sm:pl-7">
@@ -367,7 +367,7 @@ function Conversation() {
                         {turn === last && (
                           <button
                             onClick={() => void ask(turn.message, true)}
-                            className="text-brand-700 mt-2 flex items-center gap-2 py-2 font-medium hover:underline"
+                            className="text-slate-900 mt-2 flex items-center gap-2 py-2 font-medium hover:underline"
                           >
                             <RotateCcw size={16} />
                             Réessayer
@@ -391,7 +391,7 @@ function Conversation() {
           >
             {!last && (
               <div className="mb-7 text-center">
-                <Sparkles size={38} className="text-brand-600 fill-brand-600 mx-auto mb-4" />
+                <Sparkles size={38} className="text-slate-900 fill-brand-600 mx-auto mb-4" />
                 <h2 className="text-[1.65rem] leading-tight font-semibold tracking-[-0.04em] text-balance text-slate-900 sm:text-[2rem]">
                   Comment vous aider ?
                 </h2>
@@ -432,7 +432,7 @@ function Conversation() {
             <button
               popoverTarget="assistant-info"
               title="Limites et confidentialité"
-              className="hover:text-brand-700 mx-auto mt-1 flex min-h-9 items-center gap-1 rounded-xl px-3 text-xs font-medium text-slate-600 tabular-nums transition hover:bg-white"
+              className="hover:text-slate-900 mx-auto mt-1 flex min-h-9 items-center gap-1 rounded-xl px-3 text-xs font-medium text-slate-600 tabular-nums transition hover:bg-white"
             >
               {remaining === undefined
                 ? 'Mes limites'
@@ -497,9 +497,9 @@ function Conversation() {
                     key={label}
                     disabled={blocked || busy}
                     onClick={() => void ask(question)}
-                    className="hover:text-brand-700 flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-slate-600 transition hover:bg-white disabled:opacity-50 sm:px-4 sm:text-[13px]"
+                    className="hover:text-slate-900 flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-slate-600 transition hover:bg-white disabled:opacity-50 sm:px-4 sm:text-[13px]"
                   >
-                    <Icon size={17} className="text-brand-600" />
+                    <Icon size={17} className="text-slate-900" />
                     {label}
                   </button>
                 ))}
@@ -530,7 +530,7 @@ function Answer({ result: r, open }: { result: Result; open: (id: string) => voi
       <p className="leading-6 break-words whitespace-pre-line text-slate-700">{r.answer}</p>
       {r.calculation && (
         <details className="mt-2 text-sm text-slate-500">
-          <summary className="hover:text-brand-700 cursor-pointer">
+          <summary className="hover:text-slate-900 cursor-pointer">
             Vérifier les données du calcul
           </summary>
           <p className="mt-2 break-words whitespace-pre-line">{r.calculation}</p>
@@ -546,18 +546,18 @@ function Answer({ result: r, open }: { result: Result; open: (id: string) => voi
                 onClick={() => open(row.id)}
               >
                 <span className="flex flex-wrap items-center gap-x-3 break-all">
-                  <strong className="text-brand-600 group-hover:underline">{row.reference}</strong>
+                  <strong className="text-slate-900 group-hover:underline">{row.reference}</strong>
                   <span className="text-xs text-slate-600">{row.status}</span>
                 </span>
                 <span className="font-semibold tabular-nums">{formatCurrency(row.total)}</span>
               </button>
               {row.draft && (
                 <details className="pb-3">
-                  <summary className="text-brand-700 cursor-pointer">Vérifier la relance</summary>
+                  <summary className="text-slate-900 cursor-pointer">Vérifier la relance</summary>
                   <p className="my-3 whitespace-pre-line">{row.draft}</p>
                   {row.email && (
                     <a
-                      className="text-brand-700 underline"
+                      className="text-slate-900 underline"
                       href={`mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent('Suivi du devis ' + row.reference)}&body=${encodeURIComponent(row.draft)}`}
                     >
                       Modifier dans ma messagerie

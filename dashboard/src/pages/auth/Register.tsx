@@ -48,7 +48,7 @@ export default function Register() {
         title="Vérifiez votre boîte mail"
         subtitle={`Nous avons envoyé un e-mail à ${sentTo}. Cliquez sur le lien qu'il contient pour activer votre compte, puis connectez-vous.`}
         footer={
-          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">
             Aller à la connexion
           </Link>
         }
@@ -67,7 +67,7 @@ export default function Register() {
       footer={
         <>
           Déjà un compte ?{' '}
-          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">
             Se connecter
           </Link>
         </>
@@ -85,9 +85,9 @@ export default function Register() {
           />
           {errors.email?.message === 'Un compte existe déjà avec cet e-mail.' && (
             <p className="mt-1.5 text-xs text-slate-600">
-              <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">Se connecter</Link>
+              <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">Se connecter</Link>
               {' · '}
-              <Link to="/forgot-password" className="font-medium text-brand-600 hover:text-brand-700">Mot de passe oublié</Link>
+              <Link to="/forgot-password" className="font-medium text-slate-900 hover:text-slate-900">Mot de passe oublié</Link>
             </p>
           )}
         </Field>

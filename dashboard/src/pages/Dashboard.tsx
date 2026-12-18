@@ -160,7 +160,7 @@ export default function Dashboard() {
             {(activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
               <Link
                 to="/dashboard/settings?tab=relances"
-                className="text-brand-600 hover:text-brand-700 ml-auto mr-3 flex min-h-9 items-center gap-1 text-sm font-medium"
+                className="text-slate-900 hover:text-slate-900 ml-auto mr-3 flex min-h-9 items-center gap-1 text-sm font-medium"
               >
                 <Mail className="hidden size-4 sm:block" aria-hidden />
                 Relances
@@ -168,7 +168,7 @@ export default function Dashboard() {
             )}
             <Link
               to="/dashboard/quotes"
-              className="group text-brand-600 hover:text-brand-700 flex items-center gap-1 text-sm font-medium"
+              className="group text-slate-900 hover:text-slate-900 flex items-center gap-1 text-sm font-medium"
             >
               Voir tout
               <ArrowRight className="size-4" />
@@ -302,7 +302,7 @@ export default function Dashboard() {
                         <td className="px-4 py-3 font-medium text-slate-900">
                           <button
                             type="button"
-                            className="group-hover:text-brand-600 block max-w-[13rem] cursor-pointer truncate text-left"
+                            className="group-hover:text-slate-900 block max-w-[13rem] cursor-pointer truncate text-left"
                             onClick={(event) => {
                               event.stopPropagation();
                               setOpenId(quote.id);

@@ -41,7 +41,7 @@ export default function VerifyEmail() {
     return (
       <AuthCard title="Vérification en cours" subtitle="Merci de patienter quelques instants…">
         <div className="flex justify-center py-2">
-          <Loader2 className="text-brand-500 size-12 animate-spin" strokeWidth={1.5} />
+          <Loader2 className="text-slate-900 size-12 animate-spin" strokeWidth={1.5} />
         </div>
       </AuthCard>
     );
@@ -53,7 +53,7 @@ export default function VerifyEmail() {
         title="Adresse confirmée"
         subtitle="Vous pouvez maintenant envoyer vos devis et inviter votre équipe."
         footer={
-          <Link to={next} className="text-brand-600 hover:text-brand-700 font-medium">
+          <Link to={next} className="text-slate-900 hover:text-slate-900 font-medium">
             {nextLabel}
           </Link>
         }
@@ -74,7 +74,7 @@ export default function VerifyEmail() {
           : 'Cliquez sur le lien que nous vous avons envoyé pour confirmer votre adresse.'
       }
       footer={
-        <Link to={next} className="text-brand-600 hover:text-brand-700 font-medium">
+        <Link to={next} className="text-slate-900 hover:text-slate-900 font-medium">
           {user ? 'Redemander un lien depuis le tableau de bord' : nextLabel}
         </Link>
       }

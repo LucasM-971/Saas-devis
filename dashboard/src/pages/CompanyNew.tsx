@@ -53,7 +53,7 @@ export default function CompanyNew() {
 
       <Card>
         <div className="mb-5 flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-slate-900">
             <Building2 className="size-5" />
           </span>
           <div>

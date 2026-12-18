@@ -59,7 +59,7 @@ function ResetPasswordForm({ token }: { token: string }) {
         title="Lien invalide"
         subtitle="Ce lien de réinitialisation est incomplet. Refaites une demande depuis « Mot de passe oublié »."
         footer={
-          <Link to="/forgot-password" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/forgot-password" className="font-medium text-slate-900 hover:text-slate-900">
             Demander un nouveau lien
           </Link>
         }
@@ -75,7 +75,7 @@ function ResetPasswordForm({ token }: { token: string }) {
         title="Mot de passe modifié"
         subtitle="Vous pouvez maintenant vous connecter avec votre nouveau mot de passe."
         footer={
-          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">
             Aller à la connexion
           </Link>
         }
@@ -91,7 +91,7 @@ function ResetPasswordForm({ token }: { token: string }) {
         title="Lien expiré"
         subtitle="Ce lien de réinitialisation n'est plus valable (15 minutes) ou a déjà été utilisé. Refaites une demande."
         footer={
-          <Link to="/forgot-password" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/forgot-password" className="font-medium text-slate-900 hover:text-slate-900">
             Demander un nouveau lien
           </Link>
         }

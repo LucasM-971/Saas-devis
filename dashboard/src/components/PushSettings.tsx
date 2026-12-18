@@ -92,7 +92,7 @@ export function PushSettings() {
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            <Bell aria-hidden className="text-brand-600 size-5" />
+            <Bell aria-hidden className="text-slate-900 size-5" />
             Notifications sur cet appareil
           </span>
         }

@@ -413,7 +413,7 @@ function AppShell({ active, children }: { active: string; children: ReactNode })
             Nouveau devis
           </span>
           <span className="flex items-center gap-1.5 px-1.5 py-1">
-            <span className="bg-brand-100 text-brand-700 grid size-8 place-items-center rounded-full text-xs font-semibold">
+            <span className="bg-brand-100 text-slate-900 grid size-8 place-items-center rounded-full text-xs font-semibold">
               PD
             </span>
             <ChevronDown className="size-4 text-slate-400" />
@@ -485,7 +485,7 @@ function DashboardScene({ t, frozen }: { t: number; frozen: number }) {
         <Card className="min-w-0" padded={false}>
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <h2 className="text-base font-medium text-slate-900">Derniers devis</h2>
-            <span className="text-brand-600 flex items-center gap-1 text-sm font-medium">
+            <span className="text-slate-900 flex items-center gap-1 text-sm font-medium">
               Voir tout
               <ArrowRight className="size-4" />
             </span>
@@ -610,7 +610,7 @@ function QuoteModal({ t }: { t: number }) {
           {tab === 'Modifier' ? (
             <div className="grid grid-cols-2 items-start gap-x-4 gap-y-2.5">
               <div className="col-span-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                <Bot className="text-brand-600 size-4 shrink-0" />
+                <Bot className="text-slate-900 size-4 shrink-0" />
                 Demande reçue par le chat du site le 27 nov. à 22:04 · chiffrée par l&rsquo;IA avec
                 vos tarifs.
               </div>
@@ -659,7 +659,7 @@ function QuoteModal({ t }: { t: number }) {
                     </div>
                   ))}
                 </div>
-                <span className="text-brand-600 mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium">
+                <span className="text-slate-900 mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium">
                   <Plus className="size-4" /> Ajouter une ligne
                 </span>
               </div>
@@ -771,7 +771,7 @@ function Toast({ t }: { t: number }) {
         <Icon
           className={cn(
             'mt-0.5 size-4 shrink-0',
-            toast.tone === 'success' ? 'text-emerald-600' : 'text-brand-600',
+            toast.tone === 'success' ? 'text-emerald-600' : 'text-slate-900',
           )}
         />
         <div className="min-w-0 flex-1">

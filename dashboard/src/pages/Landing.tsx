@@ -92,7 +92,7 @@ function QuottraLogo({ inverted = false }: { inverted?: boolean }) {
         inverted ? 'text-white' : 'text-slate-900',
       )}
     >
-      <svg viewBox="0 0 24 24" className="text-brand-600 size-5" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="text-slate-900 size-5" fill="none" aria-hidden="true">
         <path
           d="M6 7h11M6 12h13M6 17h8"
           stroke="currentColor"
@@ -293,7 +293,7 @@ function Header() {
                 href={link.href}
                 onClick={(e) => scrollToSection(e, link.href)}
                 aria-current={section === link.href ? 'location' : undefined}
-                className="rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 aria-[current=location]:bg-brand-50 aria-[current=location]:text-brand-700"
+                className="rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 aria-[current=location]:bg-brand-50 aria-[current=location]:text-slate-900"
               >
                 {link.label}
               </a>
@@ -348,7 +348,7 @@ function Header() {
                   scrollToSection(e, link.href);
                 }}
                 aria-current={section === link.href ? 'location' : undefined}
-                className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900 aria-[current=location]:font-semibold aria-[current=location]:text-brand-700"
+                className="py-3 text-base text-slate-700 transition-colors hover:text-slate-900 aria-[current=location]:font-semibold aria-[current=location]:text-slate-900"
               >
                 {link.label}
               </a>
@@ -827,7 +827,7 @@ function Steps() {
           {STEPS.map(({ title, desc, icon: Icon }, i) => (
             <Reveal as="li" i={i} key={title} className="flex flex-col gap-3 p-5 sm:p-6">
               <span className="flex items-center gap-3">
-                <span className="bg-brand-50 text-brand-800 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium tabular-nums">
+                <span className="bg-brand-50 text-slate-900 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium tabular-nums">
                   {i + 1}
                 </span>
                 <Icon
@@ -1048,7 +1048,7 @@ function Pricing() {
                     {plan.name}
                   </h3>
                   {plan.featured && (
-                    <span className="bg-brand-50 text-brand-800 rounded-full px-2.5 py-0.5 text-xs font-medium">
+                    <span className="bg-brand-50 text-slate-900 rounded-full px-2.5 py-0.5 text-xs font-medium">
                       Recommandé
                     </span>
                   )}
@@ -1092,7 +1092,7 @@ function Pricing() {
                     {plan.features.map((f) => (
                       <li key={f} className="flex items-start gap-2.5">
                         <Check
-                          className="text-brand-700 mt-0.5 size-4 shrink-0"
+                          className="text-slate-900 mt-0.5 size-4 shrink-0"
                           strokeWidth={2}
                           aria-hidden="true"
                         />

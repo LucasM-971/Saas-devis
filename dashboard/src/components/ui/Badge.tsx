@@ -5,7 +5,7 @@ export type Tone = 'slate' | 'brand' | 'blue' | 'green' | 'amber' | 'rose';
 
 const tones: Record<Tone, string> = {
   slate: 'bg-slate-100 text-slate-600',
-  brand: 'bg-brand-50 text-brand-700',
+  brand: 'bg-brand-50 text-slate-900',
   blue: 'bg-blue-50 text-blue-700',
   green: 'bg-emerald-50 text-emerald-700',
   amber: 'bg-amber-50 text-amber-700',

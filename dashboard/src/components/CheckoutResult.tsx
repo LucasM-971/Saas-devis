@@ -69,7 +69,7 @@ export function CheckoutResult({ sessionId, onDone }: Props) {
     <Card className="mx-auto max-w-lg px-8 py-10 text-center" role="status" aria-live="polite">
       {state.kind === 'checking' && (
         <>
-          <Loader2 className="text-brand-600 mx-auto size-10 animate-spin" />
+          <Loader2 className="text-slate-900 mx-auto size-10 animate-spin" />
           <h2 className="mt-5 text-lg font-semibold text-slate-900">
             Vérification de votre paiement…
           </h2>

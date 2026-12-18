@@ -720,7 +720,7 @@ export function CatalogSection() {
               {customActivity}
             </span>
           )}
-          <span className="text-brand-600 px-1 font-medium">Modifier</span>
+          <span className="text-slate-900 px-1 font-medium">Modifier</span>
         </button>
       </div>
 

@@ -103,7 +103,7 @@ export default function Members() {
                   className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5"
                 >
                   <div className="flex min-w-0 basis-full items-center gap-3 sm:flex-1 sm:basis-0">
-                    <span className="bg-brand-100 text-brand-700 grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
+                    <span className="bg-brand-100 text-slate-900 grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
                       {initials(member.name)}
                     </span>
                     <div className="min-w-0 flex-1">

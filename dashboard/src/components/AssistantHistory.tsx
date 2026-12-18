@@ -102,7 +102,7 @@ export function AssistantHistory({
         <button
           disabled={locked}
           onClick={reset}
-          className="bg-brand-50 text-brand-700 flex items-center gap-2 rounded-xl p-3 font-medium"
+          className="bg-brand-50 text-slate-900 flex items-center gap-2 rounded-xl p-3 font-medium"
         >
           <MessageSquarePlus size={18} /> Nouvelle conversation
         </button>
@@ -185,7 +185,7 @@ export function AssistantHistory({
                   className={
                     edit.action === 'delete'
                       ? 'font-medium text-rose-700'
-                      : 'text-brand-700 font-medium'
+                      : 'text-slate-900 font-medium'
                   }
                 >
                   {edit.action === 'delete' ? 'Supprimer' : 'Enregistrer'}
@@ -195,7 +195,7 @@ export function AssistantHistory({
           ) : (
             <div
               key={t.id}
-              className={`group flex items-center rounded-xl px-1 ${active?.id === t.id ? 'bg-brand-50 text-brand-700' : 'hover:bg-slate-50'}`}
+              className={`group flex items-center rounded-xl px-1 ${active?.id === t.id ? 'bg-brand-50 text-slate-900' : 'hover:bg-slate-50'}`}
             >
               <button
                 disabled={locked}
@@ -219,7 +219,7 @@ export function AssistantHistory({
                   disabled={locked}
                   aria-label={'Renommer ' + t.title}
                   onClick={() => setEdit({ ...t, action: 'rename' })}
-                  className="hover:text-brand-700 p-2.5 lg:p-1.5"
+                  className="hover:text-slate-900 p-2.5 lg:p-1.5"
                 >
                   <Pencil size={16} />
                 </button>

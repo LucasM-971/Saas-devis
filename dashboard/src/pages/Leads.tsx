@@ -174,7 +174,7 @@ export default function Leads() {
                             type="button"
                             title="Voir la conversation"
                             onClick={() => setTranscript(lead)}
-                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
+                            className="hover:border-brand-200 hover:bg-brand-50 hover:text-slate-900 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors"
                           >
                             <MessageSquareText className="size-3.5" />
                             Chat
@@ -192,7 +192,7 @@ export default function Leads() {
                       </p>
                       {lead.phone && (
                         <a
-                          className="text-brand-600 block py-1 text-xs lg:hidden"
+                          className="text-slate-900 block py-1 text-xs lg:hidden"
                           href={`tel:${lead.phone}`}
                         >
                           {lead.phone}
@@ -203,7 +203,7 @@ export default function Leads() {
                       {lead.phone ? (
                         <a
                           href={`tel:${lead.phone}`}
-                          className="hover:text-brand-600 hover:underline"
+                          className="hover:text-slate-900 hover:underline"
                         >
                           {lead.phone}
                         </a>
@@ -231,7 +231,7 @@ export default function Leads() {
                             type="button"
                             title="Ouvrir le devis pour le suivi"
                             onClick={() => openQuote(lead)}
-                            className="text-brand-700 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium transition-colors"
+                            className="text-slate-900 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium transition-colors"
                           >
                             <FileText className="size-4" />
                             <span className="sm:hidden">Suivi</span>

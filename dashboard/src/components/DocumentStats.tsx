@@ -278,7 +278,7 @@ export function DocumentStats({
                   'min-h-9 rounded-lg px-1 text-xs font-medium sm:px-3 sm:text-sm',
                   period === id
                     ? 'text-slate-900 bg-white shadow-sm'
-                    : 'hover:text-brand-600 text-slate-600',
+                    : 'hover:text-slate-900 text-slate-600',
                 )}
               >
                 {text}
@@ -383,7 +383,7 @@ export function DocumentStats({
                       className={cn(
                         'flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium',
                         chart === id
-                          ? 'bg-brand-50 text-brand-700'
+                          ? 'bg-brand-50 text-slate-900'
                           : 'text-slate-600 hover:bg-slate-50',
                       )}
                     >
@@ -409,7 +409,7 @@ export function DocumentStats({
                     <button
                       type="button"
                       onClick={() => setPeriod('all')}
-                      className="text-brand-600 font-medium"
+                      className="text-slate-900 font-medium"
                     >
                       Voir toute la période
                     </button>
@@ -444,7 +444,7 @@ export function DocumentStats({
                         className={cn(
                           'min-h-8 min-w-8 rounded-lg px-2 font-medium',
                           pageSize === n
-                            ? 'bg-brand-50 text-brand-700'
+                            ? 'bg-brand-50 text-slate-900'
                             : 'text-slate-600 hover:bg-slate-50',
                         )}
                       >
