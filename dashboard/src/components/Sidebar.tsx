@@ -141,9 +141,9 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapsed }: Props) 
                 }
               >
                 <Icon aria-hidden="true" strokeWidth={1.8} className="size-[18px] shrink-0" />
-                <span className="nav-caption whitespace-nowrap">{label}</span>
+                <span className="nav-caption min-w-0 truncate">{label}</span>
                 {(to === '/dashboard/assistant' || to === '/dashboard/quote-template') && (
-                  <span className="nav-caption ml-auto rounded border border-brand-200 bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-brand-700">Pro</span>
+                  <span className="nav-caption ml-auto shrink-0 rounded border border-brand-200 bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-brand-700">Pro</span>
                 )}
               </NavLink>
             ))}

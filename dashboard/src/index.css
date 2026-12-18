@@ -31,17 +31,17 @@
   --color-slate-900: #232830;
   --color-slate-950: #1a1e24;
 
-  /* Accent de marque : bleu encre désaturé, moins vif à l'œil. */
-  --color-brand-50: #e6e9ee;
-  --color-brand-100: #d8dde5;
-  --color-brand-200: #c0c8d4;
-  --color-brand-300: #a1adbf;
-  --color-brand-400: #7b8aa1;
-  --color-brand-500: #5a6b84;
-  --color-brand-600: #44566f;
-  --color-brand-700: #37475c;
-  --color-brand-800: #2b4059;
-  --color-brand-900: #25364b;
+  /* Accent de marque : le bleu d'apple.com (#0071e3) en 600. */
+  --color-brand-50: #eaf3fd;
+  --color-brand-100: #d4e7fb;
+  --color-brand-200: #a9cff7;
+  --color-brand-300: #6fb0f1;
+  --color-brand-400: #348ee9;
+  --color-brand-500: #0a7ae6;
+  --color-brand-600: #0071e3;
+  --color-brand-700: #0062c4;
+  --color-brand-800: #00519f;
+  --color-brand-900: #00417f;
 
   /* Erreur et actions destructives (DESIGN.md : danger) */
   --color-danger: #c2414f;
