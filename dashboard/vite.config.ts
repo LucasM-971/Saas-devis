@@ -47,7 +47,7 @@ export default defineConfig(({ command, mode }) => {
       allowedHosts: ['.orb.local'],
       // Proxy /api vers le backend (même origine)
       proxy: {
-        '/api': process.env.API_PROXY_TARGET || 'http://localhost:8000',
+        '/api': { target: process.env.API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: false },
       },
     },
     test: {

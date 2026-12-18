@@ -212,7 +212,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     localStorage.removeItem('quotra-auth');
-    void loadSession().catch(() => undefined).finally(() => setInitializing(false));
+    let active = true;
+    void loadSession().catch(() => undefined).finally(() => {
+      if (active) setInitializing(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [loadSession]);
 
   useEffect(() => {

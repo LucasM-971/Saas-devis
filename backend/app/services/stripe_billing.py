@@ -20,6 +20,7 @@ from app.models import Company, StripeEvent
 from app.models.company import LEGACY_PLANS, PLANS
 from app.services import audit_service
 from app.services.features import DEFAULT_PLAN
+from app.services.platform_finance import observe, post_once
 
 log = logging.getLogger(__name__)
 
@@ -231,7 +232,16 @@ def parse_event(payload: bytes, signature: str | None):
     """Vérifie la signature ; lève ValueError / SignatureVerificationError sinon."""
     if not settings.stripe_webhook_secret:
         raise ValueError("STRIPE_WEBHOOK_SECRET manquant")
-    return stripe.Webhook.construct_event(payload, signature or "", settings.stripe_webhook_secret)
+    try:
+        return stripe.Webhook.construct_event(payload, signature or "", settings.stripe_webhook_secret)
+    except stripe.SignatureVerificationError:
+        if (settings.environment != "dev" or not settings.stripe_secret_key.startswith("sk_test_")
+                or not settings.local_stripe_cli_secret):
+            raise
+        event = stripe.Webhook.construct_event(payload, signature or "", settings.local_stripe_cli_secret)
+        if _as_dict(event).get("livemode") is not False:
+            raise ValueError("Événement de test requis")
+        return event
 
 
 def _company_for(db: Session, metadata: dict | None, customer_id: str | None) -> Company | None:
@@ -274,6 +284,7 @@ def _sync_subscription(db: Session, subscription, deleted: bool, *, commit: bool
         if current.get("status") in _ACTIVE_STATUSES:
             return
     company.stripe_customer_id = company.stripe_customer_id or subscription.get("customer")
+    observe(db, company, None if deleted else subscription.get("status"))
     company.subscription_status = None if deleted else subscription.get("status")
     # Essai Stripe en cours : sa date de fin fait foi (jamais prolongée au-delà par l'app).
     trial_end = subscription.get("trial_end")
@@ -308,6 +319,7 @@ def handle_event(db: Session, event) -> None:
     obj = event["data"]["object"]
     etype = event["type"]
     if etype not in (
+        "invoice.payment_succeeded", "charge.refunded", "refund.updated",
         "checkout.session.completed", "customer.subscription.created",
         "customer.subscription.updated", "customer.subscription.deleted",
     ):
@@ -323,6 +335,11 @@ def handle_event(db: Session, event) -> None:
         if db.get(StripeEvent, event_id) is not None:
             return
         raise
+
+    if etype in ("invoice.payment_succeeded", "charge.refunded", "refund.updated"):
+        _cash_event(db, event, obj)
+        db.commit()
+        return
 
     if etype == "checkout.session.completed" and obj.get("mode") == "subscription":
         candidate = _company_for(db, {"company_id": obj.get("client_reference_id")}, obj.get("customer"))
@@ -341,3 +358,64 @@ def handle_event(db: Session, event) -> None:
         sub = obj
     _sync_subscription(db, sub, deleted=sub.get("status") == "canceled", commit=False)
     db.commit()
+
+
+def _refund_invoice(charge):
+    invoice_id = charge.get("invoice")
+    if not invoice_id and charge.get("payment_intent"):
+        matches = _as_dict(stripe.InvoicePayment.list(
+            payment={"type": "payment_intent", "payment_intent": charge["payment_intent"]},
+            limit=2, api_key=_key(),
+        ))["data"]
+        if len(matches) == 1:
+            invoice_id = matches[0]["invoice"]
+    if invoice_id:
+        return _as_dict(stripe.Invoice.retrieve(invoice_id, api_key=_key()))
+    return {}
+
+
+def _cash_event(db, event, obj):
+    """Seulement les abonnements de la plateforme, jamais les factures Connect."""
+    if event.get("account") or obj.get("currency") != "eur":
+        return
+    if event["type"] == "refund.updated":
+        if obj.get("status") != "succeeded" or not obj.get("charge"):
+            return
+        charge = _as_dict(stripe.Charge.retrieve(obj["charge"], api_key=_key()))
+        obj = {**charge, "refunds": {"data": [obj]}}
+    if not obj.get("customer"):
+        return
+    refund = event["type"] != "invoice.payment_succeeded"
+    invoice = _refund_invoice(obj) if refund else obj
+    details = (invoice.get("parent") or {}).get("subscription_details") or invoice.get("subscription_details") or {}
+    if not (invoice.get("subscription") or details.get("subscription")):
+        return
+    company = _company_for(db, details.get("metadata"), obj["customer"])
+    if company is None:
+        log.warning("Abonnement Stripe sans entreprise, événement %s", event["id"])
+        return
+    amount = invoice.get("amount_paid") or 0
+    if amount <= 0:
+        return
+    taxes = invoice.get("total_taxes") or invoice.get("total_tax_amounts") or []
+    tax = sum(t["amount"] for t in taxes if t.get("taxability_reason") != "reverse_charge") if taxes else invoice.get("tax") or 0
+    tax = max(0, min(amount, tax))
+    if refund:
+        refunds = obj.get("refunds")
+        if not refunds or refunds.get("has_more"):
+            items = (_as_dict(r) for r in stripe.Refund.list(charge=obj["id"], api_key=_key()).auto_paging_iter())
+        else:
+            items = refunds["data"]
+    else:
+        paid = (invoice.get("status_transitions") or {}).get("paid_at") or event.get("created")
+        items = [{"id": invoice["id"], "amount": amount, "created": paid, "status": "succeeded"}]
+    for item in items:
+        if item.get("status") != "succeeded" or item["amount"] <= 0:
+            continue
+        post_once(db, "stripe:" + item["id"], source="stripe", company_id=company.id,
+                  kind="expense" if refund else "income",
+                  category="Remboursements" if refund else "Abonnements",
+                  label=("Remboursement Stripe · " if refund else "Abonnement Stripe · ") + company.name[:130],
+                  reference=item["id"][:100], amount_cents=item["amount"],
+                  vat_cents=(tax * item["amount"] + amount // 2) // amount,
+                  booked_on=datetime.fromtimestamp(item["created"], UTC).date())

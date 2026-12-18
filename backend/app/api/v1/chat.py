@@ -309,7 +309,7 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
         )
 
     try:
-        with llm_capacity(db, company.id):
+        with llm_capacity(db, company.id, "Chat"):
             reply = llm.generate_reply(
                 request_sent=sent,
                 message=minimize_text(payload.message),
@@ -430,7 +430,7 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
     history, message = _extraction_input(conversation, payload)
     email, phone = customer_contacts(history, message)
     try:
-        with llm_capacity(db, company.id):
+        with llm_capacity(db, company.id, "Extraction de devis"):
             extraction = extractor.extract(
                 message=minimize_text(message),
                 company_name=company.name,
@@ -670,7 +670,7 @@ def _photo_reply(
     else:
         qas, blocs, prix_m2, tarifs_m2 = kb_from_config(config)
         try:
-            with llm_capacity(db, company.id):
+            with llm_capacity(db, company.id, "Chat"):
                 generated = llm.generate_reply(
                     request_sent=_request_sent(db, conversation),
                     message=PHOTO_TURN,

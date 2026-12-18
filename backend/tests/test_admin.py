@@ -79,6 +79,9 @@ def test_overview_donnees_et_alertes(client, monkeypatch, db_sessionmaker):
     assert users.json()["total"] == 3
     assert len(users.json()["items"]) == 2
     assert "password_hash" not in users.json()["columns"]
+    for dataset in ("quotes", "invoices"):
+        columns = client.get(f"/api/v1/admin/data?dataset={dataset}", headers=admin).json()["columns"]
+        assert not {"public_token", "payment_token", "sent_pdf", "accepted_pdf", "document_pdf"}.intersection(columns)
     company = client.get(f"/api/v1/admin/data?dataset=users&company_id={acme_id}", headers=admin)
     assert company.status_code == 200, company.text
     assert [item["email"] for item in company.json()["items"]] == ["alice@acme.fr"]
@@ -100,3 +103,33 @@ def test_compte_non_verifie_provisionne_sans_acces(client, monkeypatch):
     profile = client.get("/api/v1/auth/me", headers=headers).json()
     monkeypatch.setattr(settings, "superadmin_user_ids", str(profile["id"]))
     assert client.get("/api/v1/admin/overview", headers=headers).status_code == 404
+
+
+def test_platform_journal(client, monkeypatch):
+    from datetime import UTC, datetime
+
+    year = datetime.now(UTC).year
+    report = f"/api/v1/admin/report?year={year}"
+    entries = "/api/v1/admin/entries"
+    data = {
+        "date": f"{year}-12-31", "kind": "expense", "category": "Infrastructure",
+        "label": " Serveur ", "amountCents": 1201, "vatCents": 200,
+    }
+    user = register(client, email="owner@example.com")
+    assert client.get(report, headers=user).status_code == 404
+    assert client.post(entries, headers=user, json=data).status_code == 404
+    admin = _admin_login(client, monkeypatch, register(client, email="boss@example.com"))
+    for bad in [{"amountCents": 0}, {"vatCents": 1202}, {"label": " "}, {"amountCents": 1.2}]:
+        assert client.post(entries, headers=admin, json=data | bad).status_code == 422
+    result = client.post(entries, headers=admin, json=data)
+    assert result.status_code == 201, result.text
+    key = result.json()["id"]
+    result = client.get(report, headers=admin).json()
+    assert len(result["months"]) == 12
+    assert sum(m["signups"] for m in result["months"]) == 2
+    assert result["entries"] == [data | {"id": key, "reference": "", "label": "Serveur", "cancelled": False, "companyId": None, "source": "manual", "receipt": None}]
+    assert not client.get(f"/api/v1/admin/report?year={year+1}", headers=admin).json()["entries"]
+    cancel = f"{entries}/{key}/cancel"
+    assert client.post(cancel, headers=user).status_code == 404
+    assert client.post(cancel, headers=admin).status_code == 204
+    assert client.get(report, headers=admin).json()["entries"][0]["cancelled"]

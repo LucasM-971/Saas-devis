@@ -4,6 +4,7 @@ from sqlalchemy import text
 import app.models
 from app.api.v1 import (
     admin,
+    admin_finance,
     assistant,
     audit,
     auth,
@@ -38,6 +39,7 @@ from app.core.http_security import (
     scrub_event,
 )
 from app.database import engine
+from app.services.ai_notifications import lifespan
 
 # Sentry optionnel
 if settings.sentry_dsn:
@@ -63,7 +65,7 @@ def docs_urls(environment: str) -> dict[str, None]:
     return {}
 
 
-app = FastAPI(title="Quottra API", version="0.1.0", **docs_urls(settings.environment))
+app = FastAPI(lifespan=lifespan,title="Quottra API", version="0.1.0", **docs_urls(settings.environment))
 
 MIB = 1024 * 1024
 # Taille des requêtes : 2 Mio par défaut ; plus pour les modèles de devis (logo et fond
@@ -73,6 +75,7 @@ app.add_middleware(
     BodySizeLimitMiddleware,
     default=2 * MIB,
     limits=(
+        ("/api/v1/admin/entries/", 5 * MIB),
         (quote_templates.router.prefix, 12 * MIB),
         (f"{quotes.router.prefix}/import", quotes.MAX_IMPORT_BYTES + MIB // 4),
         (f"{invoices.router.prefix}/archive/", invoices.MAX_ARCHIVE_BYTES + MIB // 4),
@@ -96,6 +99,7 @@ install_error_handlers(app)
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(admin_finance.router)
 app.include_router(companies.router)
 app.include_router(billing.router)
 app.include_router(quotes.router)

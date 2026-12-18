@@ -53,6 +53,16 @@ services:
     env_file:
       - ./backend/.env.replies.local
 
+  platform-costs:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://devis:devis@db:3306/devis_ai
+    depends_on:
+      backend:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c", "while true; do python -m scripts.platform_costs || echo coûts KO; sleep 3600; done"]
+
   relances-devis:
     build: ./backend
     env_file:

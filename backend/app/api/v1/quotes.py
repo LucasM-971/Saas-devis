@@ -252,7 +252,7 @@ def import_quote(
     except quote_import.UnsupportedFile as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     try:
-        with llm_capacity(db, membership.company_id):
+        with llm_capacity(db, membership.company_id, "Import de devis"):
             if content.startswith(b"%PDF-") and not extracted.strip():
                 draft = quote_import.parse_scanned_pdf(content)
             else:

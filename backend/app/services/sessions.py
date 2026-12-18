@@ -20,6 +20,10 @@ def cookie_name() -> str:
 
 
 def require_dashboard_origin(request: Request) -> None:
+    if (settings.environment == "dev" and settings.local_dev_admin_id > 0
+            and request.url.hostname in {"localhost", "127.0.0.1"}
+            and request.headers.get("origin") == f"http://{request.url.hostname}:5173"):
+        return
     if request.headers.get("origin") != settings.frontend_url.rstrip("/"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Origine de la requête non autorisée")
 
