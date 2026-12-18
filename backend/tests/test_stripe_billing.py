@@ -426,6 +426,9 @@ def test_espace_supplementaire_couvert_par_l_offre_pro(
 
     second_headers = {**headers, "X-Company-Id": str(second)}
     assert _rename(client, second_headers).status_code == 200
+    plan = client.get("/api/v1/billing/plan", headers=second_headers).json()
+    assert plan["features"]["internal_assistant"] is True
+    assert client.get("/api/v1/assistant/threads", headers=second_headers).status_code == 200
 
 
 def test_sans_stripe_jamais_bloque(client, db_sessionmaker):

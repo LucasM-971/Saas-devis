@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { api, ApiError } from '@/lib/api';
 import { QuoteReplies } from './QuoteReplies';
@@ -19,7 +19,10 @@ it('affiche le contenu reçu en texte brut et ne change pas le devis', async () 
   expect(await screen.findByText('<b>Question</b>')).toBeTruthy();
   expect(screen.getByText(/Relances automatiques arrêtées/)).toBeTruthy();
   expect(request).toHaveBeenCalledWith('/api/v1/quotes/42/replies');
-  expect(read).toHaveBeenCalledWith('/api/v1/quotes/42/replies/read', { lastReplyId: '1' });
+  // Envoyé par un useEffect après l'affichage : on attend au lieu de supposer l'ordre.
+  await waitFor(() =>
+    expect(read).toHaveBeenCalledWith('/api/v1/quotes/42/replies/read', { lastReplyId: '1' }),
+  );
   read.mockRestore();
   request.mockRestore();
 });

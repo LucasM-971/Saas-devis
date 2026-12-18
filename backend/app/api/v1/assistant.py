@@ -27,7 +27,7 @@ from app.services.permissions import require_admin, require_writer
 def private(response: Response, membership: ActiveMembership, db: DbSession):
     require_writer(membership)
     company = db.get(Company, membership.company_id)
-    if not company or not internal_assistant_allowed(company):
+    if not company or not internal_assistant_allowed(db, company):
         raise HTTPException(403, "Assistant interne réservé à l’abonnement Pro.")
     response.headers["Cache-Control"] = "private, no-store"
 
