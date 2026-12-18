@@ -94,6 +94,10 @@ export function ZoneMap({ places, level, onPick, onPickPlace }: Props) {
     m.on('click', (e: L.LeafletMouseEvent) => {
       if (levelRef.current === 'commune') pick.current(e.latlng.lat, e.latlng.lng);
     });
+    // Plan dédié au-dessus des contours : le survol (bringToFront) ne peut plus masquer la sélection.
+    const selectedPane = m.createPane('selected');
+    selectedPane.style.zIndex = '450';
+    selectedPane.style.pointerEvents = 'none';
     placeLayer.current = L.layerGroup().addTo(m);
     map.current = m;
 
@@ -276,6 +280,7 @@ export function ZoneMap({ places, level, onPick, onPickPlace }: Props) {
         if (cancelled || !shape) return;
         L.geoJSON(shape, {
           interactive: false,
+          pane: 'selected',
           style: { color: RED, weight: 2, fillColor: RED, fillOpacity: 0.3 },
         }).addTo(g);
       }),
