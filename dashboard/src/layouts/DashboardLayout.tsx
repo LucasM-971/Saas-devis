@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { GuidedTour } from '@/components/GuidedTour';
 import { PageTransition } from '@/components/PageTransition';
 import { Sidebar } from '@/components/Sidebar';
 import { Topbar } from '@/components/Topbar';
@@ -9,34 +8,8 @@ import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function DashboardLayout() {
-  const { activeCompanyId, user } = useAuth();
-  const { pathname, search } = useLocation();
-  const [tourOpen, setTourOpen] = useState(false);
-  const tourKey = `tour-seen:${user?.id ?? 'anon'}`;
-
-  // Proposer la visite une fois, sans interrompre une action ouverte par lien direct.
-  useEffect(() => {
-    if (pathname !== '/dashboard' || search || !user) return;
-    try {
-      if (localStorage.getItem(tourKey)) return;
-    } catch {
-      return;
-    }
-    const timer = window.requestAnimationFrame(() => {
-      if (!document.querySelector('[aria-modal="true"], dialog[open]')) setTourOpen(true);
-    });
-    return () => window.cancelAnimationFrame(timer);
-  }, [pathname, search, user, tourKey]);
-
-  const startTour = () => setTourOpen(true);
-  const closeTour = () => {
-    setTourOpen(false);
-    try {
-      localStorage.setItem(tourKey, '1');
-    } catch {
-      /* stockage indisponible */
-    }
-  };
+  const { activeCompanyId } = useAuth();
+  const { pathname } = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -97,7 +70,6 @@ export default function DashboardLayout() {
           <Topbar
             menuOpen={sidebarOpen}
             onMenuToggle={() => setSidebarOpen((v) => !v)}
-            onStartTour={startTour}
           />
           <VerifyEmailBanner />
           {/* key = entreprise active : l'essai est propre à chaque entreprise */}
@@ -116,7 +88,6 @@ export default function DashboardLayout() {
           </main>
         </div>
       </div>
-      <GuidedTour open={tourOpen} onClose={closeTour} />
     </div>
   );
 }
