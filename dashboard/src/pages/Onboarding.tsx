@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PLACEHOLDER_COMPANY_NAME } from '@/lib/onboarding';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, HelpCircle, MapPin, FileText, Info, ListChecks, BriefcaseBusiness } from '@/lib/icons';
 import { Button } from '@/components/ui/Button';
@@ -37,17 +37,22 @@ type Step = 1 | 2 | 3;
 // Onboarding : choix du métier, zone d'intervention, puis infos entreprise.
 export default function Onboarding() {
   const { user, activeMembership } = useAuth();
+  const [params] = useSearchParams();
+  // Mode test (Console plateforme) : parcours complet sans aucune écriture côté serveur.
+  const testMode = params.get('test') === '1' && !!user?.isSuperadmin;
   const storageKey =
-    user && activeMembership ? `quottra:setup:${user.id}:${activeMembership.company.id}` : null;
-  return <Setup key={storageKey} storageKey={storageKey} />;
+    !testMode && user && activeMembership
+      ? `quottra:setup:${user.id}:${activeMembership.company.id}`
+      : null;
+  return <Setup key={storageKey ?? 'test'} storageKey={storageKey} testMode={testMode} />;
 }
 
-function Setup({ storageKey }: { storageKey: string | null }) {
+function Setup({ storageKey, testMode }: { storageKey: string | null; testMode: boolean }) {
   const { user, activeMembership, refreshSession } = useAuth();
   const navigate = useNavigate();
   const co = activeMembership?.company;
   const [step, setStep] = useState<Step>(() => {
-    if (!storageKey || !(co?.metier || co?.customActivity)) return 1;
+    if (testMode || !storageKey || !(co?.metier || co?.customActivity)) return 1;
     try {
       const previous = sessionStorage.getItem(storageKey);
       return previous === '2' || previous === '3' ? (Number(previous) as Step) : 1;
@@ -129,6 +134,12 @@ function Setup({ storageKey }: { storageKey: string | null }) {
   const confirmMetier = async () => {
     if (!metier || savingMetier || (metier === 'autre' && !customActivity.trim())) return;
     setSavingMetier(true);
+    if (testMode) {
+      if (metier !== 'autre') setItems(presetCatalog(metier));
+      setSavingMetier(false);
+      setStep(2);
+      return;
+    }
     try {
       if (metier === 'autre') {
         await api.patch('/api/v1/companies/current', {
@@ -172,6 +183,12 @@ function Setup({ storageKey }: { storageKey: string | null }) {
       }
       payload.defaultVatRate = Number(defaultVatRate);
       payload.vatExempt = !!vatExempt;
+    }
+    if (testMode) {
+      setSavingName(false);
+      toast.success('Onboarding de test terminé : rien n’a été enregistré.');
+      navigate('/dashboard/admin', { replace: true });
+      return;
     }
     try {
       await api.patch('/api/v1/companies/current', payload);
@@ -240,6 +257,11 @@ function Setup({ storageKey }: { storageKey: string | null }) {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex min-h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:px-6">
           <Logo />
+          {testMode && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800">
+              Mode test · rien n’est enregistré
+            </span>
+          )}
           <Stepper step={step} />
         </div>
       </header>
@@ -298,7 +320,7 @@ function Setup({ storageKey }: { storageKey: string | null }) {
               </div>
             </>
           )}
-          {step === 2 && <ZoneStep onBack={() => setStep(1)} onNext={() => setStep(3)} />}
+          {step === 2 && <ZoneStep dryRun={testMode} onBack={() => setStep(1)} onNext={() => setStep(3)} />}
           {step === 3 && (
             <form
               onSubmit={handleSubmit((v) => saveCompany(v), focusFirstError)}
@@ -544,10 +566,19 @@ function Setup({ storageKey }: { storageKey: string | null }) {
   );
 }
 
-function ZoneStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+function ZoneStep({
+  onBack,
+  onNext,
+  dryRun,
+}: {
+  onBack: () => void;
+  onNext: () => void;
+  dryRun: boolean;
+}) {
   return (
     <div className="shadow-card mt-5 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
       <ZoneEditor
+        dryRun={dryRun}
         actions={({ save, saving, dirty, empty }) => (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
             <Button type="button" variant="ghost" disabled={saving} onClick={onBack}>

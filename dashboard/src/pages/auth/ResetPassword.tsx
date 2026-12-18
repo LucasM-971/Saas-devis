@@ -108,7 +108,7 @@ function ResetPasswordForm({ token }: { token: string }) {
           <PasswordInput
             id="password"
             autoComplete="new-password"
-            placeholder="15 caractères dont un spécial"
+            placeholder="8 caractères dont un spécial"
             invalid={!!errors.password}
             {...register('password')}
           />

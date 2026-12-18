@@ -4,23 +4,23 @@ uvicorn[standard]>=0.32
 python-multipart>=0.0.12
 
 # Base de données (MySQL)
-sqlalchemy>=2.0
+sqlalchemy>=2.1.10
 pymysql>=1.2.4
 cryptography>=51.0.1          # auth PyMySQL (caching_sha2_password)
 alembic>=1.14
 
 # Validation & config
-pydantic>=2.9
+pydantic>=2.14.4
 pydantic-settings>=2.6
 email-validator>=2.0
 
 # Sécurité (auth)
-bcrypt>=4.0
+bcrypt>=5.1.0
 argon2-cffi>=25.1
 PyJWT>=2.10
 
 # LLM (assistant chat)
-anthropic>=2.17.0
+anthropic>=2.21.0
 
 # PDF du devis (nécessite pango/cairo côté système — voir Dockerfile)
 weasyprint>=63
@@ -33,7 +33,7 @@ pypdf>=7.3.0               # extraction de texte des PDF
 python-docx>=1.1         # extraction de texte des .docx
 
 # Photos du chantier (réencodage : métadonnées GPS retirées) — déjà requis par weasyprint
-Pillow>=11
+Pillow>=13.0.0
 
 # Paiement en ligne
 stripe>=12

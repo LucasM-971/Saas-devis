@@ -5,8 +5,8 @@ import { AdminAI } from './AdminAI';
 import { AdminFinance } from './AdminFinance';
 import { AdminReport } from './AdminReport';
 import { Tabs } from '@/components/Tabs';
-import { Navigate, useSearchParams } from 'react-router-dom';
-import { RefreshCw } from '@/lib/icons';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Play, RefreshCw } from '@/lib/icons';
 import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination, usePagination } from '@/components/Pagination';
@@ -328,6 +328,7 @@ const tabs = [
 
 export default function Admin() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const tab = tabs.find((t) => t.id === params.get('section'))?.id ?? 'overview';
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -388,15 +389,20 @@ export default function Admin() {
         title="Console plateforme"
         subtitle={`Mis à jour ${new Date(data.generatedAt + 'Z').toLocaleTimeString('fr-FR')}`}
         action={
-          <Button
-            variant="secondary"
-            onClick={() => {
-              load();
-              setRevision((v) => v + 1);
-            }}
-          >
-            <RefreshCw className="size-4" /> Actualiser
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/onboarding?test=1')}>
+              <Play className="size-4" /> Tester l’onboarding
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                load();
+                setRevision((v) => v + 1);
+              }}
+            >
+              <RefreshCw className="size-4" /> Actualiser
+            </Button>
+          </div>
         }
       />
 
