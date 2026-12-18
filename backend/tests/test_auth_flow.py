@@ -59,24 +59,20 @@ def test_login_returns_token(client):
     assert r.json()["token_type"] == "bearer"
 
 
-# Audit C2 : inscription et connexion ne révèlent pas si une adresse a un compte.
-def test_register_ne_revele_pas_un_compte_existant(client, monkeypatch):
+# Une adresse déjà inscrite reçoit un 409 explicite, sans e-mail de réinitialisation.
+def test_register_signale_un_compte_existant(client, monkeypatch):
     from app.email import notifications
 
     sent = []
     monkeypatch.setattr(notifications, "send_in_background", lambda **kw: sent.append(kw))
     first, second = _register(client), _register(client, password="autremotdepasse1234!")
-    assert first.status_code == second.status_code == 202
-    assert first.json() == second.json() == {"verification_required": True}
-    assert "access_token" not in first.text
-    assert [m["subject"] for m in sent] == [
-        "Bienvenue sur Quottra — confirmez votre adresse", "Vous avez déjà un compte Quottra",
-    ]
-    # Ni le mot de passe d'origine ni celui de la seconde inscription n'ouvrent de session
-    # tant que l'adresse n'est pas confirmée : même 401 qu'un compte inexistant.
-    for email, password in (("alice@acme.fr", "motdepasse1234!"), ("alice@acme.fr", "autremotdepasse1234!"),
-                            ("inconnu@acme.fr", "motdepasse1234!")):
-        r = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert first.status_code == 202
+    assert first.json() == {"verification_required": True}
+    assert (second.status_code, second.json()) == (409, {"code": 10005})
+    assert [m["subject"] for m in sent] == ["Bienvenue sur Quottra — confirmez votre adresse"]
+    # Pas de session tant que l'adresse n'est pas confirmée.
+    for password in ("motdepasse1234!", "autremotdepasse1234!"):
+        r = client.post("/api/v1/auth/login", json={"email": "alice@acme.fr", "password": password})
         assert (r.status_code, r.json()) == (401, {"code": 10004})
 
 

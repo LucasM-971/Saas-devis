@@ -12,18 +12,18 @@ import { PasswordInput } from './PasswordInput';
 import { PasswordChecklist } from '@/components/PasswordChecklist';
 import { useAuth } from '@/hooks/useAuth';
 import { registerSchema, type RegisterValues } from '@/lib/validation/auth';
-import { userMessage } from '@/lib/api';
+import { ApiError, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
 
 export default function Register() {
   const { register: registerUser } = useAuth();
-  // Adresse saisie : même écran que le compte existe ou non (le serveur répond pareil).
   const [sentTo, setSentTo] = useState<string | null>(null);
   const setApiError = (msg: string) => { toast.error(msg); };
   const {
     register,
     handleSubmit,
     watch,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterValues>({ resolver: zodResolver(registerSchema) });
   const password = watch('password') ?? '';
@@ -34,6 +34,10 @@ export default function Register() {
       await registerUser({ email, password });
       setSentTo(email);
     } catch (e) {
+      if (e instanceof ApiError && e.code === 10005) {
+        setError('email', { message: 'Un compte existe déjà avec cet e-mail.' }, { shouldFocus: true });
+        return;
+      }
       setApiError(userMessage(e));
     }
   });
@@ -50,8 +54,7 @@ export default function Register() {
         }
       >
         <p className="text-sm text-slate-600">
-          Rien reçu après quelques minutes ? Regardez dans vos indésirables. Si vous aviez déjà un
-          compte, l'e-mail vous propose de réinitialiser votre mot de passe.
+          Rien reçu après quelques minutes ? Regardez dans vos indésirables.
         </p>
       </AuthCard>
     );
@@ -80,6 +83,13 @@ export default function Register() {
             invalid={!!errors.email}
             {...register('email')}
           />
+          {errors.email?.message === 'Un compte existe déjà avec cet e-mail.' && (
+            <p className="mt-1.5 text-xs text-slate-600">
+              <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">Se connecter</Link>
+              {' · '}
+              <Link to="/forgot-password" className="font-medium text-brand-600 hover:text-brand-700">Mot de passe oublié</Link>
+            </p>
+          )}
         </Field>
 
         <Field label="Mot de passe" htmlFor="password" required error={errors.password?.message}>

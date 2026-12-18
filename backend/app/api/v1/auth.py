@@ -129,8 +129,8 @@ class RegisterOut(BaseModel):
     verification_required: bool = True
 
 
-# Crée un compte + sa première entreprise (rôle owner). Réponse identique que l'adresse
-# soit libre ou non (audit C2) : la session ne s'ouvre qu'après confirmation de l'adresse.
+# Crée un compte + sa première entreprise (rôle owner). Une adresse déjà inscrite reçoit
+# un 409 explicite ; la session ne s'ouvre qu'après confirmation de l'adresse.
 @router.post(
     "/register",
     response_model=RegisterOut,
@@ -143,16 +143,12 @@ def register(payload: RegisterIn, db: DbSession) -> RegisterOut:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Vous devez accepter les conditions générales pour créer un compte.",
         )
-    # Haché dans tous les cas : le temps de réponse ne trahit pas un compte existant.
-    password_hash = hash_password(payload.password)
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
-        subject, html = notifications.account_exists_email(
-            first_name=existing.first_name,
-            reset_url=f"{settings.frontend_url.rstrip('/')}/forgot-password",
-        )
-        notifications.send_in_background(to=existing.email, subject=subject, html=html)
-        return RegisterOut()
+        # Choix produit (18/12/2026) : on dit clairement que l'adresse a déjà un compte,
+        # plutôt que d'envoyer un e-mail de réinitialisation qui déroutait les utilisateurs.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cet email est déjà utilisé")
+    password_hash = hash_password(payload.password)
 
     user = User(
         email=payload.email,
@@ -177,9 +173,9 @@ def register(payload: RegisterIn, db: DbSession) -> RegisterOut:
     try:
         db.commit()
     except IntegrityError:
-        # Inscription concurrente sur la même adresse : même réponse.
+        # Inscription concurrente sur la même adresse.
         db.rollback()
-        return RegisterOut()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cet email est déjà utilisé") from None
     # Un seul e-mail : bienvenue + lien de confirmation d'adresse (hors requête).
     subject, html = notifications.welcome_email(
         first_name=user.first_name, company_name=company.name, verify_url=_verify_url(user)
