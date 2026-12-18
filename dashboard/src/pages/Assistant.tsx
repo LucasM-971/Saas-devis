@@ -81,7 +81,7 @@ function ProAssistant() {
           <Sparkles className="text-brand-600 mx-auto mb-4" size={32} />
           <h2 className="text-xl font-semibold">Disponible avec l’abonnement Pro</h2>
           <p className="my-4 text-sm leading-6 text-slate-600">
-            Analysez vos devis, factures et encaissements avec Claude Haiku 5.5. Les noms et les
+            Analysez vos devis, factures et encaissements avec l’assistant IA. Les noms et les
             montants restent dans Quottra.
           </p>
           <a className="text-brand-700 font-medium hover:underline" href="/dashboard/subscription">
