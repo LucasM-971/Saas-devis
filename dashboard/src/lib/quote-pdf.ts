@@ -73,7 +73,7 @@ export function companyIdentityLines(c: PdfCompany): string[] {
 
   if (c.address) lines.push(c.address);
 
-  const ident = [c.siret && `SIRET ${c.siret}`, c.apeCode && `APE ${c.apeCode}`]
+  const ident = [c.siret && `${c.siret.replace(/\s/g, '').length === 9 ? 'SIREN' : 'SIRET'} ${c.siret}`, c.apeCode && `APE ${c.apeCode}`]
     .filter(Boolean)
     .join(' · ');
   if (ident) lines.push(ident);

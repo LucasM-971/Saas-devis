@@ -1,6 +1,5 @@
 import { PushSettings } from '@/components/PushSettings';
 import { useEffect, useState } from 'react';
-import type { Company, PaymentMethod } from '@/types';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -21,16 +20,15 @@ import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useApi } from '@/hooks/useApi';
-import { api, ApiError, userMessage } from '@/lib/api';
+import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { mergeCatalog, presetCatalog } from '@/lib/catalog';
 import { getTrade, type CatalogItem, type TradeId } from '@/lib/trades';
 import { UNIT_OPTIONS, unitLabel } from '@/lib/units';
 import {
-  companySchema,
+  legalCompanySchema,
   profileSchema,
-  type CompanyFormInput,
-  type CompanyValues,
+  type LegalCompanyValues,
   type ProfileValues,
 } from '@/lib/validation/settings';
 
@@ -167,373 +165,81 @@ function ProfileSection() {
   );
 }
 
-const PAYMENT_METHOD_OPTIONS: { id: PaymentMethod; label: string }[] = [
-  { id: 'virement', label: 'Virement bancaire' },
-  { id: 'cheque', label: 'Chèque' },
-  { id: 'especes', label: 'Espèces' },
-  { id: 'carte', label: 'Carte bancaire' },
-  { id: 'lien', label: 'Paiement en ligne (lien)' },
-];
-
 export function CompanySection() {
   const { activeMembership, refreshSession } = useAuth();
-  const [paymentPassword, setPaymentPassword] = useState('');
-  const { data: paymentSettings, refetch } = useApi<Company>('/api/v1/companies/current');
-  const canEditPayments = activeMembership?.role === 'owner' && paymentSettings != null;
+  const company = activeMembership?.company;
   const {
     register,
     handleSubmit,
     getValues,
-    watch,
     formState: { errors },
-  } = useForm<CompanyFormInput, unknown, CompanyValues>({
-    resolver: zodResolver(companySchema),
-    // `values` (et non `defaultValues`) pour que le formulaire suive l'entreprise active.
+  } = useForm<LegalCompanyValues>({
+    resolver: zodResolver(legalCompanySchema),
     values: {
-      name: activeMembership?.company.name ?? '',
-      siret: activeMembership?.company.siret ?? '',
-      address: activeMembership?.company.address ?? '',
-      defaultVatRate: activeMembership?.company.defaultVatRate ?? 0.2,
-      legalForm: activeMembership?.company.legalForm ?? '',
-      shareCapital: activeMembership?.company.shareCapital ?? '',
-      rcsRm: activeMembership?.company.rcsRm ?? '',
-      apeCode: activeMembership?.company.apeCode ?? '',
-      vatNumber: activeMembership?.company.vatNumber ?? '',
-      vatExempt: activeMembership?.company.vatExempt ?? false,
-      invoiceReminders: activeMembership?.company.invoiceReminders ?? false,
-      reminderPenalties: activeMembership?.company.reminderPenalties ?? false,
-      insuranceName: activeMembership?.company.insuranceName ?? '',
-      insuranceContract: activeMembership?.company.insuranceContract ?? '',
-      insuranceCoverage: activeMembership?.company.insuranceCoverage ?? '',
-      mediatorName: activeMembership?.company.mediatorName ?? '',
-      mediatorUrl: activeMembership?.company.mediatorUrl ?? '',
-      paymentMethods: paymentSettings?.paymentMethods ?? [],
-      bankHolder: paymentSettings?.bankHolder ?? '',
-      iban: paymentSettings?.iban ?? '',
-      bic: paymentSettings?.bic ?? '',
-      checkPayableTo: paymentSettings?.checkPayableTo ?? '',
-      paymentLinkUrl: paymentSettings?.paymentLinkUrl ?? '',
-      paymentInstructions: paymentSettings?.paymentInstructions ?? '',
+      name: company?.name ?? '',
+      address: company?.address ?? '',
+      siret: company?.siret ?? '',
+      legalForm: company?.legalForm ?? '',
+      shareCapital: company?.shareCapital ?? '',
+      rcsRm: company?.rcsRm ?? '',
+      vatNumber: company?.vatNumber ?? '',
+      vatExempt: company?.vatExempt ?? false,
+      insuranceName: company?.insuranceName ?? '',
+      insuranceCoverage: company?.insuranceCoverage ?? '',
     },
   });
-  const methods = watch('paymentMethods') ?? [];
 
   const { saving, saved, save } = useSave(async () => {
-    const v = getValues();
-    const company = paymentSettings;
-    const paymentFields = {
-      paymentMethods: v.paymentMethods ?? [],
-      bankHolder: v.bankHolder ?? '',
-      iban: v.iban ?? '',
-      bic: v.bic ?? '',
-      checkPayableTo: v.checkPayableTo ?? '',
-      paymentLinkUrl: v.paymentLinkUrl ?? '',
-      paymentInstructions: v.paymentInstructions ?? '',
-    };
-    const paymentChanged =
-      canEditPayments &&
-      Object.entries(paymentFields).some(([field, value]) => {
-        const current = company?.[field as keyof typeof paymentFields];
-        return Array.isArray(value)
-          ? [...value].sort().join(',') !==
-              (Array.isArray(current) ? [...current].sort().join(',') : '')
-          : value.trim() !== (current ?? '');
-      });
-    if (paymentChanged && !paymentPassword) {
-      throw new ApiError(10020, 422);
-    }
-    await api.patch('/api/v1/companies/current', {
-      name: v.name,
-      siret: v.siret ?? '',
-      address: v.address ?? '',
-      defaultVatRate: Number(v.defaultVatRate),
-      legalForm: v.legalForm ?? '',
-      shareCapital: v.shareCapital ?? '',
-      rcsRm: v.rcsRm ?? '',
-      apeCode: v.apeCode ?? '',
-      vatNumber: v.vatNumber ?? '',
-      vatExempt: Boolean(v.vatExempt),
-      invoiceReminders: Boolean(v.invoiceReminders),
-      reminderPenalties: Boolean(v.reminderPenalties),
-      insuranceName: v.insuranceName ?? '',
-      insuranceContract: v.insuranceContract ?? '',
-      insuranceCoverage: v.insuranceCoverage ?? '',
-      mediatorName: v.mediatorName ?? '',
-      mediatorUrl: v.mediatorUrl ?? '',
-      ...(paymentChanged ? { ...paymentFields, paymentPassword } : {}),
-    });
-    setPaymentPassword('');
-    refetch();
+    await api.patch('/api/v1/companies/current', legalCompanySchema.parse(getValues()));
     await refreshSession();
   });
 
   return (
     <Card>
-      <CardHeader
-        title="Identité de l’entreprise"
-        subtitle="Ces informations apparaissent sur vos devis."
-      />
-      <form onSubmit={handleSubmit(save)} className="flex flex-col gap-4" noValidate>
+      <CardHeader title="Identité sur les devis et factures" />
+      <form onSubmit={handleSubmit(save)} className="flex flex-col gap-5" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Raison sociale" htmlFor="cname" required error={errors.name?.message}>
+          <Field label="Nom ou dénomination sociale" htmlFor="cname" required error={errors.name?.message}
+            hint="En entreprise individuelle, indiquez vos prénom et nom suivis de EI.">
             <Input id="cname" invalid={!!errors.name} {...register('name')} />
           </Field>
-          <Field label="SIRET" htmlFor="siret" error={errors.siret?.message}>
-            <Input id="siret" invalid={!!errors.siret} {...register('siret')} />
+          <Field label="SIREN ou SIRET" htmlFor="siret" required error={errors.siret?.message}
+            hint="9 chiffres pour le SIREN ou 14 pour le SIRET.">
+            <Input id="siret" inputMode="numeric" invalid={!!errors.siret} {...register('siret')} />
           </Field>
-          <Field label="Adresse" htmlFor="address" error={errors.address?.message}>
-            <Input id="address" {...register('address')} />
-          </Field>
-          <Field
-            label="TVA par défaut"
-            htmlFor="vat"
-            required
-            error={errors.defaultVatRate?.message}
-            hint="Ratio appliqué aux nouveaux devis (ex. 0.2 pour 20 %)."
-          >
-            <Input
-              id="vat"
-              type="number"
-              step="0.01"
-              invalid={!!errors.defaultVatRate}
-              {...register('defaultVatRate')}
-            />
+          <Field label="Adresse complète de l’entreprise" htmlFor="address" required
+            className="sm:col-span-2" error={errors.address?.message}>
+            <Input id="address" invalid={!!errors.address} {...register('address')} />
           </Field>
         </div>
-
-        {/* ── Mentions légales (obligatoires sur les devis en France) ──────── */}
-        <div className="border-t border-slate-100 pt-4">
-          <p className="text-sm font-semibold text-slate-900">Mentions légales</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Informations obligatoires sur un devis. Elles apparaissent automatiquement sur vos PDF
-            (personnalisables dans « Personnaliser le devis »).
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Forme juridique"
-            htmlFor="legalForm"
-            hint="Ex. SARL, SASU, auto-entrepreneur"
-          >
-            <Input id="legalForm" placeholder="SASU" {...register('legalForm')} />
+        <fieldset className="grid gap-4 sm:grid-cols-2">
+          <legend className="mb-3 text-sm font-semibold">Selon votre statut et votre régime fiscal</legend>
+          <Field label="Forme juridique de la société" htmlFor="legalForm">
+            <Input id="legalForm" placeholder="SAS, SARL…" {...register('legalForm')} />
           </Field>
-          <Field label="Capital social" htmlFor="shareCapital">
+          <Field label="Capital social de la société" htmlFor="shareCapital">
             <Input id="shareCapital" placeholder="5 000 €" {...register('shareCapital')} />
           </Field>
-          <Field label="RCS / RM" htmlFor="rcsRm" hint="Immatriculation + ville">
+          <Field label="Immatriculation au RCS pour les commerçants" htmlFor="rcsRm">
             <Input id="rcsRm" placeholder="RCS Paris 900 123 456" {...register('rcsRm')} />
           </Field>
-          <Field label="Code APE / NAF" htmlFor="apeCode">
-            <Input id="apeCode" placeholder="4334Z" {...register('apeCode')} />
-          </Field>
-          <Field label="N° TVA intracommunautaire" htmlFor="vatNumber" className="sm:col-span-2">
+          <Field label="N° de TVA intracommunautaire" htmlFor="vatNumber">
             <Input id="vatNumber" placeholder="FR12900123456" {...register('vatNumber')} />
           </Field>
-        </div>
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
-          <input
-            type="checkbox"
-            className="accent-brand-600 size-4 rounded"
-            {...register('vatExempt')}
-          />
-          <span className="text-sm text-slate-700">
-            Franchise en base de TVA (auto-entrepreneur) — mention « TVA non applicable, art. 293 B
-            du CGI »
-          </span>
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
-          <input
-            type="checkbox"
-            className="accent-brand-600 mt-0.5 size-4 rounded"
-            {...register('invoiceReminders')}
-          />
-          <span className="text-sm text-slate-700">
-            Relancer automatiquement les factures en retard
-            <span className="block text-xs text-slate-400">
-              E-mail de rappel au client avec la facture jointe, 3, 10 et 20 jours après l'échéance.
-              Seules les factures avec une échéance sont relancées.
-            </span>
-          </span>
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
-          <input
-            type="checkbox"
-            className="accent-brand-600 mt-0.5 size-4 rounded"
-            {...register('reminderPenalties')}
-          />
-          <span className="text-sm text-slate-700">
-            Chiffrer les pénalités de retard dans les relances
-            <span className="block text-xs text-slate-400">
-              Montant des intérêts à ce jour (taux BCE + 10 points) et rappel de l'indemnité de 40
-              €. Ces pénalités s'appliquent aux clients professionnels : à activer si vous
-              travaillez surtout pour des entreprises.
-            </span>
-          </span>
-        </label>
-
-        <div className="border-t border-slate-100 pt-4">
-          <p className="text-sm font-semibold text-slate-900">Assurance décennale</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Obligatoire pour les métiers du bâtiment (loi n° 2014-344).
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Assureur" htmlFor="insuranceName">
-            <Input id="insuranceName" placeholder="AXA France" {...register('insuranceName')} />
-          </Field>
-          <Field label="N° de contrat" htmlFor="insuranceContract">
-            <Input
-              id="insuranceContract"
-              placeholder="N° 123456789"
-              {...register('insuranceContract')}
-            />
-          </Field>
-          <Field
-            label="Couverture géographique"
-            htmlFor="insuranceCoverage"
-            className="sm:col-span-2"
-          >
-            <Input
-              id="insuranceCoverage"
-              placeholder="France métropolitaine"
-              {...register('insuranceCoverage')}
-            />
-          </Field>
-        </div>
-
-        <div className="border-t border-slate-100 pt-4">
-          <p className="text-sm font-semibold text-slate-900">Médiation de la consommation</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Obligatoire pour les devis aux particuliers (art. L612-1 du code de la consommation).
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Médiateur" htmlFor="mediatorName">
-            <Input id="mediatorName" placeholder="CM2C" {...register('mediatorName')} />
-          </Field>
-          <Field
-            label="Site du médiateur"
-            htmlFor="mediatorUrl"
-            error={errors.mediatorUrl?.message}
-          >
-            <Input
-              id="mediatorUrl"
-              placeholder="https://cm2c.net"
-              invalid={!!errors.mediatorUrl}
-              {...register('mediatorUrl')}
-            />
-          </Field>
-        </div>
-
-        <div data-tour="company-payments" className="border-t border-slate-100 pt-4">
-          <p className="text-sm font-semibold text-slate-900">Paiement des factures</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Ces réglages s’appliquent aux nouvelles factures.
-            {canEditPayments
-              ? ' Confirmez votre mot de passe pour les modifier.'
-              : ' Seul le propriétaire peut les modifier.'}
-          </p>
-        </div>
-        <fieldset disabled={!canEditPayments} className="flex flex-col gap-4">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {PAYMENT_METHOD_OPTIONS.map((m) => (
-              <label
-                key={m.id}
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50"
-              >
-                <input
-                  type="checkbox"
-                  value={m.id}
-                  className="accent-brand-600 size-4 rounded"
-                  {...register('paymentMethods')}
-                />
-                <span className="text-sm text-slate-700">{m.label}</span>
-              </label>
-            ))}
-          </div>
-          {methods.includes('virement') && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="IBAN"
-                htmlFor="iban"
-                required
-                error={errors.iban?.message}
-                className="sm:col-span-2"
-              >
-                <Input
-                  id="iban"
-                  placeholder="FR76 3000 6000 0112 3456 7890 189"
-                  invalid={!!errors.iban}
-                  {...register('iban')}
-                />
-              </Field>
-              <Field label="BIC" htmlFor="bic" error={errors.bic?.message}>
-                <Input
-                  id="bic"
-                  placeholder="AGRIFRPP"
-                  invalid={!!errors.bic}
-                  {...register('bic')}
-                />
-              </Field>
-              <Field label="Titulaire du compte" htmlFor="bankHolder">
-                <Input id="bankHolder" {...register('bankHolder')} />
-              </Field>
-            </div>
-          )}
-          {methods.includes('cheque') && (
-            <Field
-              label="Ordre des chèques"
-              htmlFor="checkPayableTo"
-              hint="Par défaut : la raison sociale."
-            >
-              <Input id="checkPayableTo" {...register('checkPayableTo')} />
-            </Field>
-          )}
-          {methods.includes('lien') && (
-            <Field
-              label="Lien de paiement en ligne"
-              htmlFor="paymentLinkUrl"
-              required
-              error={errors.paymentLinkUrl?.message}
-              hint="Lien Stripe, SumUp, PayPal… Un bouton « Payer en ligne » est ajouté à l'e-mail."
-            >
-              <Input
-                id="paymentLinkUrl"
-                placeholder="https://buy.stripe.com/…"
-                invalid={!!errors.paymentLinkUrl}
-                {...register('paymentLinkUrl')}
-              />
-            </Field>
-          )}
-          <Field
-            label="Consignes de paiement"
-            htmlFor="paymentInstructions"
-            error={errors.paymentInstructions?.message}
-            hint="Facultatif. Ex. « Merci d'indiquer le numéro de facture en référence du virement. »"
-          >
-            <Input
-              id="paymentInstructions"
-              invalid={!!errors.paymentInstructions}
-              {...register('paymentInstructions')}
-            />
-          </Field>
-          {canEditPayments && (
-            <Field
-              label="Mot de passe pour modifier les paiements"
-              htmlFor="paymentPassword"
-              required
-            >
-              <Input
-                id="paymentPassword"
-                type="password"
-                autoComplete="current-password"
-                value={paymentPassword}
-                onChange={(event) => setPaymentPassword(event.target.value)}
-              />
-            </Field>
-          )}
+          <label className="flex items-center gap-3 text-sm sm:col-span-2">
+            <input type="checkbox" className="accent-brand-600 size-4" {...register('vatExempt')} />
+            Franchise en base de TVA (article 293 B du CGI)
+          </label>
         </fieldset>
-
+        <fieldset className="grid gap-4 sm:grid-cols-2">
+          <legend className="mb-3 text-sm font-semibold">Si la garantie décennale est obligatoire pour votre activité</legend>
+          <Field label="Nom et coordonnées de l’assureur" htmlFor="insuranceName" error={errors.insuranceName?.message}>
+            <Input id="insuranceName" {...register('insuranceName')} />
+          </Field>
+          <Field label="Couverture géographique" htmlFor="insuranceCoverage" error={errors.insuranceCoverage?.message}>
+            <Input id="insuranceCoverage" {...register('insuranceCoverage')} />
+          </Field>
+        </fieldset>
         <SaveRow saved={saved} saving={saving} />
       </form>
     </Card>

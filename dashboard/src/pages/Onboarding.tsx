@@ -522,11 +522,11 @@ function Setup({ storageKey, testMode }: { storageKey: string | null; testMode: 
                 </div>
                 <details className="group rounded-xl border border-slate-200 bg-white">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-5 py-3.5 text-sm font-semibold">
-                    SIRET et mentions légales{' '}
+                    SIREN ou SIRET et mentions légales{' '}
                     <ChevronDown className="size-4 text-slate-500 group-open:rotate-180" />
                   </summary>
                   <div className="grid gap-4 border-t border-slate-200 p-5 sm:grid-cols-2">
-                    <Field label="SIRET" htmlFor="siret" error={errors.siret?.message}>
+                    <Field label="SIREN ou SIRET" htmlFor="siret" error={errors.siret?.message}>
                       <Input
                         id="siret"
                         inputMode="numeric"

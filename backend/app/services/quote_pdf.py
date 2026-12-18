@@ -121,7 +121,8 @@ def _identity_lines(company: Company) -> list[str]:
     if contact_bits:
         lines.append(" · ".join(_esc(b) for b in contact_bits))
     if company.siret:
-        lines.append(f"SIRET : {_esc(company.siret)}")
+        label = "SIREN" if len("".join(company.siret.split())) == 9 else "SIRET"
+        lines.append(f"{label} : {_esc(company.siret)}")
     if company.rcs_rm:
         lines.append(_esc(company.rcs_rm))
     if company.ape_code:

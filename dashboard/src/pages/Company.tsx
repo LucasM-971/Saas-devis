@@ -1,5 +1,4 @@
 import { PageHeader } from '@/components/PageHeader';
-import { StripeConnectSettings } from '@/components/StripeConnectSettings';
 import { useAuth } from '@/hooks/useAuth';
 import { CompanySection } from '@/pages/Settings';
 
@@ -13,7 +12,6 @@ export default function Company() {
       <PageHeader title="Entreprise" subtitle={activeMembership?.company.name} />
       <div data-tour="company-form" className="flex flex-col gap-6">
         <CompanySection key={companyKey} />
-        <StripeConnectSettings key={`s-${companyKey}`} />
       </div>
     </div>
   );

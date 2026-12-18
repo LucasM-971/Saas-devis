@@ -1,10 +1,11 @@
+import { resetConsent } from '@/lib/consent';
 import { ArrowLeft } from '@/lib/icons';
 import { Logo } from '@/components/Logo';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 // Version des CGU : doit rester alignée sur TERMS_VERSION (backend/app/core/legal.py).
-export const TERMS_VERSION = '2026-12-02';
+export const TERMS_VERSION = '2026-12-18';
 
 // ⚠️ Les champs entre crochets [À COMPLÉTER] doivent être remplis avant la mise en ligne,
 // et l'ensemble des textes relu par un juriste.
@@ -31,18 +32,23 @@ export function MentionsLegales() {
   return (
     <LegalLayout title="Mentions légales">
       <h2>Éditeur du site</h2>
+      <p>Le site quottra.fr présente le service Quottra et donne accès à l'espace professionnel.</p>
       <ul>
-        <li>
-          Raison sociale : [À COMPLÉTER] — forme juridique : [À COMPLÉTER], capital de [À COMPLÉTER]
-          €
-        </li>
-        <li>Siège social : [À COMPLÉTER]</li>
-        <li>RCS : [ville] [n° SIREN À COMPLÉTER] — TVA intracommunautaire : [À COMPLÉTER]</li>
-        <li>Contact : [email À COMPLÉTER] — [téléphone À COMPLÉTER]</li>
+        <li>Éditeur (nom et prénom ou dénomination sociale) : [À COMPLÉTER]</li>
+        <li>Statut juridique : [À COMPLÉTER]. Capital social, le cas échéant : [À COMPLÉTER]</li>
+        <li>Adresse professionnelle ou siège social : [À COMPLÉTER]</li>
+        <li>SIREN : [À COMPLÉTER]. Ville du greffe du RCS, si applicable : [À COMPLÉTER]</li>
+        <li>Numéro de TVA intracommunautaire, si applicable : [À COMPLÉTER]</li>
+        <li>Contact : <a href="mailto:support@quottra.fr" className="underline">support@quottra.fr</a> — [téléphone À COMPLÉTER]</li>
         <li>Directeur de la publication : [nom À COMPLÉTER]</li>
       </ul>
       <h2>Hébergeur</h2>
-      <p>[Nom, adresse et téléphone de l'hébergeur À COMPLÉTER] (LCEN, art. 6-III).</p>
+      <p>
+        Quottra est hébergé sur un serveur privé virtuel (VPS) fourni par{' '}
+        <a href="https://www.ovhcloud.com/fr/terms-and-conditions/" className="underline">OVH SAS</a>,
+        2 rue Kellermann, 59100 Roubaix, France. Téléphone depuis la France : 1007.
+        Depuis l'étranger : <a href="tel:+33972101007" className="underline">+33 9 72 10 10 07</a>.
+      </p>
       <h2>Propriété intellectuelle</h2>
       <p>
         Les contenus du site (textes, logos, interfaces) sont la propriété de l'éditeur. Toute
@@ -66,11 +72,11 @@ export function Confidentialite() {
       <h2>1. Qui traite vos données ?</h2>
       <ul>
         <li>
-          <b>Professionnels inscrits sur Quottra</b> : l'éditeur ([À COMPLÉTER], voir les{' '}
+          <b>Professionnels inscrits sur Quottra</b> : l'éditeur identifié dans les{' '}
           <Link to="/mentions-legales" className="underline">
             mentions légales
           </Link>
-          ) est responsable du traitement de vos données de compte.
+          est responsable du traitement de vos données de compte.
         </li>
         <li>
           <b>Particuliers utilisant le chat d'un artisan</b> : l'artisan est responsable du
@@ -85,8 +91,12 @@ export function Confidentialite() {
         </li>
         <li>
           Chat : messages échangés, nom, prénom, email, téléphone, code postal, description des
-          travaux — établissement d'un devis à votre demande (mesures précontractuelles, art.
+          travaux et photos éventuellement jointes — établissement d'un devis à votre demande (mesures précontractuelles, art.
           6.1.b).
+        </li>
+        <li>
+          Abonnement : offre choisie, coordonnées de facturation et état des paiements pour
+          gérer le contrat. Les factures sont conservées au titre des obligations comptables.
         </li>
         <li>
           Journal de sécurité des actions sur le compte — intérêt légitime (sécurité, art. 6.1.f).
@@ -95,24 +105,36 @@ export function Confidentialite() {
       <p>Ne communiquez pas d'informations de santé ou d'autres données sensibles dans le chat.</p>
       <h2>3. Intelligence artificielle</h2>
       <p>
-        Le chat est un assistant automatisé (IA). Les messages sont transmis à un fournisseur de
-        modèle de langage pour générer les réponses. Le prix du devis est calculé par la grille
-        tarifaire de l'artisan, jamais par l'IA. Vos données ne servent pas à entraîner les modèles.
+        Lorsque le chat utilise un modèle d’IA, il lui transmet les messages nécessaires pour
+        comprendre votre demande et préparer une réponse. Les montants estimatifs sont calculés
+        à partir des tarifs du professionnel. Vérifiez avec lui les prestations et les prix proposés.
       </p>
       <h2>4. Destinataires et sous-traitants</h2>
       <ul>
-        <li>L'artisan auquel vous adressez votre demande.</li>
+        <li>Le professionnel reçoit votre demande et les coordonnées que vous lui communiquez.</li>
+        <li>OVH SAS héberge Quottra. Pays du serveur : [À COMPLÉTER].</li>
+        <li>Intelligence artificielle : Anthropic fournit Claude et traite les messages transmis pour générer les réponses. Des traitements peuvent avoir lieu hors de l'Espace économique européen, notamment aux États-Unis.</li>
+        <li>Resend assure l'envoi des emails de compte, devis et factures, ainsi que la réception des réponses par email. Ses traitements principaux et le stockage des données ont lieu aux États-Unis.</li>
         <li>
-          Fournisseur d'IA : [Anthropic PBC, États-Unis — À CONFIRMER], encadré par [Data Privacy
-          Framework / clauses contractuelles types À CONFIRMER].
+          Stripe traite les paiements en ligne des abonnements et, lorsque le professionnel
+          propose cette option, ceux des factures via Stripe Connect.
         </li>
-        <li>Hébergement : [À COMPLÉTER, pays].</li>
-        <li>Envoi d'emails : [À COMPLÉTER, pays].</li>
-        <li>
-          Suivi des erreurs : Sentry (Functional Software Inc., hébergement UE à Francfort), si
-          activé.
-        </li>
+        <li>Sentry reçoit les rapports techniques d'erreur lorsque ce suivi est activé. Les événements sont hébergés dans sa région européenne à Francfort, en Allemagne. Certains traitements annexes peuvent avoir lieu aux États-Unis.</li>
       </ul>
+      <p>
+        Stripe peut traiter les données dans plusieurs pays, dont les États-Unis, selon sa{' '}
+        <a href="https://stripe.com/fr/privacy" className="underline">politique de confidentialité</a>.
+        Les transferts hors de l'Espace économique européen sont encadrés par les mécanismes
+        décrits dans les documents des prestataires, notamment les clauses contractuelles types
+        de la Commission européenne et, lorsqu'il s'applique, le cadre de protection des données
+        UE–États-Unis. Vous pouvez consulter les garanties publiées par{' '}
+        <a href="https://www.anthropic.com/legal" className="underline">Anthropic</a>,{' '}
+        <a href="https://resend.com/legal/dpa" className="underline">Resend</a>,{' '}
+        <a href="https://stripe.com/fr/privacy" className="underline">Stripe</a> et{' '}
+        <a href="https://sentry.io/legal/dpa/" className="underline">Sentry</a>,
+        ou demander des précisions à{' '}
+        <a href="mailto:support@quottra.fr" className="underline">support@quottra.fr</a>.
+      </p>
       <h2>5. Durées de conservation</h2>
       <ul>
         <li>Conversation sans suite (ni demande ni devis) : 30 jours.</li>
@@ -124,19 +146,37 @@ export function Confidentialite() {
           Données.
         </li>
       </ul>
-      <p>Une purge automatique supprime chaque jour les données arrivées à échéance.</p>
+      <p>
+        Les factures doivent être conservées pendant dix ans à compter de la clôture de
+        l'exercice comptable concerné. Le professionnel reste responsable de cette conservation
+        et doit exporter ses documents avant de supprimer son compte. Cette obligation ne
+        constitue pas une garantie d'archivage des factures par Quottra après la suppression du compte.
+      </p>
+      <p>
+        Les sauvegardes techniques sont chiffrées et leur rotation est prévue quotidiennement.
+        Le délai de rotation configuré par défaut est de quatorze jours à compter de leur création.
+        [Délai effectivement appliqué sur le serveur de production À CONFIRMER.]
+      </p>
       <h2>6. Cookies</h2>
       <p>
-        Aucun cookie publicitaire ni de mesure d'audience. Le site stocke seulement dans votre
-        navigateur le jeton de connexion, nécessaire au fonctionnement du compte (exempté de
-        consentement, loi Informatique et Libertés art. 82).
+        Le navigateur conserve les informations nécessaires à votre connexion et mémorise
+        votre choix de suivi des erreurs pendant six mois. Avec votre accord, le site peut
+        transmettre des rapports techniques à Sentry depuis votre navigateur. Vous pouvez
+        modifier votre choix à tout moment.
+      </p>
+      <p>
+        <button type="button" className="underline" onClick={resetConsent}>
+          Gérer les cookies
+        </button>
       </p>
       <h2>7. Vos droits</h2>
       <p>
         Vous disposez des droits d'accès, de rectification, d'effacement, de limitation,
-        d'opposition et de portabilité. Particuliers : adressez-vous d'abord à l'artisan concerné ;
-        vous pouvez aussi nous écrire à [email À COMPLÉTER], nous transmettrons. Vous pouvez
-        introduire une réclamation auprès de la CNIL (www.cnil.fr).
+        d'opposition et de portabilité, selon les conditions prévues par le RGPD. Pour votre
+        compte professionnel, écrivez à <a href="mailto:support@quottra.fr" className="underline">support@quottra.fr</a>. Pour une demande de devis,
+        contactez le professionnel concerné ou écrivez-nous à cette même adresse pour que
+        nous lui transmettions votre demande. Vous pouvez déposer une réclamation auprès de la{' '}
+        <a href="https://www.cnil.fr/fr/plaintes" className="underline">CNIL</a>.
       </p>
     </LegalLayout>
   );
@@ -147,8 +187,12 @@ export function Cgu() {
     <LegalLayout title="Conditions générales d'utilisation et de vente">
       <h2>1. Objet</h2>
       <p>
-        Les présentes conditions régissent l'utilisation du service Quottra par des professionnels
-        (ci-après « le Client »). Le service n'est pas destiné aux consommateurs.
+        Les présentes conditions lient l'éditeur de Quottra, identifié dans les{' '}
+        <Link to="/mentions-legales" className="underline">mentions légales</Link>, et le
+        professionnel qui souscrit au service pour son activité (« le Client »). Quottra permet
+        au Client de recueillir des demandes via un assistant en ligne, de préparer des devis,
+        d'émettre des factures et de suivre les paiements. Le Client reste le cocontractant de
+        ses propres clients pour les prestations proposées.
       </p>
       <h2>2. Accès et compte</h2>
       <p>
@@ -158,7 +202,14 @@ export function Cgu() {
       </p>
       <h2>3. Prix et facturation</h2>
       <p>
-        Tarifs en euros hors taxes, indiqués sur la page Tarifs. Pénalités de retard : trois fois le
+        Les prix des abonnements sont indiqués en euros hors taxes dans la rubrique{' '}
+        <a href="/#tarifs" className="underline">Tarifs</a>. Selon la formule choisie, le Client
+        est facturé chaque mois ou chaque année. Pour un abonnement annuel, le prix mensuel
+        affiché est un équivalent. Stripe traite les paiements en ligne.
+      </p>
+      <p>
+        Échéance de paiement : [À COMPLÉTER]. Conditions d'escompte : [À COMPLÉTER].
+        Pénalités de retard : trois fois le
         taux d'intérêt légal ; indemnité forfaitaire pour frais de recouvrement : 40 € (C. com.
         L441-10).
       </p>
@@ -195,20 +246,22 @@ export function Cgu() {
       </p>
       <h2>6. Données personnelles — accord de sous-traitance</h2>
       <p>
-        Pour les données des clients finaux collectées via le chat, le Client est responsable du
+        Pour les données de ses prospects et clients traitées dans le chat, les devis et les
+        factures, le Client est responsable du
         traitement et Quottra sous-traitant. Quottra s'engage à : ne traiter les données que sur
-        instruction du Client ; garantir leur confidentialité et leur sécurité ; ne recourir qu'aux
+        instruction documentée du Client ; garantir leur confidentialité et leur sécurité ; ne recourir qu'aux
         sous-traitants listés dans la{' '}
         <Link to="/confidentialite" className="underline">
           politique de confidentialité
         </Link>{' '}
         et informer le Client de tout changement ; l'aider à répondre aux demandes d'exercice de
         droits ; lui notifier toute violation de données dans les meilleurs délais ; supprimer ou
-        restituer les données en fin de contrat (RGPD art. 28.3). [Accord de sous-traitance complet
-        À FAIRE RÉDIGER.]
+        restituer les données en fin de contrat (RGPD art. 28.3). [À COMPLÉTER : accord de sous-traitance détaillé,
+        notamment les mesures de sécurité, les audits et les modalités de restitution.]
       </p>
       <h2>7. Droit applicable</h2>
-      <p>Droit français. Tribunal compétent : [À COMPLÉTER].</p>
+      <p>Les présentes conditions sont soumises au droit français. En cas de litige, les
+        juridictions compétentes sont déterminées selon les règles de droit commun.</p>
     </LegalLayout>
   );
 }

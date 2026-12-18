@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -26,7 +27,10 @@ EMAIL_STATUSES = ("none", "sent", "failed")
 
 class Quote(IdMixin, TimestampMixin, Base):
     __tablename__ = "quotes"
-    __table_args__ = (UniqueConstraint("company_id", "reference", name="uq_quotes_reference"),)
+    __table_args__ = (
+        UniqueConstraint("company_id", "reference", name="uq_quotes_reference"),
+        Index("ix_quotes_reminders", "status", "sent_at"),
+    )
 
     company_id: Mapped[int] = fk_column("companies.id", nullable=False, ondelete="CASCADE")
     conversation_id: Mapped[int | None] = fk_column(
@@ -128,6 +132,10 @@ class QuoteInbox(Base):
 
 class QuoteReply(IdMixin, Base):
     __tablename__ = "quote_replies"
+    __table_args__ = (
+        Index("ix_quote_thread", "quote_id", "received_at"),
+        Index("ix_reply_notifications", "quote_id", "kind", "id"),
+    )
     quote_id: Mapped[int] = fk_column("quotes.id", nullable=False, ondelete="CASCADE")
     kind: Mapped[str] = mapped_column(String(12), default="client", server_default="client")
     message_id: Mapped[str | None] = mapped_column(String(500))
