@@ -15,7 +15,7 @@ pydantic-settings>=2.6
 email-validator>=2.0
 
 # Sécurité (auth)
-bcrypt>=4.0
+bcrypt>=5.1.0
 argon2-cffi>=25.1
 PyJWT>=2.10
 
