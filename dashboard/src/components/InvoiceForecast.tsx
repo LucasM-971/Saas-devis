@@ -104,7 +104,7 @@ export function InvoiceForecast({ invoices, quotes, pending, ready }: Props) {
                 key={id}
                 aria-pressed={period === id}
                 onClick={() => setPeriod(id)}
-                className={`min-h-9 flex-1 cursor-pointer rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors ${period === id ? 'text-brand-700 bg-white shadow-sm' : 'hover:text-brand-700 text-slate-600'}`}
+                className={`min-h-9 flex-1 cursor-pointer rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors ${period === id ? 'text-slate-900 bg-white shadow-sm' : 'hover:text-slate-900 text-slate-600'}`}
               >
                 {text}
               </button>

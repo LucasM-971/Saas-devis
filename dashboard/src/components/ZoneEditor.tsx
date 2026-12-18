@@ -195,7 +195,7 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
               key={value}
               aria-pressed={level === value}
               onClick={() => setLevel(value)}
-              className={`min-h-9 cursor-pointer rounded-md px-2 font-medium transition-colors sm:px-3 ${level === value ? 'text-brand-700 bg-white shadow-sm' : 'hover:text-brand-700 text-slate-600'}`}
+              className={`min-h-9 cursor-pointer rounded-md px-2 font-medium transition-colors sm:px-3 ${level === value ? 'text-slate-900 bg-white shadow-sm' : 'hover:text-slate-900 text-slate-600'}`}
             >
               {label}
             </button>

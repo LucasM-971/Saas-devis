@@ -189,7 +189,7 @@ export default function Dashboard() {
                     setFilter(item);
                     setLimit(5);
                   }}
-                  className="hover:text-brand-700 aria-pressed:text-brand-700 min-h-9 flex-1 cursor-pointer rounded-md px-3 text-xs font-medium whitespace-nowrap text-slate-600 aria-pressed:bg-white aria-pressed:shadow-sm"
+                  className="hover:text-slate-900 aria-pressed:text-slate-900 min-h-9 flex-1 cursor-pointer rounded-md px-3 text-xs font-medium whitespace-nowrap text-slate-600 aria-pressed:bg-white aria-pressed:shadow-sm"
                 >
                   {item}
                 </button>
@@ -336,7 +336,7 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setLimit(limit + 10)}
-                  className="text-brand-700 hover:bg-brand-50 w-full cursor-pointer border-t border-slate-100 p-3 text-sm font-medium"
+                  className="w-full cursor-pointer border-t text-slate-900 hover:bg-slate-50 border-slate-100 p-3 text-sm font-medium"
                 >
                   Voir plus de devis ({limit} sur {results.length})
                 </button>

@@ -277,7 +277,7 @@ export function DocumentStats({
                 className={cn(
                   'min-h-9 rounded-lg px-1 text-xs font-medium sm:px-3 sm:text-sm',
                   period === id
-                    ? 'text-brand-700 bg-white shadow-sm'
+                    ? 'text-slate-900 bg-white shadow-sm'
                     : 'hover:text-brand-600 text-slate-600',
                 )}
               >

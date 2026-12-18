@@ -526,7 +526,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
         ))}
         {hasThread && (
           <button type="button" aria-pressed={tab === 'replies'} onClick={() => setTab('replies')}
-            className="min-h-9 flex-1 rounded-md py-1 text-sm font-medium text-brand-700 hover:text-brand-800 aria-pressed:bg-white aria-pressed:shadow-sm">
+            className="min-h-9 flex-1 rounded-md py-1 text-sm font-medium text-slate-600 hover:text-slate-900 aria-pressed:text-slate-900 aria-pressed:bg-white aria-pressed:shadow-sm">
             Échanges{quote?.emailReplyCount ? ` (${quote.emailReplyCount})` : ''}
           </button>
         )}
