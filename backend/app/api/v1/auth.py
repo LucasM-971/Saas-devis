@@ -496,7 +496,7 @@ class ForgotPasswordIn(BaseModel):
 
 class ResetPasswordIn(BaseModel):
     token: str = Field(max_length=64)
-    # Même règle qu'à l'inscription (15 caractères dont un spécial).
+    # Même règle qu'à l'inscription (8 caractères dont un spécial).
     password: NewPassword
 
 

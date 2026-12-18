@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const emailSchema = z.string().min(1, 'Email requis').email('Email invalide');
 export const passwordSchema = z
   .string()
-  .refine((p) => Array.from(p).length >= 15, 'Au moins 15 caractères')
+  .refine((p) => Array.from(p).length >= 8, 'Au moins 8 caractères')
   .regex(/[^\p{L}\p{N}\s]/u, 'Au moins un caractère spécial (!, ?, @, #…)');
 
 export const loginSchema = z.object({

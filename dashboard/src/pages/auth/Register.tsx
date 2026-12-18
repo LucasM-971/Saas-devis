@@ -96,7 +96,7 @@ export default function Register() {
           <PasswordInput
             id="password"
             autoComplete="new-password"
-            placeholder="15 caractères min., dont 1 spécial"
+            placeholder="8 caractères min., dont 1 spécial"
             invalid={!!errors.password}
             {...register('password')}
           />

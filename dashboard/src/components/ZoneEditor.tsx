@@ -28,7 +28,14 @@ export type ZoneActions = {
   empty: boolean;
 };
 
-export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNode }) {
+export function ZoneEditor({
+  actions,
+  dryRun = false,
+}: {
+  actions?: (a: ZoneActions) => ReactNode;
+  // Vrai en mode test : la zone n'est pas envoyée au serveur.
+  dryRun?: boolean;
+}) {
   const { data: apiZones, loading, error, refetch } = useApi<Zone[]>('/api/v1/zones');
   const [places, setPlaces] = useState<Place[]>([]);
   const [level, setLevel] = useState<Granularity>('departement');
@@ -57,6 +64,11 @@ export function ZoneEditor({ actions }: { actions?: (a: ZoneActions) => ReactNod
   };
 
   const save = async (): Promise<boolean> => {
+    if (dryRun) {
+      setDirty(false);
+      setSaved(true);
+      return true;
+    }
     setSaving(true);
     try {
       await api.put(
