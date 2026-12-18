@@ -513,7 +513,7 @@ def parse_scanned_pdf(content: bytes) -> Draft:
     """Analyse visuelle d'un PDF image, disponible avec le fournisseur Anthropic."""
     from app.config import settings
     if settings.llm_provider != "anthropic" or not settings.anthropic_api_key:
-        raise UnsupportedFile("Ce PDF scanné nécessite l'analyse visuelle IA (fournisseur Anthropic configuré).")
+        raise UnsupportedFile("Ce PDF scanné nécessite l'analyse visuelle IA, indisponible pour le moment.")
     draft = _llm_parse("", pdf=content)
     if draft is None:
         raise UnsupportedFile("Le scan n'a pas pu être analysé. Essayez un PDF plus net.")

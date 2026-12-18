@@ -8,7 +8,6 @@ import {
   Lock,
   Plus,
   UserRound,
-  CircleHelp,
   LogOut,
   Menu,
 } from '@/lib/icons';
@@ -26,9 +25,9 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-type Props = { menuOpen?: boolean; onMenuToggle: () => void; onStartTour: () => void };
+type Props = { menuOpen?: boolean; onMenuToggle: () => void };
 
-export function Topbar({ menuOpen, onMenuToggle, onStartTour }: Props) {
+export function Topbar({ menuOpen, onMenuToggle }: Props) {
   const { user, memberships, activeMembership, switchCompany, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,7 +48,7 @@ export function Topbar({ menuOpen, onMenuToggle, onStartTour }: Props) {
   const canAddCompany = memberships.some((m) => m.role === 'owner' && m.company.plan === 'pro');
 
   return (
-    <header className="bg-surface flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 px-3 select-none sm:h-16 sm:gap-3 sm:px-6 xl:px-8">
+    <header className="bg-chrome flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 px-3 select-none sm:h-16 sm:gap-3 sm:px-6 xl:px-8">
       {/* Hamburger — visible uniquement sur mobile */}
       <button
         type="button"
@@ -131,18 +130,6 @@ export function Topbar({ menuOpen, onMenuToggle, onStartTour }: Props) {
             canWrite={activeMembership.role !== 'viewer'}
           />
         )}
-        {/* Bouton texte sur sm+, icône seule sur xs */}
-        <button
-          type="button"
-          data-tour="help"
-          onClick={onStartTour}
-          className="flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-          aria-label="Visite guidée"
-          title="Visite guidée"
-        >
-          <CircleHelp className="size-[18px]" />
-          <span className="hidden lg:inline">Visite guidée</span>
-        </button>
         {showCreate && (
           <Button
             data-tour="new-quote"

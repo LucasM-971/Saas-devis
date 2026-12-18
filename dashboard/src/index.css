@@ -4,27 +4,50 @@
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* Surfaces neutres */
-  --color-canvas: #f5f7fa;
-  --color-surface: #ffffff;
+  /* Graisses : Inter paraissait trop fine (surtout sur écran lumineux), on épaissit d'un cran. */
+  --font-weight-normal: 450;
+  --font-weight-medium: 550;
+  --font-weight-semibold: 630;
+  --font-weight-bold: 720;
 
-  /* Accent de marque (bleu encre) */
-  --color-brand-50: #eff4fb;
-  --color-brand-100: #e0eaf7;
-  --color-brand-200: #c3d6ee;
-  --color-brand-300: #99b7df;
-  --color-brand-400: #648fca;
-  --color-brand-500: #3e6eaf;
-  --color-brand-600: #28548f;
-  --color-brand-700: #214575;
-  --color-brand-800: #203b61;
-  --color-brand-900: #1e324f;
+  /* Palette « Ardoise douce » — pensée pour de longues journées sur le dashboard :
+     aucun blanc pur, fond gris perle légèrement chaud, texte anthracite plutôt que noir,
+     bleu de marque désaturé. Les bordures restent lisibles à luminosité maximale. */
+  --color-canvas: #eceef0;
+  --color-surface: #ffffff;
+  /* Habillage (menu latéral, barre du haut) : gris moyen, encadre le contenu. */
+  --color-chrome: #ffffff;
+
+  /* Gris adoucis (légère chaleur, contraste texte ≥ 4.5:1 sur la surface). */
+  --color-slate-50: #eef0f2;
+  --color-slate-100: #e4e7ea;
+  --color-slate-200: #d2d6dc;
+  --color-slate-300: #b8bec7;
+  --color-slate-400: #868e9a;
+  --color-slate-500: #5f6773;
+  --color-slate-600: #4a525e;
+  --color-slate-700: #3a414c;
+  --color-slate-800: #2c323b;
+  --color-slate-900: #232830;
+  --color-slate-950: #1a1e24;
+
+  /* Accent de marque : bleu encre désaturé, moins vif à l'œil. */
+  --color-brand-50: #e6e9ee;
+  --color-brand-100: #d8dde5;
+  --color-brand-200: #c0c8d4;
+  --color-brand-300: #a1adbf;
+  --color-brand-400: #7b8aa1;
+  --color-brand-500: #5a6b84;
+  --color-brand-600: #44566f;
+  --color-brand-700: #37475c;
+  --color-brand-800: #2b4059;
+  --color-brand-900: #25364b;
 
   /* Erreur et actions destructives (DESIGN.md : danger) */
-  --color-danger: #e11d48;
-  --color-danger-deep: #be123c;
-  --color-danger-wash: #fff1f2;
-  --color-danger-line: #fecdd3;
+  --color-danger: #c2414f;
+  --color-danger-deep: #a3343f;
+  --color-danger-wash: #f6e9ea;
+  --color-danger-line: #e5c3c7;
 
   /* Ombres douces, peu contrastées */
   --shadow-card: 0 1px 1px 0 rgb(15 23 42 / 0.03);
@@ -39,6 +62,12 @@
 }
 
 @layer base {
+  /* Edge/IE ajoutent leur propre œil sur les champs mot de passe : on garde le nôtre seul. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   html,
   body,
   #root {
@@ -71,6 +100,7 @@
     background-color: var(--color-canvas);
     color: var(--color-slate-900);
     font-family: var(--font-sans);
+    font-weight: var(--font-weight-normal);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }

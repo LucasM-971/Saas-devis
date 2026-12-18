@@ -97,7 +97,7 @@ def _plan_feature_labels(plan: str) -> list[str]:
     if plan != "gratuit":
         labels.append("Factures et relances automatiques")
     if flags.get("internal_assistant"):
-        labels.append("Assistant interne avec Claude Haiku 5.5")
+        labels.append("Assistant IA interne")
     if flags.get("white_label"):
         labels.append("Widget sans la mention Quottra")
     if flags.get("quote_customization"):
