@@ -29,6 +29,8 @@ type ApiCompany = {
   apeCode?: string | null;
   vatNumber?: string | null;
   vatExempt?: boolean | null;
+  invoiceReminders?: boolean;
+  reminderPenalties?: boolean;
   insuranceName?: string | null;
   insuranceContract?: string | null;
   insuranceCoverage?: string | null;
@@ -77,6 +79,8 @@ function toCompany(c: ApiCompany): Company {
     apeCode: c.apeCode ?? undefined,
     vatNumber: c.vatNumber ?? undefined,
     vatExempt: c.vatExempt ?? false,
+    invoiceReminders: c.invoiceReminders ?? false,
+    reminderPenalties: c.reminderPenalties ?? false,
     insuranceName: c.insuranceName ?? undefined,
     insuranceContract: c.insuranceContract ?? undefined,
     insuranceCoverage: c.insuranceCoverage ?? undefined,
