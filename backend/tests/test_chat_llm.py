@@ -8,13 +8,13 @@ from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
 from app.config import settings
-from app.database import Base, get_db
+from app.database import get_db
 from app.llm import client as llm
 from app.llm.prompts import build_system_prompt
 from app.llm.schemas import BlocItem, ChatResponse, HistoryMessage, QAItem
 from app.main import app
 from app.models import Company, WidgetSettings
-from tests.conftest import signup, drop_test_tables, make_test_engine
+from tests.conftest import prepare_test_tables, signup, reset_test_tables, make_test_engine
 
 
 QAS = [QAItem(question="Le devis est-il gratuit ?", answer="Oui, c'est gratuit.")]
@@ -35,7 +35,7 @@ def env():
     except Exception:
         pytest.skip("MySQL de test indisponible")
 
-    Base.metadata.create_all(engine)
+    prepare_test_tables(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
     def override_get_db():
@@ -48,7 +48,7 @@ def env():
     app.dependency_overrides[get_db] = override_get_db
     yield TestingSession, TestClient(app)
     app.dependency_overrides.clear()
-    drop_test_tables(engine)
+    reset_test_tables(engine)
 
 
 # Entreprise active avec sa base de connaissances persistée dans WidgetSettings.

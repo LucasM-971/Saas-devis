@@ -77,12 +77,37 @@ def make_test_engine():
     return engine
 
 
-# Les sessions ouvertes par un test (même en échec) tiennent des verrous de
-# métadonnées : on les ferme toutes avant de supprimer les tables.
-def drop_test_tables(engine) -> None:
+# Le schéma est créé une seule fois pour toute la suite, puis vidé entre les tests :
+# recréer toutes les tables à chaque test dominait la durée de la suite.
+_schema_ready = False
+
+
+def prepare_test_tables(engine) -> None:
+    global _schema_ready
+    if not _schema_ready:
+        # Repart d'une base propre (un run interrompu peut avoir laissé des lignes).
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+        _schema_ready = True
+
+
+def forget_test_tables() -> None:
+    """À appeler après avoir supprimé les tables à la main (test des migrations)."""
+    global _schema_ready
+    _schema_ready = False
+
+
+# Les sessions ouvertes par un test (même en échec) tiennent des verrous :
+# on les ferme toutes avant de vider les tables.
+def reset_test_tables(engine) -> None:
     close_all_sessions()
     engine.dispose()
-    Base.metadata.drop_all(engine)
+    if _schema_ready:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS = 0")
+            for table in Base.metadata.sorted_tables:
+                conn.exec_driver_sql(f"DELETE FROM `{table.name}`")
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS = 1")
     engine.dispose()
 
 
@@ -91,11 +116,11 @@ def db_sessionmaker(monkeypatch):
     engine = make_test_engine()
     engine.connect().close()
 
-    Base.metadata.create_all(engine)
+    prepare_test_tables(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     monkeypatch.setattr("app.database.LimitSession", TestingSession)
     yield TestingSession
-    drop_test_tables(engine)
+    reset_test_tables(engine)
 
 
 @pytest.fixture
