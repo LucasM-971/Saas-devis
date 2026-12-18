@@ -6,11 +6,12 @@ from sqlalchemy import inspect
 import app.models  # noqa: F401  (enregistre les modèles dans Base.metadata)
 from alembic import command
 from app.database import Base
-from tests.conftest import TEST_URL, make_test_engine
+from tests.conftest import TEST_URL, forget_test_tables, make_test_engine
 
 
 def test_migrations_depuis_base_vide(monkeypatch):
     engine = make_test_engine()
+    forget_test_tables()
     # Base réellement vide : ni tables applicatives, ni pointeur alembic.
     Base.metadata.drop_all(engine)
     with engine.begin() as conn:
@@ -43,7 +44,7 @@ def test_migrations_depuis_base_vide(monkeypatch):
                 f"manquantes {model_cols - migrated_cols}, en trop {migrated_cols - model_cols}"
             )
     finally:
-        # Rend la base aux autres tests (leurs fixtures font create_all/drop_all).
+        # Base vide : le test suivant recrée le schéma.
         with engine.begin() as conn:
             conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
         Base.metadata.drop_all(engine)
