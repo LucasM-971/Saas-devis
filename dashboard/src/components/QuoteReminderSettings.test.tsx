@@ -25,9 +25,9 @@ it('prévisualise, valide et enregistre la séquence de relances sur demande', a
   fireEvent.change(delay, { target: { value: '3' } });
   expect(screen.getByRole('alert').textContent).toContain('supérieur');
   fireEvent.change(delay, { target: { value: '8' } });
-  fireEvent.change(screen.getAllByLabelText('Objet')[1], { target: { value: '{inconnu}' } });
+  fireEvent.change(screen.getByLabelText('Objet'), { target: { value: '{inconnu}' } });
   expect(screen.getByRole('alert').textContent).toContain('variables');
-  fireEvent.change(screen.getAllByLabelText('Objet')[1], { target: { value: 'Votre projet' } });
+  fireEvent.change(screen.getByLabelText('Objet'), { target: { value: 'Votre projet' } });
   expect(api.patch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Enregistrer'));
   await waitFor(() =>
