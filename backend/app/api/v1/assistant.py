@@ -248,7 +248,7 @@ def ask(body: Question, db: DbSession, membership: ActiveMembership):
         filters = local(body.message, previous, context.get("rows"))
     except ValueError:
         filters = Filters(status="unsupported")
-    with llm_capacity(db, membership.company_id):
+    with llm_capacity(db, membership.company_id, "Assistant · analyse"):
         assistant_quota.consume(membership.company_id)
         try:
             plan = assistant_ai.interpret(masked, history)
@@ -281,7 +281,7 @@ def ask(body: Question, db: DbSession, membership: ActiveMembership):
         and not result.pop("clarification", False)
     ):
         try:
-            with llm_capacity(db, membership.company_id):
+            with llm_capacity(db, membership.company_id, "Assistant · rédaction"):
                 answer = assistant_ai.compose(
                     masked,
                     history,

@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     demo_account_email: str = "demo@quotra.com"
     # Identifiants internes des comptes provisionnés pour la console plateforme.
     superadmin_user_ids: str = ""
+    local_dev_admin_id: int = 0
+    local_stripe_cli_secret: str = ""
     # Limitation de débit des endpoints publics / auth (désactivable en local).
     rate_limit_enabled: bool = True
     rate_limit_storage: str = "memory"

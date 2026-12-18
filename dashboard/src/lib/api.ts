@@ -63,6 +63,7 @@ const MESSAGES: Record<number, string> = {
   10018: 'Impossible d’envoyer le code pour le moment. Réessayez dans quelques minutes.',
   10019: 'L’activation est indisponible pour ce compte.',
   10020: 'Confirmez votre mot de passe pour modifier les moyens de paiement.',
+  12429: 'Plafond mensuel IA atteint pour cette entreprise. Les appels reprendront le mois prochain ou après modification du plafond.',
   31429: 'Limite de messages atteinte. Consultez le compteur de l’assistant pour la prochaine disponibilité.',
   10429: 'Trop de tentatives. Réessayez dans quelques minutes.',
   11001: 'Aucune entreprise active. Sélectionnez ou créez une entreprise.',

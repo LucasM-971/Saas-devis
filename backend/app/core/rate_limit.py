@@ -5,7 +5,7 @@ import math
 import threading
 import time
 from collections import defaultdict, deque
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy import func, select
@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.limits_store import reserve
+from app.services.ai_limits import enforce, enforced_policy
+from app.services.ai_meter import meter
 
 # Au-delà, purge des clés expirées
 _MAX_TRACKED_KEYS = 10_000
@@ -142,19 +144,22 @@ def _mysql_slot(connection: Connection, scope: str, capacity: int):
 
 
 @contextmanager
-def llm_capacity(db: Session, company_id: int):
+def llm_capacity(db: Session, company_id: int, feature: str = "Autre"):
     """Encadre l'appel fournisseur. Ne pas terminer la transaction dans ce bloc."""
-    if not settings.rate_limit_enabled or not _shared():
+    with ExitStack() as stack:
+        if settings.rate_limit_enabled and _shared():
+            connection = db.connection()
+            stack.enter_context(_mysql_slot(connection, f"company:{company_id}", settings.llm_max_concurrent_per_company))
+            stack.enter_context(_mysql_slot(connection, "global", settings.llm_max_concurrent_global))
+        policy = enforced_policy(company_id)
+        if policy:
+            # Empêche deux appels simultanés de franchir ensemble le plafond.
+            # La mesure est validée séparément avant libération du verrou.
+            stack.enter_context(_mysql_slot(db.connection(), f"monthly:{company_id}", 1))
+            enforce(company_id,policy)
         check_llm_budget(company_id)
-        yield
-        return
-    connection = db.connection()
-    with (
-        _mysql_slot(connection, f"company:{company_id}", settings.llm_max_concurrent_per_company),
-        _mysql_slot(connection, "global", settings.llm_max_concurrent_global),
-    ):
-        check_llm_budget(company_id)
-        yield
+        with meter(company_id, feature):
+            yield
 
 
 # Plafond quotidien partagé, réservé après obtention des places disponibles.

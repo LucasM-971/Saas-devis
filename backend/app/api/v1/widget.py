@@ -84,7 +84,7 @@ def preview_message(
     check_rate_limit(PREVIEW_LIMITER, f"user:{membership.user_id}")
     company = db.get(Company, membership.company_id)
     try:
-        with llm_capacity(db, membership.company_id):
+        with llm_capacity(db, membership.company_id, "Aperçu widget"):
             return llm.generate_reply(
                 message=minimize_text(payload.message),
                 company_name=company.name if company else "votre entreprise",

@@ -96,7 +96,7 @@ services:
       SERVICE_ROLE: relances
       EMAIL_MODE: smtp
     entrypoint:
-      ['/bin/sh', '-c', 'while true; do python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.factures_recurrentes || echo "recurrentes KO"; python -m scripts.relancer_factures || echo "relances KO"; python -m scripts.relancer_devis || echo "relances devis KO"; sleep 86400; done']
+      ['/bin/sh', '-c', 'while true; do python -m scripts.platform_costs || echo "coûts KO"; python -m scripts.purge_donnees || echo "purge KO"; python -m scripts.factures_recurrentes || echo "recurrentes KO"; python -m scripts.relancer_factures || echo "relances KO"; python -m scripts.relancer_devis || echo "relances devis KO"; sleep 86400; done']
     depends_on:
       backend:
         condition: service_healthy

@@ -7,6 +7,7 @@ import httpx
 from anthropic import Anthropic, APIError
 
 from app.config import settings
+from app.services.ai_meter import record
 from app.llm.prompts import MAX_BUTTONS, build_system_prompt
 from app.llm.schemas import BlocItem, ChatResponse, HistoryMessage, QAItem, TarifM2Item
 
@@ -115,6 +116,7 @@ def haiku_structured(
     except APIError as exc:
         raise LLMUnavailable(str(exc)) from exc
 
+    record("anthropic", getattr(response, "model", None) or MODEL, getattr(response, "usage", None))
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:
         return json.loads(text)
@@ -153,7 +155,9 @@ def _gemini_call(*, system: str, messages: list[dict], schema: dict) -> dict:
             timeout=TIMEOUT_SECONDS,
         )
         resp.raise_for_status()
-        parts = resp.json()["candidates"][0]["content"]["parts"]
+        data = resp.json()
+        record("gemini", data.get("modelVersion") or settings.gemini_model, data.get("usageMetadata"))
+        parts = data["candidates"][0]["content"]["parts"]
     except httpx.HTTPStatusError as exc:
         raise LLMUnavailable(f"Gemini HTTP {exc.response.status_code}") from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
@@ -191,7 +195,9 @@ def _mistral_call(*, system: str, messages: list[dict], schema: dict) -> dict:
             timeout=TIMEOUT_SECONDS,
         )
         resp.raise_for_status()
-        text = resp.json()["choices"][0]["message"]["content"]
+        data = resp.json()
+        record("mistral", data.get("model") or settings.mistral_model, data.get("usage"))
+        text = data["choices"][0]["message"]["content"]
     except httpx.HTTPStatusError as exc:
         raise LLMUnavailable(f"Mistral HTTP {exc.response.status_code}") from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
@@ -225,7 +231,9 @@ def _ollama_call(*, system: str, messages: list[dict], schema: dict) -> dict:
             timeout=OLLAMA_TIMEOUT_SECONDS,
         )
         resp.raise_for_status()
-        text = resp.json()["message"]["content"]
+        data = resp.json()
+        record("ollama", data.get("model") or settings.ollama_model, data)
+        text = data["message"]["content"]
     except httpx.HTTPStatusError as exc:
         raise LLMUnavailable(f"Ollama HTTP {exc.response.status_code}") from exc
     except httpx.ConnectError as exc:
