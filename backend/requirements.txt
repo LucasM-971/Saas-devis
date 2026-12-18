@@ -4,7 +4,7 @@ uvicorn[standard]>=0.32
 python-multipart>=0.0.12
 
 # Base de données (MySQL)
-sqlalchemy>=2.0
+sqlalchemy>=2.1.10
 pymysql>=1.2.4
 cryptography>=51.0.1          # auth PyMySQL (caching_sha2_password)
 alembic>=1.14
