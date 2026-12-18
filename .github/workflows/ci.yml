@@ -186,7 +186,7 @@ jobs:
           python -m alembic upgrade head
           python -m alembic downgrade -1
           python -m alembic upgrade head
-          # Base rendue vide pour les tests (leurs fixtures font create_all/drop_all).
+          # Base rendue vide : les tests créent le schéma une fois au démarrage.
           python - <<'PY'
           import os
           from sqlalchemy import create_engine, text

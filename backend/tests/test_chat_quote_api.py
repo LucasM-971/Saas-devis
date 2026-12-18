@@ -7,12 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
-from app.database import Base, get_db
+from app.database import get_db
 from app.llm import extractor
 from app.llm.schemas import ExtractedCustomer, ExtractedLineItem, ExtractionResult
 from app.main import app
 from app.models import Company, Lead, PriceItem, Quote, Service, ServiceZone
-from tests.conftest import drop_test_tables, make_test_engine
+from tests.conftest import prepare_test_tables, reset_test_tables, make_test_engine
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def env():
     except Exception:
         pytest.skip("MySQL de test indisponible")
 
-    Base.metadata.create_all(engine)
+    prepare_test_tables(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
     def override_get_db():
@@ -36,7 +36,7 @@ def env():
     app.dependency_overrides[get_db] = override_get_db
     yield TestingSession, TestClient(app)
     app.dependency_overrides.clear()
-    drop_test_tables(engine)
+    reset_test_tables(engine)
 
 
 def _seed(TestingSession):
