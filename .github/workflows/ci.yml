@@ -3,8 +3,11 @@ name: CI
 on:
   push:
     branches: [main, dev, staging, prod]
+    paths-ignore: ['**.md', 'docs/**', '*.jpg', '*.png']
   pull_request:
     branches: [main, dev, staging, prod]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**.md', 'docs/**', '*.jpg', '*.png']
   workflow_dispatch:
 
 permissions:
@@ -15,8 +18,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Détecte les dossiers modifiés pour ne lancer que les jobs utiles (économie de minutes).
+  # Un job sauté compte comme réussi pour les checks requis et pour la promotion prod.
+  changes:
+    name: Dossiers modifiés
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      dashboard: ${{ steps.diff.outputs.dashboard }}
+      widget: ${{ steps.diff.outputs.widget }}
+      backend: ${{ steps.diff.outputs.backend }}
+      config: ${{ steps.diff.outputs.config }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          all() { printf '%s=true\n' dashboard widget backend config >> "$GITHUB_OUTPUT"; exit 0; }
+          # Lancement manuel, nouvelle branche ou base introuvable : tout vérifier.
+          [[ "$EVENT" == workflow_dispatch || -z "$BASE" || "$BASE" =~ ^0+$ ]] && all
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || all
+          files=$(git diff --name-only "$BASE" HEAD)
+          printf '%s\n' "$files"
+          # Le workflow CI lui-même a changé : tout vérifier.
+          grep -qx '.github/workflows/ci.yml' <<< "$files" && all
+          has() { grep -qE "$1" <<< "$files" && echo true || echo false; }
+          {
+            echo "dashboard=$(has '^dashboard/')"
+            echo "widget=$(has '^widget/')"
+            echo "backend=$(has '^backend/')"
+            echo "config=$(has '^(\.github/|docker-compose[^/]*\.yml$|Caddyfile$)')"
+          } | tee -a "$GITHUB_OUTPUT"
+
   dashboard:
     name: Dashboard (lint · types · tests · build · audit)
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -48,6 +92,8 @@ jobs:
 
   widget:
     name: Widget (syntaxe JS · marque blanche)
+    needs: changes
+    if: needs.changes.outputs.widget == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -68,6 +114,8 @@ jobs:
 
   backend:
     name: Backend (lint · tests · audit)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -159,6 +207,8 @@ jobs:
 
   docker:
     name: Image Docker backend (build · démarrage)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -213,6 +263,8 @@ jobs:
 
   config:
     name: Workflows & Compose (validation)
+    needs: changes
+    if: needs.changes.outputs.config == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
