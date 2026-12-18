@@ -18,7 +18,7 @@ export function PasswordInput({ className, ...props }: ComponentProps<typeof Inp
         aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
         aria-controls={props.id}
         onClick={() => setVisible((v) => !v)}
-        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-slate-500 hover:text-brand-600"
+        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-slate-500 hover:text-slate-900"
       >
         <Icon className="size-[18px]" aria-hidden="true" />
       </button>

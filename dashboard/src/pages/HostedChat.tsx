@@ -76,7 +76,7 @@ export default function HostedChat() {
 
   if (state.status === 'loading') {
     return (
-      <div className="grid min-h-dvh place-items-center bg-canvas text-brand-600">
+      <div className="grid min-h-dvh place-items-center bg-canvas text-slate-900">
         <Loader2 role="status" aria-label="Chargement de l’assistant" className="size-6 animate-spin" />
       </div>
     );

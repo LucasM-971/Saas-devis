@@ -731,7 +731,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
             ] as const).map(([id, label, Icon]) => (
               <button
                 key={id} type="button" onClick={() => setTab(id)}
-                className={cn('flex flex-col items-center gap-1 rounded-lg py-2.5 text-[10px] font-medium transition-colors', tab === id ? 'bg-brand-50 text-brand-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700')}
+                className={cn('flex flex-col items-center gap-1 rounded-lg py-2.5 text-[10px] font-medium transition-colors', tab === id ? 'bg-brand-50 text-slate-900' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700')}
               >
                 <Icon className="size-5" />
                 {label}
@@ -848,7 +848,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
                         onClick={(e) => setSel(e.shiftKey || e.metaKey ? (on ? sel.filter((s) => s !== el.id) : [...sel, el.id]) : [el.id])}
                         className={cn(
                           'group flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1.5 text-[11px] transition-colors',
-                          on ? 'bg-brand-50 font-semibold text-brand-700 ring-1 ring-brand-300' : 'text-slate-600 hover:bg-slate-100',
+                          on ? 'bg-brand-50 font-semibold text-slate-900 ring-1 ring-brand-300' : 'text-slate-600 hover:bg-slate-100',
                           !el.visible && 'opacity-40',
                           dragLayer === el.id && 'opacity-30',
                         )}
@@ -1390,7 +1390,7 @@ function ToolBtn({ title, onClick, active, disabled, children }: { title: string
   return (
     <button
       type="button" title={title} aria-label={title} onClick={onClick} disabled={disabled}
-      className={cn('grid size-8 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent', active && 'bg-brand-50 text-brand-700')}
+      className={cn('grid size-8 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent', active && 'bg-brand-50 text-slate-900')}
     >
       {children}
     </button>
@@ -1484,7 +1484,7 @@ function Slider({ label, min, max, value, onChange, format }: { label: string; m
 
 function ShapeBtn({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" title={title} aria-label={title} onClick={onClick} className="grid aspect-square place-items-center rounded-md bg-slate-50 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-500">
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="grid aspect-square place-items-center rounded-md bg-slate-50 text-slate-400 transition-colors hover:bg-brand-50 hover:text-slate-900">
       {children}
     </button>
   );
@@ -1509,7 +1509,7 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
 
 function AlignBtn({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" title={title} aria-label={title} onClick={onClick} className="grid h-7 place-items-center rounded border border-slate-200 text-slate-500 transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-600">
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="grid h-7 place-items-center rounded border border-slate-200 text-slate-500 transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-slate-900">
       {children}
     </button>
   );

@@ -97,7 +97,7 @@ export default function AcceptInvite() {
         title="Invitation invalide"
         subtitle="Ce lien est invalide, expiré ou déjà utilisé. Demandez une nouvelle invitation à votre équipe."
         footer={
-          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">
             Aller à la connexion
           </Link>
         }
@@ -125,7 +125,7 @@ export default function AcceptInvite() {
         <span className="font-medium text-slate-900">{invite.inviterName ?? 'Un membre'}</span>{' '}
         vous invite à rejoindre{' '}
         <span className="font-medium text-slate-900">{invite.companyName}</span> en tant que{' '}
-        <span className="font-medium text-brand-600">{ROLE_META[invite.role].label}</span>.
+        <span className="font-medium text-slate-900">{ROLE_META[invite.role].label}</span>.
       </p>
 
       <div className="mt-6 flex flex-col gap-4">

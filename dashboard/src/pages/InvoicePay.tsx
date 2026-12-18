@@ -75,7 +75,7 @@ export default function InvoicePay() {
 
   return (
     <Shell>
-      <p className="text-sm font-semibold text-brand-600">{invoice.companyName}</p>
+      <p className="text-sm font-semibold text-slate-900">{invoice.companyName}</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Facture {invoice.reference}</h1>
       <dl className="mt-6 rounded-xl border border-brand-100 bg-brand-50/60 p-5 text-sm">
         <Row label="Reste à payer">{formatCurrency(invoice.amountDue)}</Row>
@@ -99,7 +99,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return (
     <div className="flex flex-col gap-1">
       <dt className="font-medium text-slate-600">{label}</dt>
-      <dd className="text-3xl font-semibold tracking-tight text-brand-800 tabular-nums">{children}</dd>
+      <dd className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums">{children}</dd>
     </div>
   );
 }

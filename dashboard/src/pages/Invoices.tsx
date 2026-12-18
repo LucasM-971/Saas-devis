@@ -192,7 +192,7 @@ export default function Invoices() {
               icon={Receipt}
               title="Rien à facturer pour l'instant"
               description="Vous pourrez facturer vos devis dès leur acceptation."
-              action={<Link className="text-sm font-medium text-brand-600 hover:underline" to="/dashboard/quotes">Voir les devis</Link>}
+              action={<Link className="text-sm font-medium text-slate-900 hover:underline" to="/dashboard/quotes">Voir les devis</Link>}
             />
           ) : (
             <div className="overflow-x-auto">
@@ -245,7 +245,7 @@ export default function Invoices() {
                               e.stopPropagation();
                               setFollowingId(row.quote.id);
                             }}
-                            className="cursor-pointer text-left font-medium text-brand-700 hover:underline [overflow-wrap:anywhere]"
+                            className="cursor-pointer text-left font-medium text-slate-900 hover:underline [overflow-wrap:anywhere]"
                           >
                             {row.quote.reference}
                           </button>
@@ -540,12 +540,12 @@ function FollowUpModal({
         <section className="rounded-xl border border-slate-200 text-sm">
           {!row.standalone && (
             <div className="bg-brand-50 rounded-t-xl p-4">
-              <dl className="text-brand-900 space-y-2">
+              <dl className="text-slate-900 space-y-2">
                 <div className="flex flex-wrap justify-between gap-x-3">
                   <dt>Total du devis TTC</dt>
                   <dd className="font-semibold">{formatCurrency(row.total)}</dd>
                 </div>
-                <div className="text-brand-800 flex flex-wrap justify-between gap-x-3">
+                <div className="text-slate-900 flex flex-wrap justify-between gap-x-3">
                   <dt>Déjà facturé ({percent} %)</dt>
                   <dd>− {formatCurrency(row.invoiced)}</dd>
                 </div>
@@ -560,7 +560,7 @@ function FollowUpModal({
               {row.remaining > 0 && (
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
                   {paidDeposit && (
-                    <p className="text-brand-900 min-w-0 flex-[1_1_18rem]">
+                    <p className="text-slate-900 min-w-0 flex-[1_1_18rem]">
                       L’acompte de {formatCurrency(row.paid)} est réglé. Aucun paiement n’est en attente. Le solde de{' '}
                       {formatCurrency(row.remaining)} reste à facturer.
                     </p>
@@ -777,7 +777,7 @@ function Treasury({ invoices, onMore }: { invoices: Invoice[]; onMore: () => voi
             type="button"
             onClick={onMore}
             aria-haspopup="dialog"
-            className="group inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-600 hover:bg-brand-50 active:bg-brand-100"
+            className="group inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-slate-900 hover:bg-brand-50 active:bg-brand-100"
           >
             Voir plus
             <ArrowRight aria-hidden className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />

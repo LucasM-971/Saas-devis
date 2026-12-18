@@ -265,7 +265,7 @@ export function QuoteTemplateEditor() {
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 py-3 text-sm font-medium text-brand-600 transition-colors hover:border-slate-400 hover:text-slate-700"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 py-3 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:text-slate-700"
                 >
                   <ImagePlus className="size-4" />
                   Ajouter un logo
@@ -439,7 +439,7 @@ type ToggleKey = 'showReference' | 'showDate' | 'showClientEmail' | 'showCompany
 function Step({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="flex gap-3 py-5">
-      <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-semibold text-brand-700">
+      <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-semibold text-slate-900">
         {n}
       </span>
       <div className="min-w-0 flex-1 space-y-2">

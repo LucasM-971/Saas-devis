@@ -120,7 +120,7 @@ function SetupProgress() {
             className="flex min-h-11 flex-1 cursor-pointer items-center justify-between gap-3 rounded-lg text-left md:flex-col md:items-start md:justify-center md:gap-0.5"
           >
             <span className="text-sm font-semibold text-slate-900">Premiers pas</span>
-            <span className="text-brand-600 flex items-center gap-1 text-xs font-medium">
+            <span className="text-slate-900 flex items-center gap-1 text-xs font-medium">
               {expanded ? 'Réduire' : 'Voir les étapes'}
               <ChevronDown
                 aria-hidden
@@ -133,7 +133,7 @@ function SetupProgress() {
           <h2 className="text-sm font-semibold text-slate-900">{next.label}</h2>
           <p className="mt-1 text-sm leading-5 text-slate-600">{next.description}</p>
         </div>
-        <Link to={next.to} className={buttonClasses('secondary', 'md', 'text-brand-700 shrink-0')}>
+        <Link to={next.to} className={buttonClasses('secondary', 'md', 'text-slate-900 shrink-0')}>
           {next.action}
           <ArrowRight className="size-4" aria-hidden />
         </Link>
@@ -154,7 +154,7 @@ function SetupProgress() {
                 className={cn(
                   'group flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-slate-50',
                   complete ? 'text-slate-600' : 'text-slate-800',
-                  current && 'bg-brand-50 text-brand-700 hover:bg-brand-100 font-medium',
+                  current && 'bg-brand-50 text-slate-900 hover:bg-brand-100 font-medium',
                 )}
               >
                 <span
@@ -175,7 +175,7 @@ function SetupProgress() {
                 {!complete && (
                   <ArrowRight
                     aria-hidden
-                    className="group-hover:text-brand-600 ml-auto size-4 shrink-0 text-slate-400"
+                    className="group-hover:text-slate-900 ml-auto size-4 shrink-0 text-slate-400"
                   />
                 )}
               </Link>

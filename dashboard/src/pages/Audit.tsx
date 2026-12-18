@@ -240,7 +240,7 @@ export default function Audit() {
 
 // Pastilles d'icône par couleur (alignées sur les tons des badges).
 const TONE_STYLES: Record<string, string> = {
-  brand: 'bg-brand-50 text-brand-600',
+  brand: 'bg-brand-50 text-slate-900',
   blue: 'bg-blue-50 text-blue-600',
   green: 'bg-emerald-50 text-emerald-600',
   amber: 'bg-amber-50 text-amber-600',

@@ -237,7 +237,7 @@ export function QuoteReplies({ id, recipient, reference }: Props) {
                 }
               >
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                  <span className="text-brand-700 flex items-center gap-1.5 font-semibold">
+                  <span className="text-slate-900 flex items-center gap-1.5 font-semibold">
                     <Icon className="size-4" aria-hidden />
                     {labels[reply.kind]}
                   </span>

@@ -36,7 +36,7 @@ export default function ForgotPassword() {
         title="Vérifiez vos emails"
         subtitle="Si un compte existe, un lien de réinitialisation vient d'être envoyé."
         footer={
-          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">
             Retour à la connexion
           </Link>
         }
@@ -53,7 +53,7 @@ export default function ForgotPassword() {
       title="Mot de passe oublié"
       subtitle="On vous envoie un lien pour le réinitialiser"
       footer={
-        <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+        <Link to="/login" className="font-medium text-slate-900 hover:text-slate-900">
           Retour à la connexion
         </Link>
       }

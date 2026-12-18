@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/Card';
 
 const tones = {
-  brand: 'bg-brand-50 text-brand-700',
+  brand: 'bg-brand-50 text-slate-900',
   amber: 'bg-amber-50 text-amber-700',
   blue: 'bg-blue-50 text-blue-700',
   green: 'bg-emerald-50 text-emerald-700',
@@ -55,7 +55,7 @@ export function StatCard({
           {label}
           <Indicator
             aria-hidden
-            className="group-hover:text-brand-600 group-focus-visible:text-brand-600 ml-auto size-3.5 shrink-0 text-slate-400 transition-colors"
+            className="group-hover:text-slate-900 group-focus-visible:text-slate-900 ml-auto size-3.5 shrink-0 text-slate-400 transition-colors"
           />
         </span>
         <span className="mt-auto max-w-full text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] text-slate-950 tabular-nums sm:text-2xl">

@@ -152,7 +152,7 @@ export function PlacePicker({ onPick }: { onPick: (p: Place) => void }) {
               Recherche indisponible
               <button
                 type="button"
-                className="text-brand-700 cursor-pointer font-medium hover:underline"
+                className="text-slate-900 cursor-pointer font-medium hover:underline"
                 onClick={() => {
                   input.current?.focus();
                   setSearchState('loading');
@@ -183,7 +183,7 @@ export function PlacePicker({ onPick }: { onPick: (p: Place) => void }) {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(p)}
               onMouseEnter={() => setActive(i)}
-              className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm ${i === active ? 'bg-brand-50 text-brand-800' : 'text-slate-800'}`}
+              className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm ${i === active ? 'bg-brand-50 text-slate-900' : 'text-slate-800'}`}
             >
               <span className="[overflow-wrap:anywhere]">{p.label}</span>
               <span className="inline-flex shrink-0 items-center gap-1 text-xs text-slate-600">

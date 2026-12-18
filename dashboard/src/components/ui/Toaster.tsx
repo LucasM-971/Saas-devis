@@ -12,7 +12,7 @@ const ICONS: Record<ToastTone, typeof Info> = {
 const ICON_COLORS: Record<ToastTone, string> = {
   success: 'text-emerald-600',
   error: 'text-danger',
-  info: 'text-brand-600',
+  info: 'text-slate-900',
 };
 
 // Pile de toasts en bas à droite (en bas au centre sur mobile), au-dessus des modales.

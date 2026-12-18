@@ -50,7 +50,7 @@ export default function Login() {
       footer={
         <>
           Pas encore de compte ?{' '}
-          <Link to="/register" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/register" className="font-medium text-slate-900 hover:text-slate-900">
             Créer un compte
           </Link>
         </>
@@ -82,7 +82,7 @@ export default function Login() {
           <Checkbox id="stayLogged" label="Rester connecté" {...register('stayLogged')} />
           <Link
             to="/forgot-password"
-            className="text-sm leading-5 font-medium text-brand-600 hover:text-brand-700"
+            className="text-sm leading-5 font-medium text-slate-900 hover:text-slate-900"
           >
             Mot de passe oublié ?
           </Link>

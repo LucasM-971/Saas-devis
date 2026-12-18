@@ -245,7 +245,7 @@ function Setup({ storageKey }: { storageKey: string | null }) {
       </header>
       <main className="mx-auto grid max-w-6xl items-start gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-10 lg:py-12">
         <section className="min-w-0" aria-labelledby="setup-title">
-          <p className="text-brand-600 mb-2 text-xs font-semibold tracking-wider uppercase">
+          <p className="text-slate-900 mb-2 text-xs font-semibold tracking-wider uppercase">
             Étape {step} sur 3
           </p>
           <h1
@@ -270,7 +270,7 @@ function Setup({ storageKey }: { storageKey: string | null }) {
                 )}
               </fieldset>
               <details key={metier} className="group mt-3 lg:hidden">
-                <summary className="text-brand-600 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-sm font-medium [&::-webkit-details-marker]:hidden">
+                <summary className="text-slate-900 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-sm font-medium [&::-webkit-details-marker]:hidden">
                   <span>
                     {count
                       ? items?.length
@@ -526,7 +526,7 @@ function Setup({ storageKey }: { storageKey: string | null }) {
                 type="button"
                 disabled={isSubmitting || savingName}
                 onClick={() => void saveCompany(null)}
-                className="hover:text-brand-600 self-end rounded-lg py-2 text-sm font-medium text-slate-600 underline-offset-4 hover:underline"
+                className="hover:text-slate-900 self-end rounded-lg py-2 text-sm font-medium text-slate-600 underline-offset-4 hover:underline"
               >
                 {savingName ? 'Enregistrement…' : 'Enregistrer uniquement la raison sociale'}
               </button>
@@ -705,7 +705,7 @@ function TradeChoices({
             )}
           >
             <c.Icon
-              className={cn('size-[22px] shrink-0', active ? 'text-white' : 'text-brand-500')}
+              className={cn('size-[22px] shrink-0', active ? 'text-white' : 'text-slate-900')}
               aria-hidden="true"
             />
             <span className="text-sm leading-tight font-semibold [overflow-wrap:anywhere]">
@@ -716,7 +716,7 @@ function TradeChoices({
               className={cn(
                 'absolute top-3 right-3 grid size-[18px] place-items-center rounded-full border',
                 c.id === 'autre' && 'top-1/2 -translate-y-1/2',
-                active ? 'text-brand-600 border-white bg-white' : 'border-slate-300',
+                active ? 'text-slate-900 border-white bg-white' : 'border-slate-300',
               )}
             >
               {active && <Check className="size-3" strokeWidth={3} />}
@@ -753,7 +753,7 @@ function Prices({
   return (
     <section className="shadow-card overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <header className="flex items-center gap-3 border-b border-slate-100 p-4 sm:p-5">
-        <span className="bg-brand-50 text-brand-600 grid size-10 shrink-0 place-items-center rounded-xl">
+        <span className="bg-brand-50 text-slate-900 grid size-10 shrink-0 place-items-center rounded-xl">
           <ListChecks className="size-5" />
         </span>
         <div className="min-w-0">
@@ -796,7 +796,7 @@ function Prices({
               type="button"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
-              className="text-brand-600 hover:bg-brand-50 flex min-h-11 w-full items-center justify-center gap-2 border-t border-slate-100 text-sm font-medium"
+              className="text-slate-900 hover:bg-brand-50 flex min-h-11 w-full items-center justify-center gap-2 border-t border-slate-100 text-sm font-medium"
             >
               {expanded ? 'Réduire la liste' : `Voir les ${prices.length} prestations`}
               <ChevronDown className={cn('size-4', expanded && 'rotate-180')} aria-hidden="true" />
@@ -805,7 +805,7 @@ function Prices({
         </>
       )}
       <div className="flex gap-2 border-t border-slate-100 bg-slate-50/60 p-4 text-sm leading-relaxed text-slate-600 sm:p-5">
-        <Info className="text-brand-500 mt-0.5 size-4 shrink-0" />
+        <Info className="text-slate-900 mt-0.5 size-4 shrink-0" />
         <p>
           {existing
             ? 'Changer de métier ne remplace pas vos prestations. Vous pourrez adapter vos prix dans Catalogue.'
@@ -840,7 +840,7 @@ function ContextPanel({
         <Check className="size-4 shrink-0" />
       </div>
       <div className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-5">
-        <Icon className="text-brand-500 size-5" />
+        <Icon className="text-slate-900 size-5" />
         <h2 className="font-semibold tracking-tight">
           {step === 2 ? 'Votre secteur' : 'En-tête de vos devis'}
         </h2>
@@ -862,7 +862,7 @@ function ContextPanel({
       ) : (
         <>
           <div className="border-t-brand-600 mt-4 space-y-1 rounded-xl border border-t-4 border-slate-200 p-4 text-sm [overflow-wrap:anywhere] text-slate-600">
-            <p className="text-brand-800 font-semibold">
+            <p className="text-slate-900 font-semibold">
               {lines[0]?.trim() || 'Votre raison sociale'}
             </p>
             {lines.slice(1).map((line, i) => line?.trim() && <p key={i}>{line}</p>)}

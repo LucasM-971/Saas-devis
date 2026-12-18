@@ -114,7 +114,7 @@ export default function Contact() {
             <div className="flex flex-col gap-2">
               <label data-tour="contact-files"
                 htmlFor="contact-files"
-                className="hover:border-brand-400 focus-within:ring-brand-500 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 px-3 py-4 text-sm font-medium text-brand-600 focus-within:ring-2 hover:text-slate-800"
+                className="hover:border-brand-400 focus-within:ring-brand-500 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-brand-200 bg-brand-50/40 px-3 py-4 text-sm font-medium text-slate-900 focus-within:ring-2 hover:text-slate-800"
               >
                 <Paperclip className="size-4" /> Ajouter des fichiers
                 <input

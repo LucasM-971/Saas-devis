@@ -158,7 +158,7 @@ function QuoteResponseForm({ token }: { token: string }) {
   const display = quote.state === 'pending' && quote.offers && choice !== 'standard' ? quote.offers[choice] : quote;
   return (
     <Shell>
-      <p className="text-sm font-medium text-brand-600">{quote.companyName}</p>
+      <p className="text-sm font-medium text-slate-900">{quote.companyName}</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Devis {quote.reference}</h1>
 
       {quote.selectedOffer && <p>Formule retenue · {OFFER_LABELS[quote.selectedOffer]}</p>}
@@ -188,7 +188,7 @@ function QuoteResponseForm({ token }: { token: string }) {
           ))}
         </tbody>
       </table>
-      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-brand-50 px-3 py-3 font-semibold text-brand-800">
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-brand-50 px-3 py-3 font-semibold text-slate-900">
         <span>Total TTC</span>
         <span className="text-xl tracking-tight tabular-nums">{formatCurrency(display.total)}</span>
       </div>

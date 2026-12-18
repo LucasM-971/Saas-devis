@@ -33,7 +33,7 @@ export function AssistantTools({page,select,close}:{page:string;select:(page:str
   return <section className="flex h-full flex-col gap-4 text-sm">
     <div className="flex flex-wrap items-center gap-3">
       <button className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium" onClick={close}>← Retour au chat</button>
-      {Screen && <button className="text-brand-700" onClick={()=>select('menu')}>Toutes les actions</button>}
+      {Screen && <button className="text-slate-900" onClick={()=>select('menu')}>Toutes les actions</button>}
       <span className="ml-auto font-medium">{activeMembership?.company.name}</span>
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto p-1">

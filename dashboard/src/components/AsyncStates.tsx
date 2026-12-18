@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 export function LoadingState({ label = 'Chargement…' }: { label?: string }) {
   return (
     <div role="status" className="flex flex-col items-center gap-3 py-16 text-slate-600">
-      <Loader2 className="text-brand-500 size-6 motion-safe:animate-spin" />
+      <Loader2 className="text-slate-900 size-6 motion-safe:animate-spin" />
       <p className="text-sm">{label}</p>
     </div>
   );

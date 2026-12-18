@@ -160,7 +160,7 @@ export default function Dashboard() {
             {(activeMembership?.role === 'owner' || activeMembership?.role === 'admin') && (
               <Link
                 to="/dashboard/settings?tab=relances"
-                className="text-brand-600 hover:text-brand-700 ml-auto mr-3 flex min-h-9 items-center gap-1 text-sm font-medium"
+                className="text-slate-900 hover:text-slate-900 ml-auto mr-3 flex min-h-9 items-center gap-1 text-sm font-medium"
               >
                 <Mail className="hidden size-4 sm:block" aria-hidden />
                 Relances
@@ -168,7 +168,7 @@ export default function Dashboard() {
             )}
             <Link
               to="/dashboard/quotes"
-              className="group text-brand-600 hover:text-brand-700 flex items-center gap-1 text-sm font-medium"
+              className="group text-slate-900 hover:text-slate-900 flex items-center gap-1 text-sm font-medium"
             >
               Voir tout
               <ArrowRight className="size-4" />
@@ -189,7 +189,7 @@ export default function Dashboard() {
                     setFilter(item);
                     setLimit(5);
                   }}
-                  className="hover:text-brand-700 aria-pressed:text-brand-700 min-h-9 flex-1 cursor-pointer rounded-md px-3 text-xs font-medium whitespace-nowrap text-slate-600 aria-pressed:bg-white aria-pressed:shadow-sm"
+                  className="hover:text-slate-900 aria-pressed:text-slate-900 min-h-9 flex-1 cursor-pointer rounded-md px-3 text-xs font-medium whitespace-nowrap text-slate-600 aria-pressed:bg-white aria-pressed:shadow-sm"
                 >
                   {item}
                 </button>
@@ -302,7 +302,7 @@ export default function Dashboard() {
                         <td className="px-4 py-3 font-medium text-slate-900">
                           <button
                             type="button"
-                            className="group-hover:text-brand-600 block max-w-[13rem] cursor-pointer truncate text-left"
+                            className="group-hover:text-slate-900 block max-w-[13rem] cursor-pointer truncate text-left"
                             onClick={(event) => {
                               event.stopPropagation();
                               setOpenId(quote.id);
@@ -336,7 +336,7 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setLimit(limit + 10)}
-                  className="text-brand-700 hover:bg-brand-50 w-full cursor-pointer border-t border-slate-100 p-3 text-sm font-medium"
+                  className="w-full cursor-pointer border-t text-slate-900 hover:bg-slate-50 border-slate-100 p-3 text-sm font-medium"
                 >
                   Voir plus de devis ({limit} sur {results.length})
                 </button>
