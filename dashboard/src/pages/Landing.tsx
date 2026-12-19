@@ -948,20 +948,21 @@ function DemoSection() {
       >
         <Reveal className="min-w-0">
           <h2 className="text-3xl leading-[1.1] font-medium tracking-tight text-balance [overflow-wrap:break-word] text-white sm:text-4xl">
-            Testez le dashboard sans créer de compte
+            Le dashboard, tel que vous l’utiliserez
           </h2>
           <p className="mt-4 hidden text-lg text-slate-300 sm:block">
             Devis, prospects et statistiques, sans carte bancaire.
           </p>
+          {/* Démo publique suspendue (compte démo absent en prod) : on renvoie vers l'inscription. */}
           <Link
-            to="/demo"
+            to="/register"
             className={cn(
               btnBase,
               btnSize,
               'bg-surface mt-8 w-full text-slate-900 hover:bg-slate-100 active:bg-slate-200 sm:w-auto',
             )}
           >
-            Accéder à la démo
+            Créer mon compte
           </Link>
         </Reveal>
 
