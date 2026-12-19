@@ -29,6 +29,8 @@ services:
       ENVIRONMENT: prod
       SERVICE_ROLE: api
       RUN_MIGRATIONS: "false"
+      # Programme bêta : codes Pro 7 jours (vide = désactivé)
+      BETA_CODES: BETATEST
     # Pas de port public : Caddy y accède par le réseau Docker (backend:8000).
     ports:
       - '127.0.0.1:8000:8000'
