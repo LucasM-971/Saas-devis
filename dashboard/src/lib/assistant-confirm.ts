@@ -20,6 +20,7 @@ export function confirmAssistantWrite(input:string,init:RequestInit){
   const method=init.method?.toUpperCase()??'GET';
   if(method==='GET'||method==='HEAD')return true;
   const path=new URL(input,window.location.href).pathname.split('/api/v1/').pop()!;
+  if (method === 'POST' && path === 'quotes/preview-pdf') return true;
   // Le message ne modifie aucune donnée métier. Ces deux routes exigent déjà
   // un bouton dédié et un identifiant à usage unique du dernier tour.
   if(method==='POST' && /^(assistant|assistant\/threads\/\d+\/(zone\/[a-f0-9]+|actions\/[a-f0-9]+\/(confirm|cancel)))$/.test(path))return true;

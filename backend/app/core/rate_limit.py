@@ -70,6 +70,7 @@ TWO_FACTOR_EMAIL_LIMITER = SlidingWindowLimiter(5, 600, "two-factor")
 CHAT_PHOTO_LIMITER = SlidingWindowLimiter(10, 60, "chat-photo")
 CHAT_PHOTO_COMPANY_DAILY_LIMITER = SlidingWindowLimiter(300, 24 * 3600, "photo-company")
 # Appels IA déclenchés depuis le dashboard : par utilisateur connecté.
+QUOTE_PDF_LIMITER = SlidingWindowLimiter(60, 60, "quote-pdf")
 PREVIEW_LIMITER = SlidingWindowLimiter(20, 60, "preview")
 IMPORT_LIMITER = SlidingWindowLimiter(10, 60, "import")
 # Pages publiques de réponse au devis (par IP).
@@ -195,6 +196,7 @@ def reset_all_limiters() -> None:
         AUTH_LIMITER,
         DOCUMENT_WRITE_LIMITER,
         TWO_FACTOR_EMAIL_LIMITER,
+        QUOTE_PDF_LIMITER,
         PREVIEW_LIMITER,
         IMPORT_LIMITER,
         PUBLIC_QUOTE_LIMITER,

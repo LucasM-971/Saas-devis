@@ -379,6 +379,10 @@ def render_quote_pdf(quote: Quote, company: Company, template: dict | None = Non
         from weasyprint import HTML  # import paresseux : dépendances système lourdes
     except Exception as exc:  # ImportError ou OSError (pango/cairo absents)
         raise PdfUnavailable(str(exc)) from exc
+    if template:
+        from app.services.quote_canvas import render_canvas
+
+        return render_canvas(quote, company, template, HTML, _data_only_fetcher())
     return HTML(
         string=render_quote_html(quote, company, template), url_fetcher=_data_only_fetcher()
     ).write_pdf()
