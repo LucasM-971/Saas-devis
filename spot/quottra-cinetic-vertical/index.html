@@ -1,0 +1,12 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Quottra • Une seule saisie • Vertical</title>
+<link rel="stylesheet" href="runtime/fonts.css"><style>
+*{margin:0}body{display:grid;background:#101014;place-items:center;min-height:100vh}#main{width:min(100vw,56.25vh);aspect-ratio:9/16}canvas{display:block;width:100%;height:100%}
+</style><body><main id="main"><canvas width="1080" height="1920"></canvas></main>
+<script src="runtime/vendor/gsap.min.js"></script><script src="runtime/motion.js"></script><script src="film.js"></script></body></html>
+<script>
+let playback=false, clockStart=0, head=0;
+function play(time){if(!playback)return;head=Math.min(20,(time-clockStart)/1000);window.__seek(head);if(head>=20)playback=false;else requestAnimationFrame(play)}
+function toggle(){playback=!playback;if(playback){if(head>=20)head=0;clockStart=performance.now()-1000*head;requestAnimationFrame(play)}}
+document.querySelector('canvas').onclick=toggle;
+window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle()}else if(['ArrowRight','ArrowLeft'].includes(e.code)){playback=false;head=Math.max(0,Math.min(20,head+(e.code==='ArrowRight'?1:-1)/60));window.__seek(head)}});
+</script>

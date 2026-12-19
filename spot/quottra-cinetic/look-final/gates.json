@@ -1,0 +1,33 @@
+{
+ "film": "Quottra-Cinetic-20s.mp4",
+ "duration": 20.0,
+ "fps": 60.0,
+ "gates": [
+  {
+   "id": "G0",
+   "name": "render exists",
+   "status": "PASS",
+   "detail": "duration 20.00 s matches --expect 20.00 s; audio none (not required)"
+  },
+  {
+   "id": "G2",
+   "name": "no empty frame",
+   "status": "PASS",
+   "detail": "no run of > 3 flat frames"
+  },
+  {
+   "id": "G3",
+   "name": "end card hold, CTA share",
+   "status": "PASS",
+   "detail": "end hold 1.23 s (0.6-1.4); final shot 2.80 s = 14 % of the film (<= 25 %)"
+  }
+ ],
+ "motion_mean_luma_diff": 2.86,
+ "human_band": {
+  "median": 6.8,
+  "q1": 4.4,
+  "q3": 9.8
+ },
+ "audio": null,
+ "loudness": null
+}
