@@ -1,10 +1,15 @@
 import * as Sentry from '@sentry/react';
+import { getConsent, onConsentChange } from '@/lib/consent';
 
 // Sentry : activé seulement si VITE_SENTRY_DSN est fourni au build (comme SENTRY_DSN côté API).
 // À importer en premier dans main.tsx, avant tout autre code de l'app.
 const dsn = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
-if (dsn && !/^\/payer\//i.test(location.pathname)) {
+// Démarre seulement si l'utilisateur a accepté le suivi des erreurs (bannière cookies).
+let started = false;
+function start() {
+  if (started || !dsn || /^\/payer\//i.test(location.pathname)) return;
+  started = true;
   Sentry.init({
     dsn,
     environment:
@@ -34,3 +39,9 @@ if (dsn && !/^\/payer\//i.test(location.pathname)) {
     },
   });
 }
+
+if (getConsent()?.errors) start();
+onConsentChange((c) => {
+  if (c?.errors) start();
+  else if (started) void Sentry.close();
+});

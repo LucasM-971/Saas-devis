@@ -6,12 +6,31 @@ export const profileSchema = z.object({
   email: emailSchema,
 });
 
+const registrationNumber = z.string().transform((v) => v.replace(/\s/g, ''))
+  .pipe(z.string().regex(/^\d{9}(?:\d{5})?$/, 'Saisissez un SIREN ou un SIRET valide'));
+
+export const legalCompanySchema = z.object({
+  name: z.string().trim().min(1, 'Nom requis').max(150),
+  address: z.string().trim().min(1, 'Adresse requise').max(255),
+  siret: registrationNumber,
+  legalForm: z.string().trim(),
+  shareCapital: z.string().trim(),
+  rcsRm: z.string().trim(),
+  vatNumber: z.string().trim(),
+  vatExempt: z.boolean(),
+  insuranceName: z.string().trim(),
+  insuranceCoverage: z.string().trim(),
+}).refine(v => !v.insuranceName || v.insuranceCoverage, {
+  path: ['insuranceCoverage'], message: 'Précisez la zone couverte',
+}).refine(v => !v.insuranceCoverage || v.insuranceName, {
+  path: ['insuranceName'], message: 'Précisez les coordonnées de l’assureur',
+});
+
+export type LegalCompanyValues = z.infer<typeof legalCompanySchema>;
+
 export const companySchema = z.object({
   name: z.string().min(1, 'Raison sociale requise'),
-  siret: z
-    .string()
-    .optional()
-    .refine((v) => !v || /^\d{14}$/.test(v.replace(/\s/g, '')), 'SIRET invalide (14 chiffres)'),
+  siret: registrationNumber.or(z.literal('')).optional(),
   address: z.string().optional(),
   defaultVatRate: z.coerce.number().min(0, 'Taux invalide').max(1, 'Saisir un ratio (ex. 0.2)'),
   // Mentions légales françaises (facultatives) affichées sur les devis.

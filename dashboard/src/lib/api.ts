@@ -110,7 +110,7 @@ const MESSAGES: Record<number, string> = {
   30006: "Validez le devis avant de l'envoyer.",
   30007: 'Seul un brouillon peut être supprimé.',
   30008:
-    "Mentions obligatoires manquantes : complétez dans Entreprise l'adresse, le SIRET, l'assurance décennale (assureur, contrat, couverture) et le médiateur de la consommation, et l'adresse du client sur le devis.",
+    "Mentions obligatoires manquantes : vérifiez l’identité de l’entreprise, son adresse, son SIREN ou SIRET, les informations d’assurance si applicables et l’adresse du client.",
   30009: 'Le code est incorrect ou expiré. Demandez un nouveau code.',
   30010: 'Renseignez votre nom et votre adresse pour accepter ce devis.',
   30011: 'Cette version du devis n’est pas archivée.',

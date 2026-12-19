@@ -309,11 +309,9 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
     if (!emailOk) return setError("Renseignez un email client valide pour envoyer le devis.");
     const missing = [
       !company.address && "adresse de l'entreprise",
-      !company.siret && 'SIRET',
-      !company.insuranceName && 'assureur décennal',
-      !company.insuranceContract && "n° de contrat d'assurance décennale",
-      !company.insuranceCoverage && "couverture géographique de l'assurance",
-      !company.mediatorName && 'médiateur de la consommation',
+      !company.siret && 'SIREN ou SIRET',
+      company.insuranceName && !company.insuranceCoverage && "couverture géographique de l'assurance",
+      company.insuranceCoverage && !company.insuranceName && 'assureur décennal',
       !clientAddress.trim() && 'adresse du client',
     ].filter(Boolean);
     if (missing.length)
@@ -559,7 +557,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
-                Pour compléter les mentions du PDF, renseignez le SIRET et l’adresse dans la rubrique{' '}
+                Pour compléter les mentions du PDF, renseignez le SIREN ou SIRET et l’adresse dans la rubrique{' '}
                 <a className="font-semibold underline underline-offset-2" href="/dashboard/entreprise" target="_blank" rel="noopener noreferrer">
                   Entreprise<span className="sr-only"> (nouvel onglet)</span>
                 </a>.

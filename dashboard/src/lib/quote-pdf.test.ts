@@ -3,6 +3,10 @@ import type { Quote } from '../types';
 import { buildQuotePdf, companyIdentityLines, legalMentions } from './quote-pdf';
 
 describe('companyIdentityLines', () => {
+  it('distingue le SIREN du SIRET', () => {
+    expect(companyIdentityLines({ name: 'Acme', siret: '123456789' })).toEqual(['SIREN 123456789']);
+  });
+
   it('n’affiche que les champs renseignés', () => {
     const lines = companyIdentityLines({
       name: 'Acme',

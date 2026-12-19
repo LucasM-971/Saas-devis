@@ -4,6 +4,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { PageTransition } from '@/components/PageTransition';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { Toaster } from '@/components/ui/Toaster';
+import { CookieBanner } from '@/components/CookieBanner';
 import AuthLayout from '@/layouts/AuthLayout';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import Landing from '@/pages/Landing';
@@ -126,6 +127,7 @@ export default function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </SentryRoutes>
+        <CookieBanner />
       </BrowserRouter>
       <Toaster />
     </AuthProvider>

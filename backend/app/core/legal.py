@@ -3,20 +3,15 @@
 from app.models import Company
 
 # À incrémenter à chaque modification des CGU/CGV (et de dashboard/src/pages/legal).
-TERMS_VERSION = "2026-12-02"
-
-# Mentions sans lesquelles un devis du bâtiment ne peut pas partir
-# (arrêté du 24/01/2017, C. assur. L243-2, C. conso L111-1 et L616-1).
-_REQUIRED_FOR_QUOTE: list[tuple[str, str]] = [
-    ("address", "adresse de l'entreprise"),
-    ("siret", "SIRET"),
-    ("insurance_name", "assureur décennal"),
-    ("insurance_contract", "n° de contrat d'assurance décennale"),
-    ("insurance_coverage", "couverture géographique de l'assurance"),
-    ("mediator_name", "médiateur de la consommation"),
-]
-
+TERMS_VERSION = "2026-12-18"
 
 def missing_quote_mentions(company: Company) -> list[str]:
-    """Libellés des mentions obligatoires absentes (liste vide = devis envoyable)."""
-    return [label for attr, label in _REQUIRED_FOR_QUOTE if not (getattr(company, attr) or "").strip()]
+    """Vérifie l’identité et les informations décennales lorsqu’elles sont déclarées."""
+    required = [("name", "nom de l'entreprise"), ("address", "adresse de l'entreprise"),
+                ("siret", "SIREN ou SIRET")]
+    if company.insurance_name or company.insurance_coverage:
+        required.extend([
+            ("insurance_name", "assureur décennal"),
+            ("insurance_coverage", "couverture géographique de l'assurance"),
+        ])
+    return [label for attr, label in required if not (getattr(company, attr) or "").strip()]
