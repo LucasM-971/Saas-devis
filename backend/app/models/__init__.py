@@ -3,6 +3,7 @@ from app.models.ai_usage import AIUsage, ExchangeRate
 from app.models.api_key import ApiKey
 from app.models.assistant import AssistantThread, AssistantTurn
 from app.models.audit_log import AuditLog
+from app.models.beta import BetaAccess  # programme bêta (amovible)
 from app.models.company import Company
 from app.models.conversation import Conversation
 from app.models.conversation_photo import ConversationPhoto
@@ -33,6 +34,7 @@ __all__ = [
     "DocumentGrant",
     "ApiKey",
     "AuditLog",
+    "BetaAccess",
     "AuthSession",
     "Company",
     "Conversation",

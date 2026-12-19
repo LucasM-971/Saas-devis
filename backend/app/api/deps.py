@@ -23,6 +23,7 @@ _WRITES_WITHOUT_ACCESS: tuple[tuple[str, str], ...] = (
     ("DELETE", "/api/v1/companies/current"),
     ("DELETE", "/api/v1/members/"),
     ("POST", "/api/v1/invoices/archive/"),
+    ("POST", "/api/v1/beta/feedback"),  # programme bêta (amovible)
 )
 
 
