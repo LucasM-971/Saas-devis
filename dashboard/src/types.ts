@@ -164,7 +164,7 @@ export type Quote = {
 export type QuoteDraft = {
   clientName: string;
   clientEmail?: string | null;
-  vatRate: number;
+  vatRate: number | null;
   notes?: string | null;
   clientAddress?: string | null;
   siteAddress?: string | null;
@@ -229,32 +229,32 @@ export type CanvasElType =
 export type CanvasEl = {
   id: string;
   type: CanvasElType;
-  x: number;       // points PDF (0-595)
-  y: number;       // points PDF (0-842)
+  x: number; // points PDF (0-595)
+  y: number; // points PDF (0-842)
   w: number;
   h: number;
-  content?: string;    // texte libre uniquement
+  content?: string; // texte libre uniquement
   fontSize?: number;
   bold?: boolean;
-  color?: string;      // hex
+  color?: string; // hex
   align?: 'left' | 'center' | 'right';
   italic?: boolean;
   underline?: boolean;
-  fill?: string;        // formes : couleur de remplissage ('' = aucun)
-  stroke?: string;      // formes : couleur du contour
+  fill?: string; // formes : couleur de remplissage ('' = aucun)
+  stroke?: string; // formes : couleur du contour
   strokeWidth?: number; // formes : épaisseur du contour (pt)
-  radius?: number;      // rectangle : arrondi des coins (pt)
-  dashed?: boolean;     // contour / ligne en pointillés
+  radius?: number; // rectangle : arrondi des coins (pt)
+  dashed?: boolean; // contour / ligne en pointillés
   fontFamily?: 'helvetica' | 'times' | 'courier';
-  lineHeight?: number;  // interligne (×taille)
+  lineHeight?: number; // interligne (×taille)
   uppercase?: boolean;
-  opacity?: number;     // 0-1
-  src?: string;         // image : data URL
+  opacity?: number; // 0-1
+  src?: string; // image : data URL
   locked?: boolean;
   visible: boolean;
   // Blocs de données : personnalisation du rendu.
-  accent?: string;      // couleur d'accent (titre DEVIS, total TTC, filet)
-  textScale?: number;   // multiplicateur de taille du texte (1 = défaut)
+  accent?: string; // couleur d'accent (titre DEVIS, total TTC, filet)
+  textScale?: number; // multiplicateur de taille du texte (1 = défaut)
   tableStyle?: TableStyle;
 };
 
@@ -263,12 +263,12 @@ export type TableColumnKey = 'label' | 'quantity' | 'unit' | 'unitPrice' | 'tota
 export type TableColumn = { key: TableColumnKey; label: string; visible: boolean };
 
 export type TableStyle = {
-  columns?: TableColumn[];   // ordre, libellés et visibilité
-  headBg?: string;           // fond de l'en-tête
-  headColor?: string;        // texte de l'en-tête
-  textColor?: string;        // texte des lignes
-  stripe?: string;           // couleur des lignes alternées ('' = aucune)
-  border?: string;           // couleur des bordures ('' = aucune)
+  columns?: TableColumn[]; // ordre, libellés et visibilité
+  headBg?: string; // fond de l'en-tête
+  headColor?: string; // texte de l'en-tête
+  textColor?: string; // texte des lignes
+  stripe?: string; // couleur des lignes alternées ('' = aucune)
+  border?: string; // couleur des bordures ('' = aucune)
   showHead?: boolean;
 };
 
@@ -281,13 +281,13 @@ export type QuoteTemplate = {
   showDate: boolean;
   showClientEmail: boolean;
   showCompanyDetails: boolean; // identité légale de l'émetteur en en-tête
-  showLegal: boolean;          // bloc de mentions légales obligatoires
+  showLegal: boolean; // bloc de mentions légales obligatoires
   footerText: string;
-  conditionsTitle?: string;   // titre du bloc conditions
-  conditionsText?: string;    // conditions par défaut (si le devis n'en a pas)
+  conditionsTitle?: string; // titre du bloc conditions
+  conditionsText?: string; // conditions par défaut (si le devis n'en a pas)
   // Design importé : image (papier à en-tête / modèle) posée en fond de page A4.
   backgroundImageUrl?: string | null;
-  canvasLayout?: CanvasEl[];  // mise en page libre (éditeur canvas)
+  canvasLayout?: CanvasEl[]; // mise en page libre (éditeur canvas)
 };
 
 export type AuditType = 'quote' | 'ai' | 'pricing' | 'lead' | 'member';
