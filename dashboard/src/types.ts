@@ -143,7 +143,7 @@ export type Quote = {
   status: QuoteStatus;
   emailStatus?: 'none' | 'sent' | 'failed'; // résultat du dernier envoi au client
   lines: QuoteLine[];
-  vatRate: number; // ex. 0.20 pour 20 %
+  vatRate: number | null; // ex. 0.20 pour 20 %
   discountType?: DiscountType | null; // remise globale (null = aucune)
   discountValue?: number; // % ou € selon discountType
   notes?: string | null; // conditions / mentions libres du devis
@@ -164,7 +164,7 @@ export type Quote = {
 export type QuoteDraft = {
   clientName: string;
   clientEmail?: string | null;
-  vatRate: number;
+  vatRate: number | null;
   notes?: string | null;
   clientAddress?: string | null;
   siteAddress?: string | null;

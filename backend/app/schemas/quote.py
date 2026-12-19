@@ -135,7 +135,7 @@ class QuoteDraftLine(BaseModel):
 class QuoteDraftOut(BaseModel):
     clientName: str = ""
     clientEmail: str | None = None
-    vatRate: float = 0.2
+    vatRate: float | None = None  # None : taux par défaut de l'entreprise
     notes: str | None = None
     clientAddress: str | None = None
     siteAddress: str | None = None
