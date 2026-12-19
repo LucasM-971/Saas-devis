@@ -82,7 +82,7 @@ export default function DashboardLayout() {
             key={pathname}
             className={`min-h-0 flex-1 overscroll-contain ${noScroll ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'} px-4 py-4 sm:px-6 sm:py-5 xl:px-8`}
           >
-            <div className={`mx-auto max-w-[90rem] ${pathname === '/dashboard/assistant' ? 'h-full [&>.page-transition]:h-full' : ''}`}>
+            <div className={`mx-auto max-w-[90rem] ${noScroll || pathname === '/dashboard/assistant' ? 'h-full [&>.page-transition]:h-full' : ''}`}>
               {/* key = entreprise active : changer d'entreprise remonte la page et recharge ses données */}
               <PageTransition key={activeCompanyId ?? 'none'}>
                 <Outlet />

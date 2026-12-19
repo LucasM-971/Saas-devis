@@ -248,8 +248,14 @@ async function download(path: string, filename: string, body?: unknown): Promise
 }
 
 // Fichier authentifié affichable (photo…) : URL locale à libérer avec revokeObjectURL.
-async function blobUrl(path: string): Promise<string> {
-  const res = await send(`${BASE_URL}${path}`, { method: 'GET', headers: authHeaders(), credentials: 'include' });
+async function blobUrl(path: string, body?: unknown, signal?: AbortSignal): Promise<string> {
+  const res = await send(`${BASE_URL}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? authHeaders() : { ...authHeaders(), 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
   if (!res.ok) throw await toApiError(res);
   return URL.createObjectURL(await res.blob());
 }

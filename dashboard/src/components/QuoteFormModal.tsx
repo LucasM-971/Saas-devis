@@ -13,14 +13,14 @@ import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { computeQuoteTotals } from '@/lib/quote-math';
-import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
+import { QUOTE_PREVIEW_PATH, type PdfCompany } from '@/lib/quote-pdf';
 import { formatCurrency, formatPercent } from '@/lib/format';
 import { nextActions, STATUS_META } from '@/lib/quote-status';
 import { toast } from '@/lib/toast';
 import { UNIT_OPTIONS, unitLabel } from '@/lib/units';
 import { cn } from '@/lib/cn';
 import { ConversationThread } from '@/components/chat/ConversationModal';
-import type { DiscountType, Quote, QuoteDraft, QuoteStatus, QuoteTemplate } from '@/types';
+import type { DiscountType, Quote, QuoteDraft, QuoteStatus } from '@/types';
 
 // vatRate : '' = TVA du devis, sinon taux propre à la ligne (ex. '0.1').
 type LineDraft = { label: string; unit: string; quantity: string; unitPrice: string; vatRate: string };
@@ -51,6 +51,8 @@ function parseLines(lines: LineDraft[]) {
   }));
 }
 
+const validLines = (items: LineDraft[]) => parseLines(items).filter(l => l.label.trim() && l.quantity > 0);
+
 type Props = {
   showReplies?: boolean;
   open: boolean;
@@ -75,7 +77,6 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
   const missingLegal =
     !('siret' in company && company.siret) || !('address' in company && company.address);
   const { data: grille } = useApi<PriceItem[]>('/api/v1/pricing/items');
-  const { data: template } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
   const hasThread = quote?.emailStatus === 'sent' || !!quote?.emailReplyCount;
   const [tab, setTab] = useState<'edit' | 'preview' | 'chat' | 'replies'>('edit');
@@ -171,33 +172,61 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
 
   const totals = useMemo(() => computeQuoteTotals(draftQuote), [draftQuote]);
 
-  // Construit l'aperçu PDF (uniquement sur l'onglet Aperçu) à partir du brouillon courant.
+  // Toutes les formules doivent figurer dans le même PDF, quelle que soit celle en cours d’édition.
+  const previewBody = useMemo(() => ({
+    quoteId: quote?.id,
+    clientName: clientName.trim() || 'Client',
+    clientEmail: clientEmail.trim() || undefined,
+    vatRate,
+    discountType: discountType || null,
+    discountValue: Number(discountValue) || 0,
+    notes: notes || null,
+    clientAddress: clientAddress || null,
+    siteAddress: siteAddress || null,
+    validUntil: validUntil || null,
+    executionDelay: executionDelay || null,
+    paymentTerms: paymentTerms || null,
+    lines: validLines(standard),
+    economyLines: multiple ? validLines(economy) : null,
+    premiumLines: multiple ? validLines(premium) : null,
+  }), [quote?.id, clientName, clientEmail, vatRate, discountType, discountValue, notes, clientAddress,
+    siteAddress, validUntil, executionDelay, paymentTerms, standard, multiple, economy, premium]);
+
   useEffect(() => {
     setPreviewError(null);
     setPdfUrl(null);
-    if (!open || tab !== 'preview') {
-      return;
+    if (!open || tab !== 'preview') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let currentUrl: string | undefined;
+    const request = archivePath
+      ? api.blobUrl(`${archivePath}/issued`, undefined, signal)
+      : api.blobUrl(QUOTE_PREVIEW_PATH, previewBody, signal);
+    request.then((url) => {
+      if (signal.aborted) URL.revokeObjectURL(url);
+      else {
+        currentUrl = url;
+        setPdfUrl(url);
+      }
+    }).catch((e) => { if (!signal.aborted) setPreviewError(userMessage(e)); });
+    return () => {
+      controller.abort();
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+    };
+  }, [open, tab, archivePath, previewBody]);
+
+  const downloadDraft = async () => {
+    try {
+      const url = pdfUrl ?? await api.blobUrl(QUOTE_PREVIEW_PATH, previewBody);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${quote?.reference ?? 'NOUVEAU'}.pdf`;
+      link.click();
+      if (!pdfUrl) URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(userMessage(e));
     }
-    if (archivePath) {
-      let active = true;
-      let archivedUrl: string | undefined;
-      api.blobUrl(`${archivePath}/issued`).then((url) => {
-        if (active) {
-          archivedUrl = url;
-          setPdfUrl(url);
-        } else URL.revokeObjectURL(url);
-      }).catch((e) => { if (active) setPreviewError(userMessage(e)); });
-      return () => {
-        active = false;
-        if (archivedUrl) URL.revokeObjectURL(archivedUrl);
-      };
-    }
-    const url = buildQuotePdf(draftQuote, company, template ?? undefined)
-      .output('bloburl')
-      .toString();
-    setPdfUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [open, tab, archivePath, draftQuote, company, template]);
+  };
 
   const updateLine = (i: number, patch: Partial<LineDraft>) =>
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
@@ -212,7 +241,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
       return next;
     });
 
-  const validLines = (items: LineDraft[]) => parseLines(items).filter(l => l.label.trim() && l.quantity > 0);
+
   const price = (items: LineDraft[]) => computeQuoteTotals({
     ...draftQuote, lines: parseLines(items).map((l, i) => ({ ...l, id: String(i) })),
   }).total;
@@ -239,20 +268,8 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
     }
     if (!validLines(standard).length) return void setError('Ajoutez au moins une ligne valide.'), null;
     return {
-      clientName,
-      clientEmail: clientEmail || undefined,
-      vatRate,
-      discountType: discountType || null,
-      discountValue: Number(discountValue) || 0,
-      notes: notes || null,
-      clientAddress: clientAddress || null,
-      siteAddress: siteAddress || null,
-      validUntil: validUntil || null,
-      executionDelay: executionDelay || null,
-      paymentTerms: paymentTerms || null,
-      lines: validLines(standard),
-      economyLines: multiple ? validLines(economy) : null,
-      premiumLines: multiple ? validLines(premium) : null,
+      ...previewBody,
+      quoteId: undefined,
       materialsCost: materials ? Number(materials) : null,
       laborCost: labor ? Number(labor) : null,
     };
@@ -414,10 +431,10 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
           variant="secondary"
           onClick={() => archivePath
             ? void downloadArchive('issued')
-            : buildQuotePdf(draftQuote, company, template ?? undefined).save(`${draftQuote.reference}.pdf`)}
+            : void downloadDraft()}
         >
           <Download className="size-4" />
-          {archivePath ? 'PDF présenté' : multiple ? 'PDF · ' + OFFER_LABELS[choice] : 'PDF'}
+          {archivePath ? 'PDF présenté' : multiple ? 'PDF des 3 formules' : 'PDF'}
         </Button>
         {quote?.status === 'accepte' && quote.customerDecisionAt && (
           <Button size="sm" variant="secondary" onClick={() => downloadArchive('accepted')}>
@@ -927,6 +944,8 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
         )
       ) : previewError ? (
         <p role="alert" className="p-4 text-sm text-slate-600">{previewError}</p>
+      ) : !pdfUrl ? (
+        <p role="status" className="p-4 text-sm">Préparation du PDF…</p>
       ) : (
         <iframe
           title="Aperçu du devis (PDF)"

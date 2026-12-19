@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.core.content_guard import check_no_url
+from app.schemas.quote_template import QuoteTemplateIn
 
 # Schémas alignés sur les types du front (camelCase, statuts FR, TVA en ratio 0..1).
 
@@ -77,6 +78,12 @@ class QuoteCreate(QuoteOptions):
     @classmethod
     def _empty_email_is_none(cls, v: object) -> object:
         return None if v == "" else v
+
+
+class QuotePreview(QuoteCreate):
+    quoteId: int | None = Field(default=None, gt=0)
+    template: QuoteTemplateIn | None = None
+    lines: list[QuoteLineIn] = Field(max_length=500)
 
 
 class QuoteOut(QuoteOptions):

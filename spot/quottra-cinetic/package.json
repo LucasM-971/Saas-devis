@@ -1,0 +1,12 @@
+{
+  "name": "quottra-cinetic",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "draft": "node render.mjs draft",
+    "render": "node render.mjs master"
+  },
+  "dependencies": {
+    "puppeteer-core": "26.2.0"
+  }
+}

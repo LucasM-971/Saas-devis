@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Circle, Eye, EyeOff, ImagePlus, Lock, Plus, RotateCcw, Trash2, AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDownToLine, ArrowUpToLine, Bold, CaseUpper, ClipboardPaste, Copy, GripVertical, Italic, Layers, Maximize, Minus, Paintbrush, Redo2, Shapes, Square, Triangle, Type, Underline, Undo2, Unlock, Upload, ZoomIn, ZoomOut } from '@/lib/icons';
+import { FileText, SlidersHorizontal, X, ChevronDown, ChevronUp, Circle, Eye, EyeOff, ImagePlus, Lock, Plus, RotateCcw, Trash2, AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDownToLine, ArrowUpToLine, Bold, CaseUpper, ClipboardPaste, Copy, GripVertical, Italic, Layers, Maximize, Minus, Paintbrush, Redo2, Shapes, Square, Triangle, Type, Underline, Undo2, Unlock, Upload, ZoomIn, ZoomOut } from '@/lib/icons';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
 import { COLUMN_ALIGN, CUSTOM_TYPES, DEFAULT_CANVAS_LAYOUT, ELEMENT_META, resolveTableStyle, withDefaultElements } from '@/lib/canvas-layout';
 import { companyIdentityLines, legalMentions, type PdfCompany } from '@/lib/quote-pdf';
@@ -21,7 +22,7 @@ const PALETTE = [
   '#000000', '#475569', '#94a3b8', '#e2e8f0', '#ffffff',
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
   '#10b981', '#14b8a6', '#0ea5e9', '#3b82f6', '#6366f1',
-  '#8b5cf6', '#a855f7', '#ec4899', '#f43f5e', '#78350f',
+  '#28548f', '#a855f7', '#ec4899', '#f43f5e', '#78350f',
 ];
 
 const FONTS = {
@@ -108,8 +109,8 @@ function readImage(file: File, max = 1200): Promise<{ src: string; w: number; h:
       img.onload = () => {
         const k = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
-        c.width = Math.round(img.width * k);
-        c.height = Math.round(img.height * k);
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
         c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
         const png = file.type === 'image/png';
         resolve({ src: c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.88), w: c.width, h: c.height });
@@ -140,11 +141,18 @@ type Gesture =
   | { kind: 'pan'; mx: number; my: number; sl: number; st: number }
   | null;
 
-type Tab = 'elements' | 'text' | 'uploads' | 'layers';
-type Props = { tpl: QuoteTemplate; company?: PdfCompany; onChange: (layout: CanvasEl[]) => void };
+// Le PDF conserve toujours le détail des postes et les montants.
+const alwaysVisible = (el: CanvasEl) => el.type === 'table' || el.type === 'totals_block';
+const loadLayout = (layout?: CanvasEl[] | null) =>
+  withDefaultElements(layout ?? DEFAULT_CANVAS_LAYOUT).map((el) =>
+    alwaysVisible(el) && !el.visible ? { ...el, visible: true } : el,
+  );
 
-export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, onChange }: Props) {
-  const [els, setEls] = useState<CanvasEl[]>(() => withDefaultElements(tpl.canvasLayout ?? DEFAULT_CANVAS_LAYOUT));
+type Tab = 'blocks' | 'properties' | 'elements' | 'text' | 'uploads' | 'layers';
+type Props = { active?: boolean; onSettings?: () => void; tpl: QuoteTemplate; company?: PdfCompany; onChange: (layout: CanvasEl[]) => void };
+
+export function QuoteCanvasEditor({ active = true, onSettings, tpl, company = { name: 'Mon entreprise' }, onChange }: Props) {
+  const [els, setEls] = useState<CanvasEl[]>(() => loadLayout(tpl.canvasLayout));
   const [sel, setSel] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [guides, setGuides] = useState<Targets>({ v: [], h: [] });
@@ -152,7 +160,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   const [badge, setBadge] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<Box | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [tab, setTab] = useState<Tab>('elements');
+  const [tab, setTab] = useState<Tab>('blocks');
   const [zoom, setZoom] = useState(1);
   const [spaceDown, setSpaceDown] = useState(false);
   const [dragLayer, setDragLayer] = useState<string | null>(null);
@@ -160,20 +168,35 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   const boardRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const [basePx, setBasePx] = useState(BASE_PX);
-  const [boardH, setBoardH] = useState(700);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [drawer, setDrawer] = useState(false);
+  const expanded = compact ? drawer : panelOpen;
+  const showPanel = (next: Tab) => {
+    setTab(next);
+    if (compact) setDrawer(true);
+    else setPanelOpen(true);
+  };
+  const closePanel = () => compact ? setDrawer(false) : setPanelOpen(false);
+  const inspect = () => {
+    setTab('properties');
+    setDrawer(false);
+  };
 
   useEffect(() => {
-    const fit = () => {
-      const el = boardRef.current;
-      if (!el) return;
-      const avail = Math.max(420, window.innerHeight - el.getBoundingClientRect().top - 24);
-      setBoardH(avail);
-      setBasePx(Math.max(280, Math.min(BASE_PX, ((avail - 64) * A4_W) / A4_H)));
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, []);
+    const root = rootRef.current;
+    const board = boardRef.current;
+    if (!active || !root || !board) return;
+    const observer = new ResizeObserver(() => {
+      setCompact(root.clientWidth < 735);
+      const width = Math.min(board.clientWidth - 40, (board.clientHeight - 40) * A4_W / A4_H);
+      setBasePx(Math.max(150, width));
+    });
+    observer.observe(root);
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, [active]);
   const scale = (basePx / A4_W) * zoom;
   const px = (pt: number) => pt * scale;
 
@@ -184,14 +207,16 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   const future = useRef<CanvasEl[][]>([]);
   const lastPush = useRef<{ key: string; t: number }>({ key: '', t: 0 });
   const clip = useRef<CanvasEl[]>([]);
-  const styleClip = useRef<Partial<CanvasEl> | null>(null);
+  const [styleClip, setStyleClip] = useState<Partial<CanvasEl> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastEmitted = useRef<CanvasEl[] | undefined>(tpl.canvasLayout);
 
   // Sync seulement si le layout vient de l'extérieur (chargement API).
   useEffect(() => {
-    if (tpl.canvasLayout && tpl.canvasLayout !== lastEmitted.current) {
-      setEls(withDefaultElements(tpl.canvasLayout));
+    if (tpl.canvasLayout !== lastEmitted.current) {
+      lastEmitted.current = tpl.canvasLayout;
+      setSel([]);
+      setEls(loadLayout(tpl.canvasLayout));
       past.current = [];
       future.current = [];
     }
@@ -249,13 +274,17 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
 
   // ── Création ─────────────────────────────────────────────────────────────
   const addMany = (items: Omit<CanvasEl, 'id' | 'visible'>[], prefix: string) => {
+    if (elsRef.current.length + items.length > 200) {
+      toast.error('Limite de 200 éléments atteinte. Retirez un élément avant de continuer.');
+      return;
+    }
     const full = items.map((el) => ({ ...el, id: uid(prefix), visible: true }) as CanvasEl);
     commit([...elsRef.current, ...full]);
+    inspect();
     setSel(full.map((f) => f.id));
     setEditing(null);
-    return full;
   };
-  const add = (el: Omit<CanvasEl, 'id' | 'visible'>, prefix: string) => addMany([el], prefix)[0];
+  const add = (el: Omit<CanvasEl, 'id' | 'visible'>, prefix: string) => addMany([el], prefix);
   const center = (w: number, h: number) => ({ x: Math.round((A4_W - w) / 2), y: Math.round((A4_H - h) / 2), w, h });
   const accent = tpl.accentColor || '#3b82f6';
 
@@ -316,14 +345,25 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
     add({ type: 'shape_rect', ...box, fill: accent, stroke: '', strokeWidth: 0, radius: 0 }, 'shp');
   };
   const addImageSrc = (src: string, iw: number, ih: number) => {
-    const w = Math.min(220, iw);
-    const h = Math.round((w * ih) / iw);
+    const ratio = Math.min(1, 220 / iw, 320 / ih);
+    const w = Math.max(1, Math.round(iw * ratio));
+    const h = Math.max(1, Math.round(ih * ratio));
     add({ type: 'image', ...center(w, h), src }, 'img');
+  };
+  const importImages = async (files: File[]) => {
+    for (const file of files) {
+      try {
+        const img = await readImage(file);
+        addImageSrc(img.src, img.w, img.h);
+      } catch {
+        toast.error(`Impossible de lire « ${file.name} ». Utilisez une image PNG ou JPEG.`);
+      }
+    }
   };
   const onImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = '';
-    for (const f of files) { const img = await readImage(f); addImageSrc(img.src, img.w, img.h); }
+    await importImages(files);
   };
   const reuseImage = (src: string) => {
     const img = new Image();
@@ -344,8 +384,9 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
     if (!src.length) return;
     addMany(src.map(({ id: _id, visible: _v, ...rest }) => ({ ...rest, locked: false, x: clamp(rest.x + 14, 0, A4_W - rest.w), y: clamp(rest.y + 14, 0, A4_H - rest.h) })), 'cp');
   };
+  const removable = selEls.filter((el) => !el.locked && !alwaysVisible(el));
   const removeSel = () => {
-    const targets = selEls.filter((e) => !e.locked);
+    const targets = removable;
     if (!targets.length) return;
     const ids = new Set(targets.map((e) => e.id));
     // Les blocs du devis reviendraient au rechargement : on les masque.
@@ -355,10 +396,11 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   const copyStyle = () => {
     if (!selected) return;
     const { fontSize, bold, italic, underline, color, align, fill, stroke, strokeWidth, radius, opacity, dashed, fontFamily, lineHeight, uppercase } = selected;
-    styleClip.current = { fontSize, bold, italic, underline, color, align, fill, stroke, strokeWidth, radius, opacity, dashed, fontFamily, lineHeight, uppercase };
+    setStyleClip({ fontSize, bold, italic, underline, color, align, fill, stroke, strokeWidth, radius, opacity, dashed, fontFamily, lineHeight, uppercase });
+    toast.info('Style copié', { description: 'Choisissez un autre élément puis « Coller le style ».' });
   };
   const pasteStyle = () => {
-    const st = styleClip.current;
+    const st = styleClip;
     if (!st) return;
     updateMany(selEls.filter(isCustom).map((e) => e.id), (e) => {
       const out: Partial<CanvasEl> = { opacity: st.opacity };
@@ -423,7 +465,9 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   };
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    if (!active) return;
+    const onMove = (e: PointerEvent) => {
+      if (!e.isPrimary) return;
       const g = gesture.current;
       if (!g) return;
       if (g.kind === 'pan') {
@@ -437,6 +481,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
         const box = { x: Math.min(g.x0, p.x), y: Math.min(g.y0, p.y), w: Math.abs(p.x - g.x0), h: Math.abs(p.y - g.y0) };
         setMarquee(box);
         const hit = elsRef.current.filter((el) => el.visible && !el.locked && intersects(box, el)).map((el) => el.id);
+        inspect();
         setSel([...new Set([...g.additive, ...hit])]);
         return;
       }
@@ -486,22 +531,24 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
     };
     const onUp = () => {
       const g = gesture.current;
-      if (g && (g.kind === 'resize' || (g.kind === 'move' && g.moved))) emit(elsRef.current);
+      if (!g) return;
+      if (g.kind === 'resize' || (g.kind === 'move' && g.moved)) emit(elsRef.current);
       gesture.current = null;
       setGuides({ v: [], h: [] });
       setGaps([]);
       setBadge(null);
       setMarquee(null);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => { window.removeEventListener('pointercancel', onUp); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
   });
 
   // Ctrl/⌘ + molette : zoom centré ; molette seule : défilement.
   useEffect(() => {
     const b = boardRef.current;
-    if (!b) return;
+    if (!active || !b) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
@@ -509,13 +556,16 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
     };
     b.addEventListener('wheel', onWheel, { passive: false });
     return () => b.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [active]);
 
   // ── Clavier ──────────────────────────────────────────────────────────────
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape' && drawer) { setDrawer(false); return; }
       const t = e.target as HTMLElement;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable) return;
+      if ((t.closest('button') && [' ', 'Enter'].includes(e.key)) || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (e.key === ' ' && !spaceDown) { e.preventDefault(); setSpaceDown(true); return; }
@@ -524,7 +574,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
       if (mod && (k === '=' || k === '+')) { e.preventDefault(); setZoomClamped(zoom * 1.2); return; }
       if (mod && k === '-') { e.preventDefault(); setZoomClamped(zoom / 1.2); return; }
       if (mod && k === '0') { e.preventDefault(); setZoom(1); return; }
-      if (mod && k === 'a') { e.preventDefault(); selectAll(); return; }
+      if (mod && k === 'a') { e.preventDefault(); inspect(); selectAll(); return; }
       if (mod && e.altKey && k === 'c') { e.preventDefault(); copyStyle(); return; }
       if (mod && e.altKey && k === 'v') { e.preventDefault(); pasteStyle(); return; }
       if (mod && k === 'v') { e.preventDefault(); paste(); return; }
@@ -532,7 +582,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
       if (!selEls.length) return;
       if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
       if (mod && k === 'c') { copySel(); return; }
-      if (mod && k === 'x') { copySel(); removeSel(); return; }
+      if (mod && k === 'x' && selEls.every(isCustom)) { copySel(); removeSel(); return; }
       if (mod && k === 'l') { e.preventDefault(); toggleLock(); return; }
       if (mod && e.key === ']') { e.preventDefault(); reorder(e.altKey ? 'top' : 'up'); return; }
       if (mod && e.key === '[') { e.preventDefault(); reorder(e.altKey ? 'bottom' : 'down'); return; }
@@ -561,22 +611,24 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   });
 
   useEffect(() => {
-    if (!menu) return;
+    if (!active || !menu) return;
     const close = () => setMenu(null);
-    window.addEventListener('mousedown', close);
+    window.addEventListener('pointerdown', close);
     window.addEventListener('scroll', close, true);
-    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('scroll', close, true); };
-  }, [menu]);
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('scroll', close, true); };
+  }, [active, menu]);
 
-  const startPan = (e: React.MouseEvent) => {
+  const startPan = (e: React.PointerEvent) => {
     const b = boardRef.current!;
     gesture.current = { kind: 'pan', mx: e.clientX, my: e.clientY, sl: b.scrollLeft, st: b.scrollTop };
   };
 
-  const startMove = (e: React.MouseEvent, el: CanvasEl) => {
+  const startMove = (e: React.PointerEvent, el: CanvasEl) => {
     if (spaceDown || e.button === 1) { e.preventDefault(); e.stopPropagation(); startPan(e); return; }
     e.stopPropagation();
     setMenu(null);
+    if (!e.isPrimary) return;
+    inspect();
     const inSel = selSet.has(el.id);
     if (e.button === 2) { if (!inSel) setSel([el.id]); return; }
     if (e.shiftKey || e.metaKey || e.ctrlKey) {
@@ -596,16 +648,18 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
       targets: buildTargets(els, new Set(movable.map((m) => m.id))), moved: false,
     };
   };
-  const startResize = (e: React.MouseEvent, el: CanvasEl, handle: Handle) => {
+  const startResize = (e: React.PointerEvent, el: CanvasEl, handle: Handle) => {
     e.stopPropagation();
+    if (!e.isPrimary) return;
     record();
     gesture.current = { kind: 'resize', id: el.id, handle, mx: e.clientX, my: e.clientY, o: el, targets: buildTargets(els, new Set([el.id])) };
   };
-  const startMarquee = (e: React.MouseEvent) => {
+  const startMarquee = (e: React.PointerEvent) => {
     if (spaceDown || e.button === 1) { e.preventDefault(); startPan(e); return; }
     if (e.button !== 0) return;
     setMenu(null);
     setEditing(null);
+    if (e.pointerType === 'touch') { setSel([]); return; }
     const p = toPt(e.clientX, e.clientY);
     const additive = e.shiftKey ? sel : [];
     if (!e.shiftKey) setSel([]);
@@ -624,91 +678,35 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
   const ids = selEls.map((e) => e.id);
   const allLocked = selEls.length > 0 && selEls.every((e) => e.locked);
 
+  const removeLabel = removable.every(isCustom) ? 'Supprimer' : removable.some(isCustom) ? 'Supprimer les ajouts et masquer les blocs' : 'Masquer';
+  const currentTab = tab === 'properties' && !selEls.length ? 'blocks' : tab;
+  const tools = [
+    ['blocks', 'Devis', FileText],
+    ['text', 'Texte', Type],
+    ['elements', 'Formes', Shapes],
+    ['uploads', 'Images', Upload],
+    ['layers', 'Calques', Layers],
+    ['properties', 'Modifier', SlidersHorizontal],
+  ] as const;
+  const panelTitle = {
+    blocks: 'Blocs du devis', elements: 'Formes et lignes', text: 'Texte libre',
+    uploads: 'Images', layers: 'Calques',
+    properties: selected ? ELEMENT_META[selected.type].label : `${selEls.length} éléments`,
+  };
+
   // ── Rendu ────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-3" style={{ userSelect: 'none' }}>
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm" style={{ userSelect: 'none' }}>
       {/* Barre d'outils contextuelle */}
-      <div className="flex min-h-12 flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 shadow-sm">
+      <div className="flex min-h-12 shrink-0 items-center gap-1 border-b border-slate-200 px-2 py-1.5">
         <ToolBtn title="Annuler (⌘Z)" onClick={undo} disabled={!past.current.length}><Undo2 className="size-4" /></ToolBtn>
         <ToolBtn title="Rétablir (⌘⇧Z)" onClick={redo} disabled={!future.current.length}><Redo2 className="size-4" /></ToolBtn>
-        <Sep />
-        {textSel && first && (
+        {!compact && (
           <>
-            <select
-              value={first.fontFamily ?? 'helvetica'}
-              onChange={(e) => updateMany(ids, () => ({ fontFamily: e.target.value as CanvasEl['fontFamily'] }))}
-              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-brand-400 focus:outline-none"
-              style={{ fontFamily: FONTS[first.fontFamily ?? 'helvetica'].css }}
-              title="Police"
-            >
-              {Object.entries(FONTS).map(([k, f]) => <option key={k} value={k} style={{ fontFamily: f.css }}>{f.label}</option>)}
-            </select>
-            <div className="flex items-center rounded-md border border-slate-200">
-              <button type="button" title="Réduire" className="grid size-7 place-items-center hover:bg-slate-100" onClick={() => updateMany(ids, (e) => ({ fontSize: Math.max(6, (e.fontSize ?? 10) - 1) }), 'fs')}><Minus className="size-3" /></button>
-              <input
-                type="number" value={first.fontSize ?? 10}
-                onChange={(e) => { const v = clamp(Number(e.target.value) || 10, 6, 120); updateMany(ids, () => ({ fontSize: v }), 'fs'); }}
-                className="w-10 border-x border-slate-200 text-center text-xs tabular-nums focus:outline-none"
-              />
-              <button type="button" title="Agrandir" className="grid size-7 place-items-center hover:bg-slate-100" onClick={() => updateMany(ids, (e) => ({ fontSize: Math.min(120, (e.fontSize ?? 10) + 1) }), 'fs')}><Plus className="size-3" /></button>
-            </div>
-            <ColorPick title="Couleur du texte" value={first.color ?? '#111111'} docColors={docColors} onChange={(c) => updateMany(ids, () => ({ color: c }), 'color')} letter />
-            <ToolBtn title="Gras (⌘B)" active={!!first.bold} onClick={() => updateMany(ids, () => ({ bold: !first.bold }))}><Bold className="size-4" /></ToolBtn>
-            <ToolBtn title="Italique (⌘I)" active={!!first.italic} onClick={() => updateMany(ids, () => ({ italic: !first.italic }))}><Italic className="size-4" /></ToolBtn>
-            <ToolBtn title="Souligné (⌘U)" active={!!first.underline} onClick={() => updateMany(ids, () => ({ underline: !first.underline }))}><Underline className="size-4" /></ToolBtn>
-            <ToolBtn title="Majuscules" active={!!first.uppercase} onClick={() => updateMany(ids, () => ({ uppercase: !first.uppercase }))}><CaseUpper className="size-4" /></ToolBtn>
-            <ToolBtn
-              title="Alignement du texte"
-              onClick={() => { const nx = ({ left: 'center', center: 'right', right: 'left' } as const)[first.align ?? 'left']; updateMany(ids, () => ({ align: nx })); }}
-            >
-              {first.align === 'center' ? <AlignCenter className="size-4" /> : first.align === 'right' ? <AlignRight className="size-4" /> : <AlignLeft className="size-4" />}
-            </ToolBtn>
-            <Slider label="Interligne" min={8} max={30} value={Math.round((first.lineHeight ?? 1.2) * 10)} format={(v) => (v / 10).toFixed(1)} onChange={(v) => updateMany(ids, () => ({ lineHeight: v / 10 }), 'lh')} />
             <Sep />
-          </>
-        )}
-        {shapeSel && first && (
-          <>
-            <ColorPick title="Remplissage" value={first.fill || '#ffffff'} empty={!first.fill} docColors={docColors} onChange={(c) => updateMany(ids, () => ({ fill: c }), 'fill')} onClear={() => updateMany(ids, () => ({ fill: '' }))} />
-            <ColorPick title="Contour" value={first.stroke || '#111111'} ring empty={!first.stroke || !first.strokeWidth} docColors={docColors} onChange={(c) => updateMany(ids, (e) => ({ stroke: c, strokeWidth: e.strokeWidth || 2 }), 'stroke')} onClear={() => updateMany(ids, () => ({ strokeWidth: 0 }))} />
-            <Slider label="Contour" min={0} max={12} value={first.strokeWidth ?? 0} onChange={(v) => updateMany(ids, (e) => ({ strokeWidth: v, stroke: e.stroke || '#111111' }), 'sw')} />
-            <ToolBtn title="Contour en pointillés" active={!!first.dashed} onClick={() => updateMany(ids, () => ({ dashed: !first.dashed }))}><DashIcon /></ToolBtn>
-            {selEls.every((e) => e.type === 'shape_rect') && <Slider label="Arrondi" min={0} max={60} value={first.radius ?? 0} onChange={(v) => updateMany(ids, () => ({ radius: v }), 'radius')} />}
-            <Sep />
-          </>
-        )}
-        {lineSel && first && (
-          <>
-            <ColorPick title="Couleur" value={first.stroke || '#111111'} docColors={docColors} onChange={(c) => updateMany(ids, () => ({ stroke: c }), 'stroke')} />
-            <Slider label="Épaisseur" min={1} max={12} value={first.strokeWidth ?? 2} onChange={(v) => updateMany(ids, () => ({ strokeWidth: v }), 'sw')} />
-            <ToolBtn title="Pointillés" active={!!first.dashed} onClick={() => updateMany(ids, () => ({ dashed: !first.dashed }))}><DashIcon /></ToolBtn>
-            <Sep />
-          </>
-        )}
-        {customSel && first && (
-          <>
-            <Slider label="Transparence" min={10} max={100} value={Math.round((first.opacity ?? 1) * 100)} format={(v) => `${v}%`} onChange={(v) => updateMany(ids, () => ({ opacity: v / 100 }), 'op')} />
-            <Sep />
-          </>
-        )}
-        {multi && (
-          <>
-            <span className="px-1 text-xs font-medium text-slate-500">{selEls.length} éléments</span>
-            <ToolBtn title="Aligner à gauche" onClick={() => align('left')}><AlignStartVertical className="size-4" /></ToolBtn>
-            <ToolBtn title="Centrer horizontalement" onClick={() => align('hcenter')}><AlignCenterVertical className="size-4" /></ToolBtn>
-            <ToolBtn title="Aligner à droite" onClick={() => align('right')}><AlignEndVertical className="size-4" /></ToolBtn>
-            <ToolBtn title="Aligner en haut" onClick={() => align('top')}><AlignStartHorizontal className="size-4" /></ToolBtn>
-            <ToolBtn title="Centrer verticalement" onClick={() => align('vcenter')}><AlignCenterHorizontal className="size-4" /></ToolBtn>
-            <ToolBtn title="Aligner en bas" onClick={() => align('bottom')}><AlignEndHorizontal className="size-4" /></ToolBtn>
-            <ToolBtn title="Répartir horizontalement" disabled={selEls.length < 3} onClick={() => distribute('h')}><AlignHorizontalSpaceAround className="size-4" /></ToolBtn>
-            <ToolBtn title="Répartir verticalement" disabled={selEls.length < 3} onClick={() => distribute('v')}><AlignVerticalSpaceAround className="size-4" /></ToolBtn>
-            <Sep />
-          </>
-        )}
-        {selEls.length > 0 && (
-          <>
-            <ToolBtn title="Copier le style (⌘⌥C)" onClick={copyStyle} disabled={!selected || !isCustom(selected)}><Paintbrush className="size-4" /></ToolBtn>
-            <ToolBtn title={allLocked ? 'Déverrouiller (⌘L)' : 'Verrouiller (⌘L)'} active={allLocked} onClick={toggleLock}>{allLocked ? <Lock className="size-4" /> : <Unlock className="size-4" />}</ToolBtn>
+            <span className="px-2 text-xs text-slate-600">
+              {selEls.length ? panelTitle.properties : 'Sélectionnez un bloc sur la page pour le modifier.'}
+            </span>
           </>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -719,27 +717,212 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
         </div>
       </div>
 
-      <div className="flex items-start gap-3">
-        {/* ── Rail + panneau gauche façon Canva ──────────────────────────── */}
-        <div className="sticky top-4 flex shrink-0 gap-2" style={{ height: boardH }}>
-          <nav className="flex w-16 flex-col gap-1">
-            {([
-              ['elements', 'Éléments', Shapes],
-              ['text', 'Texte', Type],
-              ['uploads', 'Imports', Upload],
-              ['layers', 'Calques', Layers],
-            ] as const).map(([id, label, Icon]) => (
-              <button
-                key={id} type="button" onClick={() => setTab(id)}
-                className={cn('flex flex-col items-center gap-1 rounded-lg py-2.5 text-[10px] font-medium transition-colors', tab === id ? 'bg-brand-50 text-slate-900' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700')}
-              >
-                <Icon className="size-5" />
-                {label}
-              </button>
-            ))}
-          </nav>
+      <div className={cn('relative flex min-h-0 flex-1', compact && 'flex-col')}>
+        <nav aria-label="Outils de mise en page" className={cn('flex shrink-0 gap-1 p-1', compact ? 'border-b border-slate-200' : 'w-[74px] flex-col overflow-y-auto border-r border-slate-200 py-2')}>
+          {tools.map(([id, label, Icon]) => (
+            <button key={id} type="button" disabled={id === 'properties' && !selEls.length}
+              aria-expanded={expanded && currentTab === id}
+              onClick={() => expanded && currentTab === id ? closePanel() : showPanel(id)}
+              className={cn('flex min-w-0 flex-col items-center gap-1 rounded-lg font-medium transition-colors disabled:opacity-40', compact ? 'flex-1 py-1.5 text-[10px]' : 'py-3 text-[11px]',
+                expanded && currentTab === id ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100',
+                id === 'properties' && selEls.length && 'bg-brand-600 text-white hover:bg-brand-700')}
+            >
+              <Icon className="size-5" />
+              {label}
+            </button>
+          ))}
+        </nav>
 
-          <div className="w-60 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3">
+        {compact && expanded && <button type="button" aria-label="Fermer le panneau" onClick={closePanel} className="absolute inset-x-0 top-14 bottom-0 z-10 bg-slate-900/20" />}
+        <div key={currentTab === 'properties' ? sel.join() : currentTab} hidden={!expanded} className={cn('w-[274px] shrink-0 overflow-y-auto overscroll-contain border-r border-slate-200 bg-white px-4 pb-4 text-xs', compact ? 'absolute top-14 bottom-0 left-0 z-20 max-w-full rounded-bl-xl shadow-xl' : 'relative')}>
+          <div className="sticky top-0 z-10 mb-3 flex items-center justify-between border-b border-slate-100 bg-white py-2">
+            <h3 className="text-sm font-semibold text-slate-900">{panelTitle[currentTab]}</h3>
+            <ToolBtn title="Replier le panneau" onClick={closePanel}><X className="size-4" /></ToolBtn>
+          </div>
+          <div>
+            {currentTab === 'blocks' && (
+              <div className="space-y-3">
+                <p className="leading-relaxed text-slate-600">Choisissez un bloc pour changer son style ou déplacez-le sur la page. Les données s’adaptent à chaque devis.</p>
+                <ul className="space-y-0.5">
+                  {els.filter(el => !isCustom(el)).map(el => {
+                    const { label } = ELEMENT_META[el.type];
+                    return (
+                      <li key={el.id} className={cn('flex items-center rounded-md hover:bg-slate-50', selSet.has(el.id) && 'bg-brand-50')}>
+                        <button type="button" disabled={!el.visible} className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left font-medium disabled:opacity-50" onClick={() => { setSel([el.id]); showPanel('properties'); }}>
+                          <span className="ml-1 h-3 w-1 rounded-full bg-brand-300" />{label}
+                        </button>
+                        {alwaysVisible(el) ? (
+                          <span className="px-1 text-[10px] text-slate-500">Toujours visible</span>
+                        ) : <ToolBtn title={`${el.visible ? 'Masquer' : 'Afficher'} ${label}`} onClick={() => update(el.id, { visible: !el.visible })}>
+                          {el.visible ? <Eye className="size-4" /> : <EyeOff className="size-4 text-brand-600" />}
+                        </ToolBtn>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="border-t border-slate-100 pt-3 leading-relaxed text-slate-600">Pour ajouter une mention identique sur tous les devis, utilisez <button type="button" onClick={() => showPanel('text')} className="font-semibold text-brand-700 underline">Texte</button>.</p>
+                <details className="leading-relaxed text-slate-600">
+                  <summary className="cursor-pointer font-semibold">Raccourcis clavier</summary>
+                  <ul className="mt-2 space-y-1">
+                    <li>Maj + clic · Sélection multiple</li>
+                    <li>Double-clic · Modifier un texte</li>
+                    <li>Flèches · Déplacer (Maj × 10)</li>
+                    <li>Maj + coin · Garder les proportions</li>
+                    <li>Alt + glisser · Sans magnétisme</li>
+                    <li>Espace + glisser · Déplacer la vue</li>
+                    <li>Ctrl ou ⌘ + molette · Zoom</li>
+                    <li>Ctrl ou ⌘ + D · Dupliquer</li>
+                    <li>Ctrl ou ⌘ + Alt + C / V · Copier ou coller le style</li>
+                  </ul>
+                </details>
+              </div>
+            )}
+            {currentTab === 'properties' && (
+              <div className="space-y-4">
+                {selected && !isCustom(selected) && (
+                  <div className="rounded-lg bg-brand-50 p-3 leading-relaxed text-brand-800">
+                    {alwaysVisible(selected) ? 'Le détail des postes et les totaux restent toujours visibles sur le PDF.' :
+                      selected.type === 'logo' ? 'Importez votre logo dans les réglages.' :
+                      ['conditions', 'footer_text'].includes(selected.type) ? 'Modifiez le texte dans les réglages.' :
+                      ['company_name', 'company_details', 'legal_block'].includes(selected.type) ? 'Ces informations proviennent de votre fiche entreprise.' :
+                      'Ce bloc est rempli automatiquement pour chaque devis.'}
+                    {onSettings && ['logo', 'conditions', 'footer_text', 'meta_block', 'client_block', 'company_details', 'legal_block'].includes(selected.type) &&
+                      <button type="button" className="mt-1 block font-semibold underline" onClick={onSettings}>Logo et réglages</button>}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-1">
+                  <button type="button" onClick={toggleLock} className="flex items-center gap-1 rounded-md border border-slate-200 px-2 py-2 hover:bg-brand-50">
+                    {allLocked ? <Unlock className="size-4" /> : <Lock className="size-4" />}{allLocked ? 'Déverrouiller' : 'Verrouiller'}
+                  </button>
+                  {removable.length > 0 && <button type="button" onClick={removeSel} className="flex items-center gap-1 rounded-md px-2 py-2 text-danger hover:bg-rose-50">
+                    {customSel ? <Trash2 className="size-4" /> : <EyeOff className="size-4" />}{removeLabel}
+                  </button>}
+                </div>
+                {!allLocked && (
+                  <>
+                    {selected?.type === 'custom_text' && (
+                      <Section title="Texte">
+                        <textarea
+                          aria-label="Texte libre"
+                          value={selected.content ?? ''}
+                          onChange={(e) => update(selected.id, { content: e.target.value }, 'content')}
+                          rows={3}
+                          className="w-full resize-none rounded border border-slate-200 px-2 py-1 text-[11px] focus:border-brand-400 focus:outline-none"
+                        />
+                      </Section>
+                    )}
+                    <div className="flex flex-wrap items-center gap-1">
+                      {textSel && first && (
+                        <>
+                          <select
+                            value={first.fontFamily ?? 'helvetica'}
+                            onChange={(e) => updateMany(ids, () => ({ fontFamily: e.target.value as CanvasEl['fontFamily'] }))}
+                            className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-brand-400 focus:outline-none"
+                            style={{ fontFamily: FONTS[first.fontFamily ?? 'helvetica'].css }}
+                            title="Police"
+                          >
+                            {Object.entries(FONTS).map(([k, f]) => <option key={k} value={k} style={{ fontFamily: f.css }}>{f.label}</option>)}
+                          </select>
+                          <div className="flex items-center rounded-md border border-slate-200">
+                            <button type="button" title="Réduire" className="grid size-7 place-items-center hover:bg-slate-100" onClick={() => updateMany(ids, (e) => ({ fontSize: Math.max(6, (e.fontSize ?? 10) - 1) }), 'fs')}><Minus className="size-3" /></button>
+                            <input
+                              type="number" aria-label="Taille du texte" value={first.fontSize ?? 10}
+                              onChange={(e) => { const v = clamp(Number(e.target.value) || 10, 6, 120); updateMany(ids, () => ({ fontSize: v }), 'fs'); }}
+                              className="w-10 border-x border-slate-200 text-center text-xs tabular-nums focus:outline-none"
+                            />
+                            <button type="button" title="Agrandir" className="grid size-7 place-items-center hover:bg-slate-100" onClick={() => updateMany(ids, (e) => ({ fontSize: Math.min(120, (e.fontSize ?? 10) + 1) }), 'fs')}><Plus className="size-3" /></button>
+                          </div>
+                          <ColorPick title="Couleur du texte" value={first.color ?? '#111111'} docColors={docColors} onChange={(c) => updateMany(ids, () => ({ color: c }), 'color')} letter />
+                          <ToolBtn title="Gras (⌘B)" active={!!first.bold} onClick={() => updateMany(ids, () => ({ bold: !first.bold }))}><Bold className="size-4" /></ToolBtn>
+                          <ToolBtn title="Italique (⌘I)" active={!!first.italic} onClick={() => updateMany(ids, () => ({ italic: !first.italic }))}><Italic className="size-4" /></ToolBtn>
+                          <ToolBtn title="Souligné (⌘U)" active={!!first.underline} onClick={() => updateMany(ids, () => ({ underline: !first.underline }))}><Underline className="size-4" /></ToolBtn>
+                          <ToolBtn title="Majuscules" active={!!first.uppercase} onClick={() => updateMany(ids, () => ({ uppercase: !first.uppercase }))}><CaseUpper className="size-4" /></ToolBtn>
+                          <ToolBtn
+                            title="Alignement du texte"
+                            onClick={() => { const nx = ({ left: 'center', center: 'right', right: 'left' } as const)[first.align ?? 'left']; updateMany(ids, () => ({ align: nx })); }}
+                          >
+                            {first.align === 'center' ? <AlignCenter className="size-4" /> : first.align === 'right' ? <AlignRight className="size-4" /> : <AlignLeft className="size-4" />}
+                          </ToolBtn>
+                          <Slider label="Interligne" min={8} max={30} value={Math.round((first.lineHeight ?? 1.2) * 10)} format={(v) => (v / 10).toFixed(1)} onChange={(v) => updateMany(ids, () => ({ lineHeight: v / 10 }), 'lh')} />
+                        </>
+                      )}
+                      {shapeSel && first && (
+                        <>
+                          <ColorPick title="Remplissage" value={first.fill || '#ffffff'} empty={!first.fill} docColors={docColors} onChange={(c) => updateMany(ids, () => ({ fill: c }), 'fill')} onClear={() => updateMany(ids, () => ({ fill: '' }))} />
+                          <ColorPick title="Contour" value={first.stroke || '#111111'} ring empty={!first.stroke || !first.strokeWidth} docColors={docColors} onChange={(c) => updateMany(ids, (e) => ({ stroke: c, strokeWidth: e.strokeWidth || 2 }), 'stroke')} onClear={() => updateMany(ids, () => ({ strokeWidth: 0 }))} />
+                          <Slider label="Contour" min={0} max={12} value={first.strokeWidth ?? 0} onChange={(v) => updateMany(ids, (e) => ({ strokeWidth: v, stroke: e.stroke || '#111111' }), 'sw')} />
+                          <ToolBtn title="Contour en pointillés" active={!!first.dashed} onClick={() => updateMany(ids, () => ({ dashed: !first.dashed }))}><DashIcon /></ToolBtn>
+                          {selEls.every((e) => e.type === 'shape_rect') && <Slider label="Arrondi" min={0} max={60} value={first.radius ?? 0} onChange={(v) => updateMany(ids, () => ({ radius: v }), 'radius')} />}
+                        </>
+                      )}
+                      {lineSel && first && (
+                        <>
+                          <ColorPick title="Couleur" value={first.stroke || '#111111'} docColors={docColors} onChange={(c) => updateMany(ids, () => ({ stroke: c }), 'stroke')} />
+                          <Slider label="Épaisseur" min={1} max={12} value={first.strokeWidth ?? 2} onChange={(v) => updateMany(ids, () => ({ strokeWidth: v }), 'sw')} />
+                          <ToolBtn title="Pointillés" active={!!first.dashed} onClick={() => updateMany(ids, () => ({ dashed: !first.dashed }))}><DashIcon /></ToolBtn>
+                        </>
+                      )}
+                      {customSel && first && (
+                        <>
+                          <Slider label="Opacité" min={10} max={100} value={Math.round((first.opacity ?? 1) * 100)} format={(v) => `${v}%`} onChange={(v) => updateMany(ids, () => ({ opacity: v / 100 }), 'op')} />
+                        </>
+                      )}
+                      {multi && (
+                        <>
+                          <ToolBtn title="Répartir horizontalement" disabled={selEls.length < 3} onClick={() => distribute('h')}><AlignHorizontalSpaceAround className="size-4" /></ToolBtn>
+                          <ToolBtn title="Répartir verticalement" disabled={selEls.length < 3} onClick={() => distribute('v')}><AlignVerticalSpaceAround className="size-4" /></ToolBtn>
+                        </>
+                      )}
+                      {customSel && styleClip && (
+                        <button type="button" onClick={pasteStyle} className="flex items-center gap-2 rounded-md p-1.5 hover:bg-brand-50">
+                          <ClipboardPaste className="size-4" /> Coller le style
+                        </button>
+                      )}
+                      {customSel && selected && (
+                        <button type="button" onClick={copyStyle} className="flex items-center gap-2 rounded-md p-1.5 hover:bg-brand-50">
+                          <Paintbrush className="size-4" /> Copier le style
+                        </button>
+                      )}
+                    </div>
+                    {selected && !isCustom(selected) && selected.type !== 'logo' && (
+                      <BlockStylePanel el={selected} tpl={tpl} docColors={docColors} onChange={(p, key) => update(selected.id, p, key)} />
+                    )}
+                    {(textSel || shapeSel) && (
+                      <Section title={textSel ? 'Couleur du texte' : 'Remplissage'}>
+                        <Swatches docColors={docColors} onPick={(c) => updateMany(ids, () => (textSel ? { color: c } : { fill: c }))} />
+                      </Section>
+                    )}
+                    <Section title={multi ? 'Aligner les éléments' : 'Aligner sur la page'}>
+                      <div className="grid grid-cols-3 gap-1">
+                        <AlignBtn title="Gauche" onClick={() => align('left')}><AlignStartVertical className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Centre" onClick={() => align('hcenter')}><AlignCenterVertical className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Droite" onClick={() => align('right')}><AlignEndVertical className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Haut" onClick={() => align('top')}><AlignStartHorizontal className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Milieu" onClick={() => align('vcenter')}><AlignCenterHorizontal className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Bas" onClick={() => align('bottom')}><AlignEndHorizontal className="size-3.5" /></AlignBtn>
+                      </div>
+                    </Section>
+                    <Section title="Disposition">
+                      <div className="grid grid-cols-4 gap-1">
+                        <AlignBtn title="Premier plan (⌘⌥])" onClick={() => reorder('top')}><ArrowUpToLine className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Avancer (⌘])" onClick={() => reorder('up')}><ChevronUp className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Reculer (⌘[)" onClick={() => reorder('down')}><ChevronDown className="size-3.5" /></AlignBtn>
+                        <AlignBtn title="Arrière-plan (⌘⌥[)" onClick={() => reorder('bottom')}><ArrowDownToLine className="size-3.5" /></AlignBtn>
+                      </div>
+                      {selected && (
+                        <div className="grid grid-cols-2 gap-1.5 pt-1">
+                          <NumField label="X" value={selected.x} onChange={(v) => update(selected.id, { x: clamp(v, 0, A4_W - selected.w) }, 'x')} />
+                          <NumField label="Y" value={selected.y} onChange={(v) => update(selected.id, { y: clamp(v, 0, A4_H - selected.h) }, 'y')} />
+                          <NumField label="Largeur" value={selected.w} onChange={(v) => update(selected.id, { w: clamp(v, 12, A4_W - selected.x) }, 'w')} />
+                          <NumField label="Hauteur" value={selected.h} onChange={(v) => update(selected.id, { h: clamp(v, 4, A4_H - selected.y) }, 'h')} />
+                        </div>
+                      )}
+                    </Section>
+                  </>
+                )}
+                {compact && <button type="button" className="w-full rounded-md bg-brand-600 p-2 text-white" onClick={closePanel}>Voir la page</button>}
+              </div>
+            )}
             {tab === 'elements' && (
               <div className="space-y-4">
                 <Section title="Formes">
@@ -806,7 +989,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
                 <button type="button" onClick={() => fileRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">
                   <ImagePlus className="size-4" /> Importer des images
                 </button>
-                <p className="text-[11px] leading-relaxed text-slate-400">PNG ou JPG. Glissez aussi vos fichiers directement sur la page.</p>
+                <p className="text-xs leading-relaxed text-slate-600">PNG ou JPG. Glissez aussi vos fichiers directement sur la page.</p>
                 {uploads.length > 0 && (
                   <Section title="Déjà utilisées">
                     <div className="grid grid-cols-2 gap-1.5">
@@ -857,16 +1040,18 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
                         <LayerThumb el={el} color={meta.color} />
                         <span className="flex-1 truncate">{el.type === 'custom_text' && el.content ? el.content : meta.label}</span>
                         <button
-                          type="button" aria-label="Verrouiller"
+                          type="button" aria-label={el.locked ? 'Déverrouiller' : 'Verrouiller'}
                           onClick={(e) => { e.stopPropagation(); update(el.id, { locked: !el.locked }); }}
-                          className={cn('shrink-0', el.locked ? 'text-slate-500' : 'text-slate-300 opacity-0 group-hover:opacity-100 hover:text-slate-500')}
+                          className={cn('shrink-0', el.locked ? 'text-slate-500' : 'text-slate-500 hover:text-brand-600')}
                         >
                           {el.locked ? <Lock className="size-3" /> : <Unlock className="size-3" />}
                         </button>
                         <button
-                          type="button" aria-label="Visibilité"
+                          type="button" disabled={alwaysVisible(el)}
+                          title={alwaysVisible(el) ? 'Toujours visible dans le PDF' : undefined}
+                          aria-label={`${el.visible ? 'Masquer' : 'Afficher'} ${meta.label}`}
                           onClick={(e) => { e.stopPropagation(); update(el.id, { visible: !el.visible }); }}
-                          className="shrink-0 text-slate-300 hover:text-slate-500"
+                          className="shrink-0 p-1.5 text-slate-600 hover:text-brand-600 disabled:opacity-40"
                         >
                           {el.visible ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
                         </button>
@@ -874,31 +1059,34 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
                     );
                   })}
                 </ul>
-                <button type="button" onClick={() => { commit(DEFAULT_CANVAS_LAYOUT); setSel([]); }} className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-600">
+                <button type="button" onClick={() => { commit(DEFAULT_CANVAS_LAYOUT); setSel([]); }} className="flex items-center gap-1 text-xs text-slate-600 hover:text-brand-700">
                   <RotateCcw className="size-3" /> Réinitialiser la mise en page
                 </button>
               </div>
             )}
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg" multiple className="hidden" onChange={onImage} />
           </div>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg" multiple className="hidden" onChange={onImage} />
         </div>
 
         {/* ── Plan de travail ────────────────────────────────────────────── */}
         <div
           ref={boardRef}
-          className={cn('relative min-w-0 flex-1 overflow-auto rounded-lg bg-slate-100', spaceDown && 'cursor-grab')}
-          style={{ height: boardH }}
-          onMouseDown={startMarquee}
+          className={cn('relative isolate min-h-0 min-w-0 flex-1 overflow-auto rounded-br-xl bg-[#edf1f6]', spaceDown && 'cursor-grab')}
+          style={{ backgroundImage: 'radial-gradient(#cfd8e4 0.8px, transparent 0.9px)', backgroundSize: '16px 16px' }}
+          onPointerDown={startMarquee}
           onContextMenu={(e) => e.preventDefault()}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
           onDrop={async (e) => {
             const files = [...e.dataTransfer.files].filter((f) => /image\/(png|jpe?g)/.test(f.type));
-            if (!files.length) return;
             e.preventDefault();
-            for (const f of files) { const img = await readImage(f); addImageSrc(img.src, img.w, img.h); }
+            if (!files.length) {
+              toast.error('Utilisez une image PNG ou JPEG.');
+              return;
+            }
+            await importImages(files);
           }}
         >
-          <div className="flex min-h-full min-w-full items-center justify-center p-8" style={{ width: 'max-content' }}>
+          <div className="flex min-h-full min-w-full items-center justify-center p-5" style={{ width: 'max-content' }}>
             <div
               ref={pageRef}
               className="relative shrink-0 bg-white shadow-lg ring-1 ring-slate-200"
@@ -918,9 +1106,9 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
                 return (
                   <div
                     key={el.id}
-                    className={cn('absolute', spaceDown ? 'cursor-grab' : el.locked ? 'cursor-default' : 'cursor-move', !on && 'hover:outline hover:outline-2 hover:outline-violet-400/70')}
+                    className={cn('absolute', !el.locked && editing !== el.id && 'touch-none', spaceDown ? 'cursor-grab' : el.locked ? 'cursor-default' : 'cursor-move', !on && 'hover:outline hover:outline-2 hover:outline-brand-400/70')}
                     style={{ left: px(el.x), top: px(el.y), width: px(el.w), height: px(el.h), zIndex: custom && el.type !== 'custom_text' ? idx : 100 + idx }}
-                    onMouseDown={(e) => startMove(e, el)}
+                    onPointerDown={(e) => startMove(e, el)}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!selSet.has(el.id)) setSel([el.id]); setMenu({ x: e.clientX, y: e.clientY }); }}
                     onDoubleClick={() => { if (el.type === 'custom_text' && !el.locked) { setSel([el.id]); setEditing(el.id); } }}
                   >
@@ -935,40 +1123,40 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
 
               {/* Contours des éléments d'une multi-sélection */}
               {multi && selEls.map((el) => (
-                <div key={`o${el.id}`} className="pointer-events-none absolute z-[499]" style={{ left: px(el.x), top: px(el.y), width: px(el.w), height: px(el.h), outline: '1px solid #8b5cf6' }} />
+                <div key={`o${el.id}`} className="pointer-events-none absolute z-[499]" style={{ left: px(el.x), top: px(el.y), width: px(el.w), height: px(el.h), outline: '1px solid #28548f' }} />
               ))}
 
               {/* Cadre de sélection + poignées */}
               {selBox && (
                 <div
                   className="pointer-events-none absolute z-[500]"
-                  style={{ left: px(selBox.x), top: px(selBox.y), width: px(selBox.w), height: px(selBox.h), outline: multi ? '1.5px dashed #7c3aed' : '2px solid #7c3aed', outlineOffset: multi ? 3 : 1 }}
+                  style={{ left: px(selBox.x), top: px(selBox.y), width: px(selBox.w), height: px(selBox.h), outline: multi ? '1.5px dashed #28548f' : '2px solid #28548f', outlineOffset: multi ? 3 : 1 }}
                 >
                   {selected && !selected.locked && editing !== selected.id && !gesture.current && handles(selected).map((h) => (
                     <div
                       key={h}
-                      className="pointer-events-auto absolute rounded-full border border-violet-600 bg-white shadow"
+                      className="pointer-events-auto absolute touch-none rounded-full border border-brand-600 bg-white shadow"
                       style={{
                         left: HANDLE_POS[h].left, top: HANDLE_POS[h].top, cursor: HANDLE_POS[h].cursor,
                         width: h.length === 2 ? 11 : h === 'n' || h === 's' ? 18 : 6,
                         height: h.length === 2 ? 11 : h === 'n' || h === 's' ? 6 : 18,
                         transform: 'translate(-50%, -50%)',
                       }}
-                      onMouseDown={(e) => startResize(e, selected, h)}
+                      onPointerDown={(e) => startResize(e, selected, h)}
                     />
                   ))}
                   {/* Barre flottante contextuelle */}
                   {!badge && (
                     <div
                       className="pointer-events-auto absolute left-1/2 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-1 py-0.5 shadow-md"
-                      style={{ top: selBox.y < 50 ? '100%' : undefined, bottom: selBox.y < 50 ? undefined : '100%', margin: '10px 0' }}
-                      onMouseDown={(e) => e.stopPropagation()}
+                      style={{ left: clamp(px(selBox.x + selBox.w / 2), 64, px(A4_W) - 64) - px(selBox.x), top: selBox.y < 50 ? '100%' : undefined, bottom: selBox.y < 50 ? undefined : '100%', margin: '10px 0' }}
+                      onPointerDown={(e) => e.stopPropagation()}
                     >
                       {customSel && <MiniBtn title="Dupliquer (⌘D)" onClick={duplicate}><Copy className="size-3.5" /></MiniBtn>}
                       <MiniBtn title={allLocked ? 'Déverrouiller' : 'Verrouiller'} onClick={toggleLock}>
                         {allLocked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
                       </MiniBtn>
-                      <MiniBtn title="Supprimer (Suppr)" onClick={removeSel} danger><Trash2 className="size-3.5" /></MiniBtn>
+                      {removable.length > 0 && <MiniBtn title={removeLabel} onClick={removeSel} danger>{customSel ? <Trash2 className="size-3.5" /> : <EyeOff className="size-3.5" />}</MiniBtn>}
                       <MiniBtn title="Plus d'options" onClick={() => {
                         const r = pageRef.current!.getBoundingClientRect();
                         setMenu({ x: r.left + px(selBox.x + selBox.w / 2), y: r.top + px(selBox.y) });
@@ -995,92 +1183,20 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
                 );
               })}
               {marquee && (
-                <div className="pointer-events-none absolute z-[700] border border-violet-500 bg-violet-500/10" style={{ left: px(marquee.x), top: px(marquee.y), width: px(marquee.w), height: px(marquee.h) }} />
+                <div className="pointer-events-none absolute z-[700] border border-brand-500 bg-brand-500/10" style={{ left: px(marquee.x), top: px(marquee.y), width: px(marquee.w), height: px(marquee.h) }} />
               )}
             </div>
           </div>
         </div>
 
-        {/* ── Panneau droit : position & disposition ─────────────────────── */}
-        <div className="sticky top-4 w-52 shrink-0 space-y-4 overflow-y-auto text-[11px]" style={{ maxHeight: boardH }}>
-          {selEls.length ? (
-            <>
-              {selected?.type === 'custom_text' && (
-                <Section title="Texte">
-                  <textarea
-                    value={selected.content ?? ''}
-                    onChange={(e) => update(selected.id, { content: e.target.value }, 'content')}
-                    rows={3}
-                    className="w-full resize-none rounded border border-slate-200 px-2 py-1 text-[11px] focus:border-brand-400 focus:outline-none"
-                  />
-                </Section>
-              )}
-              {selected && !isCustom(selected) && selected.type !== 'logo' && (
-                <BlockStylePanel el={selected} tpl={tpl} docColors={docColors} onChange={(p, key) => update(selected.id, p, key)} />
-              )}
-              {(textSel || shapeSel) && (
-                <Section title={textSel ? 'Couleur du texte' : 'Remplissage'}>
-                  <Swatches docColors={docColors} onPick={(c) => updateMany(ids, () => (textSel ? { color: c } : { fill: c }))} />
-                </Section>
-              )}
-
-              <Section title={multi ? 'Aligner les éléments' : 'Aligner sur la page'}>
-                <div className="grid grid-cols-3 gap-1">
-                  <AlignBtn title="Gauche" onClick={() => align('left')}><AlignStartVertical className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Centre" onClick={() => align('hcenter')}><AlignCenterVertical className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Droite" onClick={() => align('right')}><AlignEndVertical className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Haut" onClick={() => align('top')}><AlignStartHorizontal className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Milieu" onClick={() => align('vcenter')}><AlignCenterHorizontal className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Bas" onClick={() => align('bottom')}><AlignEndHorizontal className="size-3.5" /></AlignBtn>
-                </div>
-              </Section>
-
-              <Section title="Disposition">
-                <div className="grid grid-cols-4 gap-1">
-                  <AlignBtn title="Premier plan (⌘⌥])" onClick={() => reorder('top')}><ArrowUpToLine className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Avancer (⌘])" onClick={() => reorder('up')}><ChevronUp className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Reculer (⌘[)" onClick={() => reorder('down')}><ChevronDown className="size-3.5" /></AlignBtn>
-                  <AlignBtn title="Arrière-plan (⌘⌥[)" onClick={() => reorder('bottom')}><ArrowDownToLine className="size-3.5" /></AlignBtn>
-                </div>
-                {selected && (
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <NumField label="X" value={selected.x} onChange={(v) => update(selected.id, { x: clamp(v, 0, A4_W - selected.w) }, 'x')} />
-                    <NumField label="Y" value={selected.y} onChange={(v) => update(selected.id, { y: clamp(v, 0, A4_H - selected.h) }, 'y')} />
-                    <NumField label="L" value={selected.w} onChange={(v) => update(selected.id, { w: clamp(v, 12, A4_W - selected.x) }, 'w')} />
-                    <NumField label="H" value={selected.h} onChange={(v) => update(selected.id, { h: clamp(v, 4, A4_H - selected.y) }, 'h')} />
-                  </div>
-                )}
-              </Section>
-            </>
-          ) : (
-            <Section title="Raccourcis">
-              <ul className="space-y-1 text-[10px] leading-relaxed text-slate-400">
-                <li>Glisser sur la page : sélection multiple</li>
-                <li>Maj + clic : ajouter à la sélection</li>
-                <li>Double-clic : modifier un texte</li>
-                <li>Clic droit : plus d'actions</li>
-                <li>⌘Z / ⌘⇧Z : annuler / rétablir</li>
-                <li>⌘D dupliquer · ⌘C / ⌘X / ⌘V</li>
-                <li>⌘⌥C / ⌘⌥V : copier / coller le style</li>
-                <li>⌘A : tout sélectionner · ⌘L : verrouiller</li>
-                <li>⌘] / ⌘[ : avancer / reculer</li>
-                <li>Flèches : déplacer (Maj = ×10)</li>
-                <li>Coin d'un texte : agrandir la police</li>
-                <li>Maj + coin : garder les proportions</li>
-                <li>Alt en glissant : sans magnétisme</li>
-                <li>⌘ + molette : zoom · Espace : main</li>
-              </ul>
-            </Section>
-          )}
-        </div>
       </div>
 
       {/* Menu contextuel */}
-      {menu && (
+      {active && menu && (
         <div
           className="fixed z-[1000] w-56 rounded-lg border border-slate-200 bg-white py-1 text-xs text-slate-700 shadow-xl"
           style={{ left: Math.min(menu.x, window.innerWidth - 240), top: Math.min(menu.y, window.innerHeight - 380) }}
-          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
           {([
@@ -1089,7 +1205,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
             [Copy, 'Dupliquer', '⌘D', duplicate, !customSel],
             null,
             [Paintbrush, 'Copier le style', '⌘⌥C', copyStyle, !selected || !isCustom(selected)],
-            [Paintbrush, 'Coller le style', '⌘⌥V', pasteStyle, !styleClip.current || !customSel],
+            [Paintbrush, 'Coller le style', '⌘⌥V', pasteStyle, !styleClip || !customSel],
             null,
             [ArrowUpToLine, 'Premier plan', '⌘⌥]', () => reorder('top'), !selEls.length],
             [ChevronUp, 'Avancer', '⌘]', () => reorder('up'), !selEls.length],
@@ -1097,7 +1213,7 @@ export function QuoteCanvasEditor({ tpl, company = { name: 'Mon entreprise' }, o
             [ArrowDownToLine, 'Arrière-plan', '⌘⌥[', () => reorder('bottom'), !selEls.length],
             null,
             [allLocked ? Unlock : Lock, allLocked ? 'Déverrouiller' : 'Verrouiller', '⌘L', toggleLock, !selEls.length],
-            [Trash2, 'Supprimer', 'Suppr', removeSel, !selEls.length || allLocked],
+            [customSel ? Trash2 : EyeOff, removeLabel, 'Suppr', removeSel, !removable.length],
           ] as const).map((item, i) => item === null ? (
             <div key={i} className="my-1 h-px bg-slate-100" />
           ) : (
@@ -1185,7 +1301,7 @@ function CustomRender({ el, scale, editing, onText, onDone }: {
         onChange={(e) => onText(e.target.value)}
         onBlur={onDone}
         onKeyDown={(e) => { if (e.key === 'Escape') onDone(); e.stopPropagation(); }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
         onFocus={(e) => e.currentTarget.select()}
         className="absolute inset-0 resize-none overflow-hidden border-0 bg-transparent p-0 outline-none"
         style={{ ...style, userSelect: 'text' }}
@@ -1221,7 +1337,7 @@ function BlockRender({ el, tpl, company, scale, color, label, hover }: {
   switch (el.type) {
     case 'logo':
       body = tpl.logoDataUrl
-        ? <img src={tpl.logoDataUrl} alt="" draggable={false} className="size-full object-contain object-left" />
+        ? <img src={tpl.logoDataUrl} alt="" draggable={false} className="size-full object-contain" />
         : (
           <div className="flex size-full items-center gap-[0.4em] rounded-sm border border-dashed border-slate-300 bg-slate-50 px-[0.6em] text-slate-400" style={t(9)}>
             <ImagePlus style={{ width: pt(14), height: pt(14) }} /> Votre logo
@@ -1306,10 +1422,11 @@ function BlockRender({ el, tpl, company, scale, color, label, hover }: {
       );
       break;
     case 'conditions':
+      if (!tpl.conditionsText) { body = off; break; }
       body = (
         <div>
-          <div className="font-bold" style={t(9, { color: el.accent || gray(20) })}>CONDITIONS</div>
-          <div style={t(9, { color: gray(90), marginTop: pt(4) })}>Acompte de 30 % à la signature. Solde à la fin du chantier. Devis valable 30 jours.</div>
+          <div className="font-bold" style={t(9, { color: el.accent || gray(20) })}>{(tpl.conditionsTitle || 'Conditions').toUpperCase()}</div>
+          <div style={t(9, { color: gray(90), marginTop: pt(4) })}>{tpl.conditionsText}</div>
         </div>
       );
       break;
@@ -1350,7 +1467,7 @@ function BlockRender({ el, tpl, company, scale, color, label, hover }: {
       {hover && (
         <span
           className="pointer-events-none absolute -top-[18px] left-0 hidden whitespace-nowrap rounded px-1.5 py-px text-[10px] font-semibold text-white group-hover/blk:block"
-          style={{ background: '#8b5cf6' }}
+          style={{ background: '#28548f' }}
         >
           {label}
         </span>
@@ -1379,7 +1496,7 @@ function DashIcon() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[11px] font-semibold text-slate-500">{title}</p>
+      <p className="text-xs font-semibold text-slate-700">{title}</p>
       {children}
     </div>
   );
@@ -1433,7 +1550,7 @@ function ColorPick({ title, value, onChange, onClear, letter, ring, empty, docCo
     return () => window.removeEventListener('mousedown', close);
   }, [open]);
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="static">
       <button type="button" title={title} aria-label={title} onClick={() => setOpen((o) => !o)} className={cn('grid size-8 place-items-center rounded-md hover:bg-slate-100', open && 'bg-slate-100')}>
         {letter ? (
           <span className="flex flex-col items-center text-sm font-bold leading-none text-slate-700">
@@ -1449,7 +1566,7 @@ function ColorPick({ title, value, onChange, onClear, letter, ring, empty, docCo
         )}
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-[900] mt-1 w-56 space-y-2 rounded-lg border border-slate-200 bg-white p-3 shadow-xl">
+        <div className="absolute left-0 z-[900] mt-1 w-56 space-y-2 rounded-lg border border-slate-200 bg-white p-3 shadow-xl">
           <p className="text-[11px] font-semibold text-slate-600">{title}</p>
           <Swatches docColors={docColors} value={empty ? undefined : value} onPick={onChange} />
           <div className="flex items-center gap-2 border-t border-slate-100 pt-2">
@@ -1474,10 +1591,10 @@ function ColorPick({ title, value, onChange, onClear, letter, ring, empty, docCo
 
 function Slider({ label, min, max, value, onChange, format }: { label: string; min: number; max: number; value: number; onChange: (v: number) => void; format?: (v: number) => string }) {
   return (
-    <label className="flex items-center gap-1.5 px-1 text-[11px] text-slate-500">
+    <label className="flex w-full items-center gap-1.5 py-1.5 text-xs text-slate-600">
       {label}
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-20 accent-brand-600" />
-      <span className="w-8 tabular-nums text-slate-400">{format ? format(value) : value}</span>
+      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-brand-600" />
+      <span className="w-9 text-right tabular-nums text-slate-600">{format ? format(value) : value}</span>
     </label>
   );
 }
@@ -1502,7 +1619,17 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
   return (
     <label className="flex items-center gap-1 rounded border border-slate-200 px-1.5 focus-within:border-brand-400">
       <span className="text-slate-400">{label}</span>
-      <input type="number" value={Math.round(value)} onChange={(e) => onChange(Number(e.target.value))} className="w-full bg-transparent py-0.5 text-right text-[11px] focus:outline-none" />
+      <input type="number" key={value} defaultValue={Math.round(value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={(e) => {
+          const field = e.currentTarget;
+          if (field.value && field.valueAsNumber !== Math.round(value)) onChange(field.valueAsNumber);
+          field.value = String(Math.round(value));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.currentTarget.value = String(Math.round(value));
+          if (['Enter', 'Escape'].includes(e.key)) e.currentTarget.blur();
+        }} className="min-w-0 flex-1 bg-transparent py-1.5 text-right text-xs focus:outline-none" />
     </label>
   );
 }
@@ -1559,14 +1686,16 @@ function BlockStylePanel({ el, tpl, docColors, onChange }: {
             <div className="space-y-1">
               {ts.columns.map((c, i) => (
                 <div key={c.key} className="flex items-center gap-1">
-                  <input type="checkbox" checked={c.visible} title="Afficher la colonne"
+                  <label className="grid size-8 shrink-0 cursor-pointer place-items-center rounded hover:bg-brand-50">
+                    <input type="checkbox" className="size-4 accent-brand-600" checked={c.visible} aria-label={`Afficher la colonne ${c.label || i + 1}`}
                     disabled={c.visible && ts.columns.filter((x) => x.visible).length === 1}
                     onChange={(e) => setTs({ columns: ts.columns.map((x) => x.key === c.key ? { ...x, visible: e.target.checked } : x) })} />
-                  <input value={c.label}
+                  </label>
+                  <input value={c.label} aria-label={`Nom de la colonne ${i + 1}`}
                     onChange={(e) => setTs({ columns: ts.columns.map((x) => x.key === c.key ? { ...x, label: e.target.value } : x) }, `col-${c.key}`)}
-                    className="min-w-0 flex-1 rounded border border-slate-200 px-1.5 py-0.5 text-[11px] focus:border-brand-400 focus:outline-none" />
-                  <button type="button" title="Monter" disabled={i === 0} onClick={() => moveCol(i, -1)} className="rounded p-0.5 hover:bg-slate-100 disabled:opacity-30"><ChevronUp className="size-3" /></button>
-                  <button type="button" title="Descendre" disabled={i === ts.columns.length - 1} onClick={() => moveCol(i, 1)} className="rounded p-0.5 hover:bg-slate-100 disabled:opacity-30"><ChevronDown className="size-3" /></button>
+                    className="h-8 min-w-0 flex-1 rounded border border-slate-200 px-1.5 text-xs focus:border-brand-400 focus:outline-none" />
+                  <button type="button" title="Monter" aria-label={`Monter la colonne ${c.label || i + 1}`} disabled={i === 0} onClick={() => moveCol(i, -1)} className="grid size-8 shrink-0 place-items-center rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-30"><ChevronUp className="size-3" /></button>
+                  <button type="button" title="Descendre" aria-label={`Descendre la colonne ${c.label || i + 1}`} disabled={i === ts.columns.length - 1} onClick={() => moveCol(i, 1)} className="grid size-8 shrink-0 place-items-center rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-30"><ChevronDown className="size-3" /></button>
                 </div>
               ))}
             </div>

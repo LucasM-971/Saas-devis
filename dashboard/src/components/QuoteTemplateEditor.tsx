@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crown, FileUp, ImagePlus, Pipette, RotateCcw, Trash2 } from '@/lib/icons';
+import { Check, Crown, Download, Eye, FileUp, ImagePlus, Pipette, RotateCcw, Trash2 } from '@/lib/icons';
 import { Link } from 'react-router-dom';
+import { Modal } from '@/components/ui/Modal';
+import { DEFAULT_CANVAS_LAYOUT, withDefaultElements } from '@/lib/canvas-layout';
 import { Button } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/Input';
@@ -9,26 +11,23 @@ import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { buildQuotePdf, type PdfCompany } from '@/lib/quote-pdf';
+import { QUOTE_PREVIEW_PATH, type PdfCompany } from '@/lib/quote-pdf';
 import { cn } from '@/lib/cn';
 import type { CanvasEl, PlanInfo, QuoteTemplate } from '@/types';
 
 // Devis fictif pour l'aperçu du modèle.
 const SAMPLE_QUOTE = {
-  id: 'sample',
-  reference: 'DEV-2026-0042',
-  clientName: 'Marie Lefèvre',
-  clientEmail: 'marie.lefevre@email.fr',
-  status: 'en_attente' as const,
+  clientName: 'Marie Lambert',
+  clientEmail: 'marie.lambert@email.fr',
   vatRate: 0.1,
   discountType: 'percent' as const,
-  discountValue: 5,
+  discountValue: 0,
   notes: null as string | null, // laisse apparaître les conditions par défaut du modèle
-  createdAt: new Date().toISOString().slice(0, 10),
   lines: [
-    { id: '1', label: 'Peinture murs (2 couches)', unit: 'm2', quantity: 45, unitPrice: 28 },
-    { id: '2', label: 'Enduit de lissage', unit: 'm2', quantity: 45, unitPrice: 18 },
-    { id: '3', label: 'Préparation et protection des surfaces', unit: 'flat', quantity: 1, unitPrice: 250 },
+    { id: '1', label: 'Dépose et évacuation ancien carrelage', unit: 'm2', quantity: 24, unitPrice: 18 },
+    { id: '2', label: 'Fourniture et pose carrelage 60×60', unit: 'm2', quantity: 24, unitPrice: 62 },
+    { id: '3', label: 'Ragréage autolissant', unit: 'm2', quantity: 24, unitPrice: 14.5 },
+    { id: '4', label: 'Plinthes assorties', unit: 'ml', quantity: 18, unitPrice: 9 },
   ],
 };
 
@@ -87,56 +86,104 @@ export function QuoteTemplateEditor() {
   const canCustomize = planInfo
     ? Boolean(planInfo.features.quote_customization)
     : sessionPlan === 'essentiel' || sessionPlan === 'pro';
-  const { data: savedTpl } = useApi<QuoteTemplate>('/api/v1/quote-templates');
+  const { data: savedTpl, loading, error, refetch } = useApi<QuoteTemplate>('/api/v1/quote-templates');
 
-  const [tab, setTab] = useState<EditorTab>('style');
-  const [tpl, setTpl] = useState<QuoteTemplate>(DEFAULTS);
+  if (loading) return <p role="status" className="p-6 text-sm text-slate-600">Chargement du modèle…</p>;
+  if (error) return (
+    <div role="alert" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      <p>Impossible de charger votre modèle. {error}</p>
+      <Button variant="secondary" onClick={refetch}>Réessayer</Button>
+    </div>
+  );
+
+  return <Editor savedTpl={savedTpl} companyForPdf={companyForPdf} canCustomize={canCustomize} hasLegalInfo={hasLegalInfo} />;
+}
+
+function Editor({ savedTpl, companyForPdf, canCustomize, hasLegalInfo }: {
+  savedTpl: QuoteTemplate | null;
+  companyForPdf: PdfCompany;
+  canCustomize: boolean;
+  hasLegalInfo: boolean;
+}) {
+  const [baseline, setBaseline] = useState<QuoteTemplate>(() => ({
+    ...DEFAULTS, ...savedTpl,
+    canvasLayout: withDefaultElements(savedTpl?.canvasLayout ?? DEFAULT_CANVAS_LAYOUT),
+  }));
+  const [tab, setTab] = useState<EditorTab>('layout');
+  const [tpl, setTpl] = useState<QuoteTemplate>(baseline);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved_, setSaved_] = useState(false);
+  const [dialog, setDialog] = useState<'preview' | 'discard' | null>(null);
+  const [revision, setRevision] = useState(0);
   const setSaveError = (msg: string) => { toast.error(msg); };
   const fileRef = useRef<HTMLInputElement>(null);
   const bgRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (savedTpl) {
-      setTpl({ ...DEFAULTS, ...savedTpl });
-    }
-  }, [savedTpl]);
-
-  const baseline = useMemo(() => ({ ...DEFAULTS, ...(savedTpl ?? {}) }), [savedTpl]);
   const dirty = JSON.stringify(tpl) !== JSON.stringify(baseline);
 
-  // Regénère l'aperçu PDF à chaque changement (onglet Style uniquement)
   useEffect(() => {
-    if (tab !== 'style') return;
-    const url = buildQuotePdf(SAMPLE_QUOTE, companyForPdf, tpl).output('bloburl').toString();
-    setPdfUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [tpl, companyForPdf, tab]);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const showPdf = tab === 'style' || dialog === 'preview';
+  useEffect(() => {
+    if (!showPdf) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let url: string | undefined;
+    const timer = window.setTimeout(async () => {
+      try {
+        const sample = companyForPdf.vatExempt ? { ...SAMPLE_QUOTE, vatRate: 0 } : SAMPLE_QUOTE;
+        url = await api.blobUrl(QUOTE_PREVIEW_PATH, { ...sample, template: tpl }, signal);
+        if (signal.aborted) URL.revokeObjectURL(url);
+        else setPdfUrl(url);
+      } catch {
+        if (!signal.aborted) setPdfFailed(true);
+      }
+    }, 350);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+      setPdfUrl(null);
+      setPdfFailed(false);
+    };
+  }, [tpl, companyForPdf, showPdf]);
 
   const set = (patch: Partial<QuoteTemplate>) => setTpl((t) => ({ ...t, ...patch }));
 
   const onLayoutChange = (layout: CanvasEl[]) => set({ canvasLayout: layout });
 
-  // Image de fond, 4 Mo max.
-  const onBackground = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const readImage = (event: React.ChangeEvent<HTMLInputElement>, key: 'backgroundImageUrl' | 'logoDataUrl') => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setSaveError('Image trop lourde (max 4 Mo). Compressez votre modèle avant de l’importer.');
+    const limit = key === 'logoDataUrl' ? 1_500_000 : 4_000_000;
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > limit) {
+      setSaveError(key === 'logoDataUrl' ? 'Choisissez un logo PNG ou JPG de 1,5 Mo maximum.' : 'Choisissez un fond PNG ou JPG de 4 Mo maximum.');
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => set({ backgroundImageUrl: reader.result as string });
-    reader.readAsDataURL(file);
-  };
-
-  const onLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => set({ logoDataUrl: reader.result as string });
+    reader.onerror = () => setSaveError('Impossible de lire ce fichier.');
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => setSaveError('Image illisible. Essayez un autre fichier.');
+      image.onload = () => {
+        if (Math.max(image.width, image.height) > 6000 || image.width * image.height > 16_000_000) {
+          setSaveError('Réduisez l’image à 6 000 pixels par côté et 16 mégapixels maximum.');
+          return;
+        }
+        set({ [key]: reader.result });
+      };
+      image.src = reader.result as string;
+    };
     reader.readAsDataURL(file);
   };
 
@@ -145,8 +192,7 @@ export function QuoteTemplateEditor() {
     try {
       await api.patch('/api/v1/quote-templates', tpl);
       toast.success('Modèle de devis enregistré');
-      setSaved_(true);
-      setTimeout(() => setSaved_(false), 2000);
+      setBaseline(tpl);
     } catch (e) {
       setSaveError(userMessage(e));
     } finally {
@@ -154,84 +200,62 @@ export function QuoteTemplateEditor() {
     }
   };
 
-  const status = saved_
-    ? 'Enregistré'
-    : !canCustomize
-      ? 'Enregistrement avec l\'offre Essentiel'
-      : dirty
-        ? 'Modifications non enregistrées'
-        : 'Aucune modification';
-
-  const actionsBar = (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      {(
-        <span role="status" className="flex items-center gap-2 text-xs text-slate-600">
-          {!canCustomize ? (
-            <Crown className="size-4 text-amber-600" />
-          ) : (
-            <span className={cn('size-2 rounded-full', dirty && !saved_ ? 'bg-brand-600' : 'bg-slate-300')} />
-          )}
-          {status}
-        </span>
-      )}
-      {dirty && (
-        <Button variant="ghost" size="sm" onClick={() => setTpl(baseline)}>
-          <RotateCcw className="size-4" /> Annuler
-        </Button>
-      )}
-      <Button
-        size="sm"
-        onClick={save}
-        loading={saving}
-        disabled={!canCustomize || (!dirty && !saved_)}
-        title={canCustomize ? undefined : 'Offre Pro requise'}
-      >
-        {saved_ ? (
-          <>
-            <Check className="size-4" /> Enregistré
-          </>
-        ) : (
-          'Enregistrer'
-        )}
-      </Button>
-    </div>
+  const preview = pdfFailed ? (
+    <p role="alert" className="p-4 text-sm text-danger">Impossible de générer l’aperçu PDF. Vérifiez les images du modèle.</p>
+  ) : pdfUrl ? (
+    <iframe src={`${pdfUrl}#toolbar=0&navpanes=0&view=FitH`} title="Aperçu du modèle de devis" className="size-full" />
+  ) : (
+    <p role="status" className="p-4 text-sm text-slate-600">Préparation de l’aperçu…</p>
   );
 
   const editor = (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 lg:sticky lg:top-2 lg:z-10">
+    <div className="@container flex h-full min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2">
         <Segmented
           value={tab}
           options={[
-            { value: 'style', label: 'Réglages rapides' },
             { value: 'layout', label: 'Éditeur libre' },
+            { value: 'style', label: 'Logo et réglages' },
           ]}
           onChange={setTab}
         />
-        {actionsBar}
-      </div>
-      {tab === 'layout' && (
-        <div className="flex flex-wrap items-center gap-3">
-          {tpl.backgroundImageUrl && (
-            <button
-              type="button"
-              onClick={() => set({ backgroundImageUrl: null })}
-              className="flex items-center gap-1 text-sm text-danger transition-colors hover:text-danger-deep"
-            >
-              <Trash2 className="size-4" /> Retirer le fond
-            </button>
+        <div className="flex min-w-0 flex-1 basis-full items-center justify-end gap-1.5 @[640px]:basis-auto">
+          <span role="status" className="mr-auto flex items-center gap-1.5 text-xs text-slate-600 @[640px]:mr-2">
+            <span className={cn('size-2 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-500')} />
+            {saving ? 'En cours…' : dirty ? 'Non enregistré' : 'Enregistré'}
+          </span>
+          {dirty && (
+            <Button variant="ghost" size="sm" className="px-1.5 sm:px-2" disabled={saving} onClick={() => setDialog('discard')}
+              title="Abandonner les modifications" aria-label="Abandonner les modifications">
+              <RotateCcw className="size-4" />
+            </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => bgRef.current?.click()}>
-            <FileUp className="size-4" /> {tpl.backgroundImageUrl ? 'Remplacer le fond' : 'Importer un fond A4'}
+          <Button variant="secondary" size="sm" className="px-2 sm:px-3" onClick={() => setDialog('preview')} title="Aperçu PDF" aria-label="Aperçu PDF">
+            <Eye className="size-4" />
+            <span className="hidden @[350px]:inline @[640px]:hidden">PDF</span>
+            <span className="hidden @[640px]:inline">Aperçu PDF</span>
           </Button>
-          <input ref={bgRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onBackground} />
+          <Button size="sm" onClick={save} loading={saving} disabled={!canCustomize || !dirty}>
+            Enregistrer
+          </Button>
         </div>
-      )}
+      </div>
+
+      <div className={cn('min-h-0 min-w-0 flex-1', tab !== 'layout' && 'hidden')}>
+        <QuoteCanvasEditor
+          key={revision}
+          tpl={tpl}
+          company={companyForPdf}
+          onChange={onLayoutChange}
+          onSettings={() => setTab('style')}
+          active={canCustomize && tab === 'layout' && dialog === null}
+        />
+      </div>
 
       {tab === 'style' && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          <div data-tour="template-style" className="min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
-            <Step n={1} title="Logo">
+        <div className="grid min-h-0 flex-1 grid-rows-1 gap-4 @[750px]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div data-tour="template-style" className="min-w-0 divide-y overflow-y-auto overscroll-contain divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 sm:px-5">
+            <Step n={1} title="Logo" hint="PNG ou JPG, 1,5 Mo maximum. Déplacez le logo directement sur la feuille dans l’éditeur libre.">
               {tpl.logoDataUrl ? (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
@@ -255,6 +279,7 @@ export function QuoteTemplateEditor() {
                       Supprimer
                     </button>
                   </div>
+                  <p className="text-xs text-slate-600">Position sur les factures</p>
                   <Segmented
                     value={tpl.logoPosition}
                     options={LOGO_POSITIONS}
@@ -271,7 +296,7 @@ export function QuoteTemplateEditor() {
                   Ajouter un logo
                 </button>
               )}
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onLogo} />
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => readImage(e, 'logoDataUrl')} />
             </Step>
 
             <Step n={2} title="Couleur">
@@ -316,14 +341,14 @@ export function QuoteTemplateEditor() {
             </Step>
 
             <Step n={3} title="Informations affichées">
-              <div className="grid overflow-hidden rounded-card border border-slate-200 bg-surface sm:grid-cols-2 [&>label]:border-b [&>label]:border-slate-100 sm:[&>label:nth-child(odd)]:border-r">
+              <div className="grid overflow-hidden rounded-card border border-slate-200 bg-surface @[1050px]:grid-cols-2 [&>label]:border-b [&>label]:border-slate-100 @[1050px]:[&>label:nth-child(odd)]:border-r">
                 {(
                   [
                     { key: 'showReference', label: 'Référence du devis' },
                     { key: 'showDate', label: "Date d'émission" },
                     { key: 'showClientEmail', label: 'Email du client' },
                     { key: 'showCompanyDetails', label: 'Coordonnées légales' },
-                    { key: 'showLegal', label: 'Mentions obligatoires' },
+                    { key: 'showLegal', label: 'Mentions sur la première page', hint: 'Les informations contractuelles restent en annexe.' },
                   ] as { key: ToggleKey; label: string; hint?: string }[]
                 ).map(({ key, label, hint }) => (
                   <Toggle
@@ -369,36 +394,57 @@ export function QuoteTemplateEditor() {
 
             <Step n={5} title="Pied de page">
               <Input
+                aria-label="Pied de page"
+                maxLength={500}
                 value={tpl.footerText}
                 onChange={(e) => set({ footerText: e.target.value })}
                 placeholder="Devis valable 30 jours"
               />
             </Step>
+            <Step n={6} title="Fond de page" hint="Importez votre papier à en-tête au format A4 portrait. PNG ou JPG, 4 Mo maximum.">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => bgRef.current?.click()}>
+                  <FileUp className="size-4" /> {tpl.backgroundImageUrl ? 'Remplacer le fond' : 'Importer un fond A4'}
+                </Button>
+                {tpl.backgroundImageUrl && (
+                  <Button variant="ghost" size="sm" className="text-danger" onClick={() => set({ backgroundImageUrl: null })}>
+                    <Trash2 className="size-4" /> Retirer le fond
+                  </Button>
+                )}
+                <input ref={bgRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => readImage(e, 'backgroundImageUrl')} />
+              </div>
+            </Step>
           </div>
-
-          {/* Aperçu, reste visible pendant le défilement */}
-          <div data-tour="template-preview" className="lg:sticky lg:top-24 lg:self-start">
-            <div className="h-[calc(100dvh-180px)] min-h-[400px] overflow-hidden rounded-card border border-slate-200 bg-slate-100">
-              {pdfUrl && (
-                <iframe
-                  key={pdfUrl}
-                  src={`${pdfUrl}#toolbar=0&navpanes=0&view=FitH`}
-                  title="Aperçu du modèle de devis"
-                  className="size-full"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'layout' && (
-        <div className="space-y-4">
-          <div className="overflow-x-auto">
-            <QuoteCanvasEditor tpl={tpl} company={companyForPdf} onChange={onLayoutChange} />
+          <div data-tour="template-preview" className="hidden min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 @[750px]:block">
+            {dialog !== 'preview' && preview}
           </div>
         </div>
       )}
+
+      <Modal open={dialog === 'preview'} onClose={() => setDialog(null)} title="Aperçu PDF" size="stats">
+        <div className="flex h-full flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+            <p>Exemple avec des données fictives. Les devis envoyés utilisent cette mise en page et ses annexes.</p>
+            {pdfUrl && (
+              <a className={buttonClasses('secondary', 'sm')} href={pdfUrl} download="exemple-devis.pdf">
+                <Download className="size-4" /> Télécharger l’exemple
+              </a>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg bg-slate-100">{preview}</div>
+        </div>
+      </Modal>
+      <Modal open={dialog === 'discard'} onClose={() => setDialog(null)} size="md" title="Abandonner les modifications ?">
+        <p className="text-sm text-slate-600">Le dernier modèle enregistré remplacera vos modifications et effacera l’historique de cette session.</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setDialog(null)}>Continuer à modifier</Button>
+          <Button size="sm" variant="danger" onClick={() => {
+            setTpl(baseline);
+            setRevision((n) => n + 1);
+            setDialog(null);
+          }}>Abandonner</Button>
+        </div>
+      </Modal>
     </div>
   );
 
@@ -406,11 +452,11 @@ export function QuoteTemplateEditor() {
 
   // Hors Pro : éditeur visible mais flouté et inactif, avec invitation à changer d'offre.
   return (
-    <div className="relative">
-      <div inert aria-hidden="true" className="pointer-events-none select-none blur-md">
+    <div className="relative h-full">
+      <div inert aria-hidden="true" className="pointer-events-none h-full select-none blur-md">
         {editor}
       </div>
-      <div className="absolute inset-0 flex justify-center bg-white/40 px-4">
+      <div className="absolute inset-0 flex justify-center overflow-y-auto bg-white/40 px-4">
         <div
           role="dialog"
           aria-labelledby="quote-lock-title"

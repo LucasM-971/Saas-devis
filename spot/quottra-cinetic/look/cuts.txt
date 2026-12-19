@@ -1,0 +1,8 @@
+# cuts from events draft.mp4.events.json (time s, frame, timecode, source)
+1.600	frame 96	0:01.60	event cut 'Demande'
+4.400	frame 264	0:04.40	event cut 'Calcul'
+6.400	frame 384	0:06.40	event cut 'Devis'
+8.767	frame 526	0:08.77	event cut 'Accord'
+11.600	frame 696	0:11.60	event cut 'Facture'
+15.200	frame 912	0:15.20	event cut 'Paiement'
+17.200	frame 1032	0:17.20	event cut 'Quottra'

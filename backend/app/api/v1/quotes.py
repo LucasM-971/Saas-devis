@@ -9,7 +9,7 @@ from app.api.deps import ActiveMembership, DbSession
 from app.api.v1.quote_templates import active_template_config
 from app.config import settings
 from app.core.legal import missing_quote_mentions
-from app.core.rate_limit import IMPORT_LIMITER, check_rate_limit, llm_capacity
+from app.core.rate_limit import IMPORT_LIMITER, QUOTE_PDF_LIMITER, check_rate_limit, llm_capacity
 from app.email.sender import EmailNotConfigured
 from app.models import Company, Quote, User
 from app.models.quote import QuoteReply
@@ -19,6 +19,7 @@ from app.schemas.quote import (
     QuoteDraftOut,
     QuoteLineOut,
     QuoteOut,
+    QuotePreview,
     ShareLinkOut,
     StatusUpdate,
 )
@@ -29,6 +30,7 @@ from app.services.permissions import (
     require_verified_email,
     require_writer,
 )
+from app.services.features import has_feature
 from app.services.quota import quota_for_creation
 from app.core import content_guard
 from app.services.quote_mailer import send_quote_email
@@ -347,13 +349,47 @@ def _public_url(token: str) -> str:
 
 
 def _render_issued_pdf(db: DbSession, quote: Quote, company: Company) -> bytes:
+    return _render_pdf(quote, company, active_template_config(db, company))
+
+
+def _render_pdf(quote: Quote, company: Company, template: dict | None) -> bytes:
     try:
-        return render_quote_pdf(quote, company, template=active_template_config(db, company))
+        return render_quote_pdf(quote, company, template=template)
     except PdfUnavailable as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Génération du PDF indisponible sur ce serveur (WeasyPrint).",
         ) from exc
+
+
+@router.post("/preview-pdf", response_class=Response)
+def preview_pdf(payload: QuotePreview, db: DbSession, membership: ActiveMembership) -> Response:
+    """Aperçu sans écriture. L'envoi recalcule toujours le PDF depuis les données enregistrées."""
+    check_rate_limit(QUOTE_PDF_LIMITER, str(membership.user_id))
+    company = db.get(Company, membership.company_id)
+    if payload.template is not None:
+        if not has_feature(company.plan, "quote_customization"):
+            raise HTTPException(403, "Personnalisation indisponible.")
+        template = payload.template.model_dump()
+    else:
+        template = active_template_config(db, company)
+
+    reference = "DEV-2026-0042" if payload.template else "NOUVEAU"
+    draft = Quote(reference=reference, created_at=quote_links.utc_now())
+    if payload.quoteId is not None:
+        original = db.get(Quote, payload.quoteId)
+        if original is None or original.company_id != membership.company_id:
+            raise HTTPException(404, "Devis introuvable")
+        if not document_allowed(db, membership, "quote", original.id):
+            raise HTTPException(403, "Accès au document refusé")
+        draft.reference = original.reference
+        draft.created_at = original.created_at
+        draft.customer_phone = original.customer_phone
+        draft.selected_offer = original.selected_offer
+    _apply_computation(draft, payload)
+    draft.valid_until = quote_links.valid_until(draft)
+    pdf = _render_pdf(draft, company, template)
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
 
 
 # Lien à transmettre soi-même (SMS, WhatsApp…) : le client y complète ses
