@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401
+from app.api.v1 import chat as chat_api
 from app.database import get_db
 from app.llm import extractor
 from app.llm.schemas import ExtractedCustomer, ExtractedLineItem, ExtractionResult
@@ -144,11 +145,8 @@ def test_entreprise_inconnue_renvoie_404(env):
     assert resp.status_code == 404
 
 
-def test_quota_atteint_donne_un_lead(env, monkeypatch):
-    TestingSession, client = env
-    public_id, item_id, company_id = _seed(TestingSession)
-
-    # Sature le quota de l'offre Essentiel (50 devis ce mois-ci).
+# Sature le quota de l'offre Essentiel (50 devis ce mois-ci).
+def _saturer_quota(TestingSession, company_id):
     session = TestingSession()
     for i in range(50):
         session.add(Quote(
@@ -161,6 +159,12 @@ def test_quota_atteint_donne_un_lead(env, monkeypatch):
         ))
     session.commit()
     session.close()
+
+
+def test_quota_atteint_donne_un_lead(env, monkeypatch):
+    TestingSession, client = env
+    public_id, item_id, company_id = _seed(TestingSession)
+    _saturer_quota(TestingSession, company_id)
 
     def fake_extract(**kwargs):
         return ExtractionResult(
@@ -189,4 +193,56 @@ def test_quota_atteint_donne_un_lead(env, monkeypatch):
     # Aucun 11e devis créé.
     quotes = check.scalars(select(Quote).where(Quote.company_id == company_id)).all()
     assert len(quotes) == 50
+    check.close()
+
+
+def test_quota_atteint_chatbot_repond_message_fige(env, monkeypatch):
+    TestingSession, client = env
+    public_id, item_id, company_id = _seed(TestingSession)
+    _saturer_quota(TestingSession, company_id)
+
+    # Aucun appel IA de conversation ne doit partir une fois le quota atteint.
+    def interdit(**kwargs):
+        raise AssertionError("appel IA alors que le quota est atteint")
+
+    monkeypatch.setattr(chat_api.llm, "generate_reply", interdit)
+
+    resp = client.post(
+        "/api/v1/chat/message",
+        json={"company_public_id": public_id, "message": "Bonjour, je veux repeindre mon salon"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["answer"] == chat_api._QUOTA_BLOCKED_MESSAGE
+    assert body["buttons"] == []
+    assert body["callback_form"] is True
+    assert body["limit_reached"] is True
+    session = {"session_uid": body["session_uid"], "session_token": body["session_token"]}
+
+    # Le formulaire de rappel passe par /chat/quote : la demande devient un prospect.
+    monkeypatch.setattr(extractor, "extract", lambda **kwargs: ExtractionResult(
+        service_slug="peinture",
+        postal_code="75016",
+        customer=ExtractedCustomer(first_name="Chloé", last_name="Petit", email="chloe@example.fr"),
+        items=[ExtractedLineItem(price_item_id=str(item_id), quantity=12)],
+    ))
+    resp = client.post(
+        "/api/v1/chat/quote",
+        json={"company_public_id": public_id, "message": "Mes coordonnées : Chloé Petit", **session},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["outcome"] == "lead"
+
+    # Demande transmise : message figé, sans nouveau formulaire.
+    resp = client.post(
+        "/api/v1/chat/message",
+        json={"company_public_id": public_id, "message": "Merci, et ensuite ?", **session},
+    )
+    body = resp.json()
+    assert body["answer"] == chat_api._QUOTA_SENT_MESSAGE
+    assert body["callback_form"] is False
+
+    check = TestingSession()
+    assert check.scalar(select(Lead).where(Lead.company_id == company_id)).reason == "quota_exceeded"
+    assert len(check.scalars(select(Quote).where(Quote.company_id == company_id)).all()) == 50
     check.close()
