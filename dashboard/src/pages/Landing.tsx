@@ -9,7 +9,20 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, Check, MessageSquare, Send, X, BatteryFull, Calculator, Menu, Pause, Play, Signal, Wifi } from '@/lib/icons';
+import {
+  Bot,
+  Check,
+  MessageSquare,
+  Send,
+  X,
+  BatteryFull,
+  Calculator,
+  Menu,
+  Pause,
+  Play,
+  Signal,
+  Wifi,
+} from '@/lib/icons';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
@@ -82,7 +95,7 @@ function Reveal({
   );
 }
 
-// ─── Logo : wordmark seul ──────────────────────────────────────────────────────
+// ─── Logo : icône du favicon + nom ──────────────────────────────────────────────────────
 
 function QuottraLogo({ inverted = false }: { inverted?: boolean }) {
   return (
@@ -92,14 +105,8 @@ function QuottraLogo({ inverted = false }: { inverted?: boolean }) {
         inverted ? 'text-white' : 'text-slate-900',
       )}
     >
-      <svg viewBox="0 0 24 24" className="text-slate-900 size-5" fill="none" aria-hidden="true">
-        <path
-          d="M6 7h11M6 12h13M6 17h8"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
+      {/* Même icône que le favicon (public/favicon.svg). */}
+      <img src="/favicon.svg" alt="" aria-hidden="true" className="size-7" />
       Quottra
     </span>
   );
@@ -267,7 +274,7 @@ function Header() {
     <div className="sticky top-0 z-40">
       <header
         className={cn(
-          'bg-white border-b focus-within:translate-y-0 transition-[border-color,translate] duration-300 ease-out motion-reduce:transition-none',
+          'border-b bg-white transition-[border-color,translate] duration-300 ease-out focus-within:translate-y-0 motion-reduce:transition-none',
           scrolled ? 'border-slate-200' : 'border-transparent',
           isHidden && '-translate-y-full',
         )}
@@ -293,7 +300,7 @@ function Header() {
                 href={link.href}
                 onClick={(e) => scrollToSection(e, link.href)}
                 aria-current={section === link.href ? 'location' : undefined}
-                className="rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 aria-[current=location]:bg-brand-50 aria-[current=location]:text-slate-900"
+                className="aria-[current=location]:bg-brand-50 rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 aria-[current=location]:text-slate-900"
               >
                 {link.label}
               </a>
@@ -337,7 +344,11 @@ function Header() {
           </button>
         </div>
 
-        <div id="landing-menu" inert={!menuOpen} className="menu-panel absolute inset-x-0 top-full shadow-lg max-h-[calc(100dvh-4rem)] overflow-auto border-t border-slate-200 bg-white md:hidden">
+        <div
+          id="landing-menu"
+          inert={!menuOpen}
+          className="menu-panel absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-auto border-t border-slate-200 bg-white shadow-lg md:hidden"
+        >
           <nav className="flex flex-col px-5 pt-2 pb-5" aria-label="Sections">
             {NAV_LINKS.map((link) => (
               <a
@@ -827,7 +838,7 @@ function Steps() {
           {STEPS.map(({ title, desc, icon: Icon }, i) => (
             <Reveal as="li" i={i} key={title} className="flex flex-col gap-3 p-5 sm:p-6">
               <span className="flex items-center gap-3">
-                <span className="bg-brand-50 text-slate-900 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium tabular-nums">
+                <span className="bg-brand-50 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium text-slate-900 tabular-nums">
                   {i + 1}
                 </span>
                 <Icon
@@ -1040,8 +1051,8 @@ function Pricing() {
               <div
                 key={plan.id}
                 className={cn(
-                  'rounded-2xl bg-surface flex min-w-0 flex-col border p-5 shadow-card lg:p-7',
-                  plan.featured ? 'border-brand-500 ring-1 ring-brand-500' : 'border-slate-200',
+                  'bg-surface shadow-card flex min-w-0 flex-col rounded-2xl border p-5 lg:p-7',
+                  plan.featured ? 'border-brand-500 ring-brand-500 ring-1' : 'border-slate-200',
                 )}
               >
                 <div className="flex flex-wrap items-center gap-3">
@@ -1049,7 +1060,7 @@ function Pricing() {
                     {plan.name}
                   </h3>
                   {plan.featured && (
-                    <span className="bg-brand-50 text-slate-900 rounded-full px-2.5 py-0.5 text-xs font-medium">
+                    <span className="bg-brand-50 rounded-full px-2.5 py-0.5 text-xs font-medium text-slate-900">
                       Recommandé
                     </span>
                   )}
@@ -1093,7 +1104,7 @@ function Pricing() {
                     {plan.features.map((f) => (
                       <li key={f} className="flex items-start gap-2.5">
                         <Check
-                          className="text-slate-900 mt-0.5 size-4 shrink-0"
+                          className="mt-0.5 size-4 shrink-0 text-slate-900"
                           strokeWidth={2}
                           aria-hidden="true"
                         />
