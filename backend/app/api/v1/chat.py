@@ -64,7 +64,7 @@ from app.services import audit_service, chat_sessions
 from app.services.access import has_access
 from app.services import conversation_flow as flow
 from app.services.pricing_engine import compute_discount
-from app.services.quota import quota_for_creation
+from app.services.quota import quota_for_creation, quote_quota
 from app.services.quote_builder import (
     BuildResult,
     ExtractedItem,
@@ -97,6 +97,24 @@ _LIMIT_SENT_MESSAGE = (
 )
 
 
+# Quota mensuel de devis atteint : réponse figée, aucun appel IA ni arbre de qualification.
+_QUOTA_BLOCKED_MESSAGE = (
+    "Nous ne sommes malheureusement pas en mesure de traiter de nouvelles demandes "
+    "en ligne pour le moment. Laissez vos coordonnées ci-dessous : "
+    "un conseiller vous recontactera."
+)
+_QUOTA_SENT_MESSAGE = (
+    "Votre demande est bien transmise : un conseiller vous recontactera rapidement."
+)
+
+
+# Bloqué si le quota est épuisé, sauf si cette conversation a déjà son devis.
+def _quota_blocked(db: DbSession, company: Company, conversation: Conversation) -> bool:
+    if not quote_quota(db, company.id, company.plan).exhausted:
+        return False
+    return db.scalar(select(Quote.id).where(Quote.conversation_id == conversation.id).limit(1)) is None
+
+
 class ChatSessionIn(BaseModel):
     company_public_id: str = Field(max_length=36)
 
@@ -125,7 +143,7 @@ _LEAD_MESSAGES = {
     # Quota gratuit atteint : on garde la demande en lead
     "quota_exceeded": (
         "Votre demande a bien été enregistrée. "
-        "Un conseiller vous recontactera rapidement avec votre devis."
+        "Un conseiller vous recontactera rapidement."
     ),
 }
 _LEAD_FALLBACK = _LEAD_MESSAGES["incomplete"]
@@ -247,6 +265,16 @@ def chat_message(payload: ChatRequest, db: DbSession) -> ChatResponse:
     # Le tour reste dans la transaction tant que le budget IA n'est pas réservé.
     conversation, session_token = _get_or_create_conversation(db, company, payload.session_uid, payload.session_token)
     transcript = conversation.transcript or []
+
+    if _quota_blocked(db, company, conversation):
+        # Le formulaire de rappel passe par /chat/quote, qui enregistre un prospect.
+        sent = _request_sent(db, conversation)
+        db.commit()
+        return ChatResponse(
+            answer=_QUOTA_SENT_MESSAGE if sent else _QUOTA_BLOCKED_MESSAGE, buttons=[],
+            callback_form=not sent, limit_reached=True,
+            session_uid=conversation.session_uid, session_token=session_token,
+        )
 
     # Arbre de qualification configuré : il pilote la conversation tant qu'il n'est pas fini.
     tree = _load_tree(settings.config if settings else None)
@@ -633,7 +661,12 @@ def chat_photo(
         {"role": "user", "content": PHOTO_TURN, "photo_id": photo.id, "ts": now.isoformat()}
     ]
     conversation.last_activity_at = now
-    answer, buttons = _photo_reply(db, company, conversation) if reply else (None, [])
+    if reply and _quota_blocked(db, company, conversation):
+        answer, buttons = _QUOTA_BLOCKED_MESSAGE, []
+        _append_turns(conversation, [("assistant", answer)])
+        db.commit()
+    else:
+        answer, buttons = _photo_reply(db, company, conversation) if reply else (None, [])
     if not reply:
         db.commit()
     return ChatPhotoResponse(
