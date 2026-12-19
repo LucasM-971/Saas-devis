@@ -31,17 +31,6 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
 export function MentionsLegales() {
   return (
     <LegalLayout title="Mentions légales">
-      <h2>Éditeur du site</h2>
-      <p>Le site quottra.fr présente le service Quottra et donne accès à l'espace professionnel.</p>
-      <ul>
-        <li>Éditeur (nom et prénom ou dénomination sociale) : [À COMPLÉTER]</li>
-        <li>Statut juridique : [À COMPLÉTER]. Capital social, le cas échéant : [À COMPLÉTER]</li>
-        <li>Adresse professionnelle ou siège social : [À COMPLÉTER]</li>
-        <li>SIREN : [À COMPLÉTER]. Ville du greffe du RCS, si applicable : [À COMPLÉTER]</li>
-        <li>Numéro de TVA intracommunautaire, si applicable : [À COMPLÉTER]</li>
-        <li>Contact : <a href="mailto:support@quottra.fr" className="underline">support@quottra.fr</a> — [téléphone À COMPLÉTER]</li>
-        <li>Directeur de la publication : [nom À COMPLÉTER]</li>
-      </ul>
       <h2>Hébergeur</h2>
       <p>
         Quottra est hébergé sur un serveur privé virtuel (VPS) fourni par{' '}
