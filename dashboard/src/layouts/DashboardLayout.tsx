@@ -6,6 +6,7 @@ import { Topbar } from '@/components/Topbar';
 import { TrialBanner } from '@/components/TrialBanner';
 import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { useAuth } from '@/hooks/useAuth';
+import { BetaFeedbackModal } from '@/features/beta/BetaFeedbackModal'; // programme bêta
 
 export default function DashboardLayout() {
   const { activeCompanyId } = useAuth();
@@ -74,6 +75,8 @@ export default function DashboardLayout() {
           <VerifyEmailBanner />
           {/* key = entreprise active : l'essai est propre à chaque entreprise */}
           <TrialBanner key={activeCompanyId ?? 'none'} />
+          {/* programme bêta : formulaire de retour à la fin des 7 jours */}
+          <BetaFeedbackModal key={`beta-${activeCompanyId ?? 'none'}`} />
           <main
             data-tour="main"
             key={pathname}

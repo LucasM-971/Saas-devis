@@ -20,6 +20,8 @@ import VerifyEmail from '@/pages/auth/VerifyEmail';
 import AcceptInvite from '@/pages/auth/AcceptInvite';
 import Dashboard from '@/pages/Dashboard';
 import Onboarding from '@/pages/Onboarding';
+import BetaCodePage from '@/features/beta/BetaCodePage'; // programme bêta
+import { BetaGate } from '@/features/beta/BetaGate'; // programme bêta
 import CompanyNew from '@/pages/CompanyNew';
 import Quotes from '@/pages/Quotes';
 import Invoices from '@/pages/Invoices';
@@ -72,13 +74,16 @@ export default function App() {
             <Route path="/accept-invite" element={<AcceptInvite />} />
           </Route>
 
+          {/* programme bêta : code Pro 7 jours, avant l'onboarding */}
+          <Route path="/bienvenue" element={<BetaCodePage />} />
+
           {/* Anciennes URL /app/... → /dashboard/... (liens d'e-mails déjà envoyés, favoris) */}
           <Route path="/app/*" element={<LegacyAppRedirect />} />
 
           {/* Espace applicatif protégé */}
           <Route element={<ProtectedRoute />}>
             {/* Onboarding post-inscription : plein écran, hors chrome dashboard */}
-            <Route path="/onboarding" element={<Onboarding />} />
+            <Route path="/onboarding" element={<BetaGate><Onboarding /></BetaGate>} /> {/* programme bêta */}
             <Route path="/dashboard" element={<DashboardLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="companies/new" element={<CompanyNew />} />

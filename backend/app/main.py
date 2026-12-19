@@ -8,6 +8,7 @@ from app.api.v1 import (
     assistant,
     audit,
     auth,
+    beta,
     billing,
     chat,
     companies,
@@ -113,6 +114,7 @@ app.include_router(invoice_payments_online.public_router)
 app.include_router(pricing.router)
 app.include_router(zones.router)
 app.include_router(onboarding.router)
+app.include_router(beta.router)  # programme bêta (amovible)
 app.include_router(quote_templates.router)
 app.include_router(leads.router)
 app.include_router(members.router)
