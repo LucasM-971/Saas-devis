@@ -112,7 +112,16 @@ def _serialize(quote: Quote) -> QuoteOut:
 
 
 # Recalcule les montants du devis à partir du payload (source de vérité serveur).
-def _apply_computation(quote: Quote, payload: QuoteCreate) -> None:
+def _apply_computation(quote: Quote, payload: QuoteCreate, company: Company | None) -> None:
+    if company is not None and company.vat_exempt:
+        # Franchise en base (art. 293 B du CGI) : aucune TVA, quel que soit le payload.
+        no_vat = lambda lines: [line.model_copy(update={"vatRate": None}) for line in lines or []]
+        payload = payload.model_copy(update={
+            "vatRate": 0,
+            "lines": no_vat(payload.lines),
+            "economyLines": no_vat(payload.economyLines) if payload.economyLines else payload.economyLines,
+            "premiumLines": no_vat(payload.premiumLines) if payload.premiumLines else payload.premiumLines,
+        })
     tax_rate = Decimal(str(payload.vatRate)) * 100
     quote.materials_cost = payload.materialsCost
     quote.labor_cost = payload.laborCost
@@ -211,7 +220,7 @@ def _create_draft(
         status="draft",
         created_by=membership.user_id,
     )
-    _apply_computation(quote, payload)
+    _apply_computation(quote, payload, db.get(Company, membership.company_id))
     db.add(quote)
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
@@ -305,7 +314,7 @@ def update_quote(
             status.HTTP_409_CONFLICT,
             "Ce devis a été envoyé ou clôturé : son contenu ne peut plus être modifié.",
         )
-    _apply_computation(quote, payload)
+    _apply_computation(quote, payload, db.get(Company, membership.company_id))
     # Retouché par l'artisan : le chat ne l'écrasera plus
     quote.artisan_edited = True
     audit_service.record(
@@ -386,7 +395,7 @@ def preview_pdf(payload: QuotePreview, db: DbSession, membership: ActiveMembersh
         draft.created_at = original.created_at
         draft.customer_phone = original.customer_phone
         draft.selected_offer = original.selected_offer
-    _apply_computation(draft, payload)
+    _apply_computation(draft, payload, company)
     draft.valid_until = quote_links.valid_until(draft)
     pdf = _render_pdf(draft, company, template)
     return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})

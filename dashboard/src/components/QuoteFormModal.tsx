@@ -93,6 +93,8 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [vatRate, setVatRate] = useState(0.2);
+  // Franchise en base (art. 293 B) : pas de TVA, le serveur l'impose aussi.
+  const vatExempt = !!activeMembership?.company.vatExempt;
   const [discountType, setDiscountType] = useState<DiscountType | ''>('');
   const [discountValue, setDiscountValue] = useState('');
   const [notes, setNotes] = useState('');
@@ -133,7 +135,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
     const src = quote ?? (draft && !quote ? draft : null);
     setClientName(src?.clientName ?? '');
     setClientEmail(src?.clientEmail ?? '');
-    setVatRate(src?.vatRate ?? activeMembership?.company.defaultVatRate ?? 0.2);
+    setVatRate(vatExempt ? 0 : src?.vatRate ?? activeMembership?.company.defaultVatRate ?? 0.2);
     setDiscountType(src?.discountType ?? '');
     setDiscountValue(src?.discountValue ? String(src.discountValue) : '');
     setNotes(src?.notes ?? '');
@@ -142,14 +144,15 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
     setValidUntil(src?.validUntil ?? defaultValidity());
     setExecutionDelay(src?.executionDelay ?? '');
     setPaymentTerms(src?.paymentTerms ?? '');
-    setStandard(toDraft(src?.lines));
+    const strip = (l: LineDraft[]) => (vatExempt ? l.map(x => ({ ...x, vatRate: '' })) : l);
+    setStandard(strip(toDraft(src?.lines)));
     setEconomy(toDraft(quote?.economyLines));
     setPremium(toDraft(quote?.premiumLines));
     setMultiple(!!quote?.economyLines);
     setChoice('standard');
     setMaterials(String(quote?.materialsCost ?? ''));
     setLabor(String(quote?.laborCost ?? ''));
-  }, [open, quote, draft, activeMembership, showReplies]);
+  }, [open, quote, draft, activeMembership, showReplies, vatExempt]);
 
   const parsed = useMemo(() => parseLines(lines), [lines]);
 
@@ -651,7 +654,8 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
           <Field label="TVA" htmlFor="qf-vat">
             <Select
               id="qf-vat"
-              disabled={!!archivePath}
+              disabled={!!archivePath || vatExempt}
+              title={vatExempt ? 'TVA non applicable, art. 293 B du CGI' : undefined}
               value={vatRate}
               onChange={(e) => setVatRate(Number(e.target.value))}
             >
@@ -757,7 +761,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
                     placeholder="PU HT"
                     className="min-w-0 flex-1 sm:w-24 sm:flex-none"
                   />
-                  <Select
+                  {!vatExempt && <Select
                     aria-label="TVA de la ligne"
                     title="TVA de la ligne"
                     value={line.vatRate}
@@ -770,7 +774,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
                         {formatPercent(rate)}
                       </option>
                     ))}
-                  </Select>
+                  </Select>}
                   <div className="flex shrink-0 flex-col">
                     <button
                       type="button"
