@@ -43,5 +43,8 @@ function start() {
 if (getConsent()?.errors) start();
 onConsentChange((c) => {
   if (c?.errors) start();
-  else if (started) void Sentry.close();
+  else if (started) {
+    started = false;
+    void Sentry.close();
+  }
 });
