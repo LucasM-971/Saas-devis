@@ -1,60 +1,31 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/Button';
-import { Loader2 } from '@/lib/icons';
-import { useAuth } from '@/hooks/useAuth';
-import { userMessage } from '@/lib/api';
+import { Link } from 'react-router-dom';
 
-// Connexion au compte démo puis redirection.
+// Démo publique suspendue : le compte démo n'existe pas en prod.
+// Pour la réactiver, rétablir l'appel à loginAsDemo() (voir l'historique git).
 export default function DemoEntry() {
-  const { loginAsDemo } = useAuth();
-  const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    loginAsDemo()
-      .then(() => !cancelled && navigate('/dashboard', { replace: true }))
-      .catch((e) => !cancelled && setError(userMessage(e)));
-    return () => {
-      cancelled = true;
-    };
-  }, [loginAsDemo, navigate, attempt]);
-
-  if (error) {
-    return (
-      <div className="grid min-h-dvh place-items-center bg-canvas px-6 text-center">
-        <div role="alert" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-card">
-          <p className="text-lg font-semibold text-slate-800">Démo indisponible</p>
-          <p className="mt-1 text-sm text-slate-500">
-            {error}
-          </p>
-          <Button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setAttempt((n) => n + 1);
-            }}
-            className="mt-5 w-full"
-          >
-            Réessayer
-          </Button>
-          <Link
-            to="/"
-            className="mt-4 inline-block text-sm font-medium text-slate-900 hover:text-slate-900"
-          >
-            ← Retour à l'accueil
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="grid min-h-dvh place-items-center bg-canvas text-slate-600">
-      <div role="status" className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm shadow-card">
-        <Loader2 className="size-5 animate-spin text-slate-900" /> Ouverture de la démo…
+    <div className="bg-canvas grid min-h-dvh place-items-center px-6 text-center">
+      <div
+        role="status"
+        className="shadow-card w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6"
+      >
+        <p className="text-lg font-semibold text-slate-800">Démo suspendue</p>
+        <p className="mt-1 text-sm text-slate-500">
+          La démo en ligne n’est pas disponible pour le moment. Créez un compte pour essayer
+          Quottra.
+        </p>
+        <Link
+          to="/register"
+          className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-slate-900 text-sm font-medium text-white hover:bg-slate-800"
+        >
+          Créer mon compte
+        </Link>
+        <Link
+          to="/"
+          className="mt-4 inline-block text-sm font-medium text-slate-900 hover:text-slate-900"
+        >
+          ← Retour à l'accueil
+        </Link>
       </div>
     </div>
   );
