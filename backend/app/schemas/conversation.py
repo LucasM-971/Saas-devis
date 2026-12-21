@@ -52,6 +52,8 @@ class ChatQuoteResponse(BaseModel):
 
 # Réponse à l'envoi d'une photo du chantier.
 class ChatPhotoResponse(BaseModel):
+    callback_form: bool = False
+    limit_reached: bool = False
     session_token: str | None = None
     photo_id: str
     session_uid: str

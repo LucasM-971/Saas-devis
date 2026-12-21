@@ -129,6 +129,8 @@ type MessageApiResponse = {
 };
 
 type PhotoApiResponse = {
+  callback_form?: boolean;
+  limit_reached?: boolean;
   photo_id: string;
   answer?: string | null;
   buttons: string[];
@@ -278,7 +280,7 @@ export function useChatConversation(cfg: ChatConfig) {
           const kept = p.filter((m) => m.id !== loadingId && !(error && m.id === msgId));
           if (error) return [...kept, { id: uid(), role: 'bot', content: error }];
           if (reply?.answer) {
-            return [...kept, { id: uid(), role: 'bot', content: reply.answer, buttons: reply.buttons, via: 'api' }];
+            return [...kept, { id: uid(), role: 'bot', content: reply.answer, buttons: reply.buttons, callbackForm: reply.callback_form, limitReached: reply.limit_reached, via: 'api' }];
           }
           return kept;
         });
@@ -321,17 +323,20 @@ export function useChatConversation(cfg: ChatConfig) {
         callback,
       });
       sent = res.outcome !== 'missing_info';
-      reply = { id: loadingId, role: 'bot', content: res.message, quote: res.quote, sent };
+      reply = { id: loadingId, role: 'bot', content: res.message, quote: res.quote, sent, callbackForm: callback && !sent };
     } catch {
       reply = {
         id: loadingId,
         role: 'bot',
-        content: "Je n'ai pas pu générer le devis pour le moment. Vous pouvez réessayer dans un instant.",
+        callbackForm: callback,
+        content: callback
+          ? "La transmission du rappel n’a pas pu être confirmée. Vous pouvez réessayer."
+          : "Je n'ai pas pu générer le devis pour le moment. Vous pouvez réessayer dans un instant.",
       };
     }
 
     // Après l'envoi, l'assistant demande si le prospect a besoin d'autre chose.
-    const followUp: ChatMsg[] = sent
+    const followUp: ChatMsg[] = sent && !messages.some((m) => m.limitReached)
       ? [{
           id: uid(),
           role: 'bot',

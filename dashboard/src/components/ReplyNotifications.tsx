@@ -45,10 +45,9 @@ export function ReplyNotifications({
     if (!replyId || !canWrite) return;
     let cancelled = false;
     api
-      .get<{ id: string; reference: string; clientEmail?: string }[]>('/api/v1/quotes')
-      .then((quotes) => {
+      .get<{ id: string; reference: string; clientEmail?: string }>(`/api/v1/quotes/${encodeURIComponent(replyId)}`)
+      .then((quote) => {
         if (cancelled) return;
-        const quote = quotes.find((q) => q.id === replyId);
         if (quote)
           setSelected({
             quoteId: quote.id,

@@ -1,8 +1,8 @@
 import { ModalPresence } from '@/components/ui/ModalPresence';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CheckCircle2, FileText, Inbox, Trash2, Users, MessageSquareText, TrendingUp } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
-import { Pagination, usePagination } from '@/components/Pagination';
+import { Pagination } from '@/components/Pagination';
 import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
 import { SearchInput } from '@/components/SearchInput';
@@ -13,16 +13,14 @@ import { StatCard } from '@/components/StatCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { useApi } from '@/hooks/useApi';
+import { useDocumentPage } from '@/hooks/useDocumentPage';
 import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { computeLeadStats, filterLeads, isConverted, type LeadFilter } from '@/lib/leads';
+import { type LeadStats, isConverted, type LeadFilter } from '@/lib/leads';
 import { formatDate, formatPercent } from '@/lib/format';
 import type { Lead } from '@/types';
 
 export default function Leads() {
-  const { data, loading, error, refetch } = useApi<Lead[]>('/api/v1/leads');
-  const leads = useMemo(() => data ?? [], [data]);
   const [filter, setFilter] = useState<LeadFilter>('tous');
   const [search, setSearch] = useState('');
   const [transcript, setTranscript] = useState<Lead | null>(null);
@@ -30,15 +28,8 @@ export default function Leads() {
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null);
   const closeQuote = useCallback(() => setOpenQuoteId(null), []);
 
-  const stats = useMemo(() => computeLeadStats(leads), [leads]);
-  const visible = useMemo(
-    () =>
-      [...filterLeads(leads, filter, search)].sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      ),
-    [leads, filter, search],
-  );
-  const pager = usePagination(visible, 10, `${filter}|${search}`);
+  const { data, pager, error, refetch } = useDocumentPage<{ items: Lead[]; stats: LeadStats;
+    page: number; pageSize: number; total: number }>('leads', filter, search);
 
   // Crée un devis brouillon puis l'ouvre
   const convert = async (id: string) => {
@@ -78,8 +69,10 @@ export default function Leads() {
     if (lead.quoteId) setOpenQuoteId(lead.quoteId);
   };
 
-  if (loading) return <LoadingState label="Chargement des prospects…" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
+
+  if (!data) return <LoadingState label="Chargement des prospects…" />;
+  const { stats, items: visible } = data;
 
   return (
     <>
@@ -128,12 +121,12 @@ export default function Leads() {
             icon={Users}
             title="Aucun prospect"
             description={
-              leads.length
+              stats.total
                 ? 'Aucun prospect ne correspond à ces filtres.'
                 : 'Les coordonnées recueillies par votre assistant apparaîtront ici.'
             }
             action={
-              leads.length > 0 && (
+              stats.total > 0 && (
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -162,7 +155,7 @@ export default function Leads() {
                 </tr>
               </thead>
               <tbody>
-                {pager.pageItems.map((lead) => (
+                {visible.map((lead) => (
                   <tr key={lead.id} className="border-t border-slate-100 hover:bg-slate-50/60">
                     <td className="px-3 py-3 sm:px-5">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -185,11 +178,11 @@ export default function Leads() {
                         {isConverted(lead) ? 'Converti' : 'À traiter'} ·{' '}
                         {formatDate(lead.createdAt)}
                       </p>
-                      <p className="text-xs break-all text-slate-600">
+                      {lead.email && <p className="text-xs break-all text-slate-600">
                         <a className="hover:underline" href={`mailto:${lead.email}`}>
                           {lead.email}
                         </a>
-                      </p>
+                      </p>}
                       {lead.phone && (
                         <a
                           className="text-slate-900 block py-1 text-xs lg:hidden"

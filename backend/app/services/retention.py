@@ -64,10 +64,11 @@ def purge(db: Session, now: datetime | None = None) -> PurgeReport:
         Conversation.id.not_in(linked),
         Conversation.id.not_in(quoted),
     ))
+    # Après trois ans, les FK SET NULL détachent devis et prospects.
+    # Les photos suivent la conversation par cascade, même pour un devis accepté.
     run("conversations", delete(Conversation).where(
         or_(last_seen < now - PROSPECT,
             last_seen.is_(None) & (Conversation.created_at < now - PROSPECT)),
-        Conversation.id.not_in(quoted),
     ))
 
     run("audit_logs", delete(AuditLog).where(AuditLog.created_at < now - AUDIT_LOG))

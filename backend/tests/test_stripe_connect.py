@@ -115,6 +115,7 @@ def test_parcours_complet_paiement_par_carte(client, stripe_on, monkeypatch):
     assert client.get("/api/v1/invoices", headers=headers).json()[0]["status"] == "emise"
 
     assert _send(client, monkeypatch, _paid_event(invoice["id"], company_id, 120000)).status_code == 200
+    assert _send(client, monkeypatch, _paid_event(invoice["id"], company_id, 120000)).status_code == 200
     _send(client, monkeypatch, _paid_event(invoice["id"], company_id, 120000, event_id="evt_2"))  # rejoué
     paid = client.get("/api/v1/invoices", headers=headers).json()[0]
     assert paid["status"] == "payee" and paid["paidAmount"] == 1200

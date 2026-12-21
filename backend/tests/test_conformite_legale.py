@@ -210,3 +210,43 @@ def test_devis_tva_mixte_api_et_pdf(client, db_sessionmaker):
     assert "TVA 20 % sur" in html and "TVA 10 % sur" in html
     assert "279-0 bis" in html
     db.close()
+
+
+def test_purge_detache_les_devis_et_supprime_les_photos_expirees(db_sessionmaker):
+    from datetime import datetime, timedelta
+
+    from app.models import Company, Conversation, Quote
+    from app.models.conversation_photo import ConversationPhoto
+    from app.services.retention import purge
+
+    now = datetime(2026, 12, 21)
+    with db_sessionmaker() as db:
+        company = Company(public_id="p" * 36, name="Pilote", slug="pilote")
+        db.add(company)
+        db.flush()
+        for ref, days, status in (
+            ("accepte", 1460, "accepted"),
+            ("refuse", 1460, "rejected"),
+            ("expire", 4015, "accepted"),
+            ("recent", 60, "accepted"),
+            ("abandon", 31, None),
+        ):
+            date = now - timedelta(days=days)
+            chat = Conversation(company_id=company.id, session_uid=ref, created_at=date,
+                                last_activity_at=date, transcript=[{"content": "test"}])
+            db.add(chat)
+            db.flush()
+            db.add(ConversationPhoto(company_id=company.id, conversation_id=chat.id,
+                                     content_type="image/png", size=1, data=b"x"))
+            if status:
+                db.add(Quote(company_id=company.id, conversation_id=chat.id, reference=ref,
+                             status=status, created_at=date, updated_at=date, total=100))
+        db.commit()
+        purge(db, now=now)
+        db.expire_all()
+        remaining = db.scalars(select(Conversation)).one()
+        assert remaining.session_uid == "recent"
+        assert db.scalars(select(ConversationPhoto.conversation_id)).one() == remaining.id
+        quotes = {q.reference: (q.conversation_id, q.total) for q in db.scalars(select(Quote))}
+        assert quotes == {"accepte": (None, 100), "recent": (remaining.id, 100)}
+        assert not any(purge(db, now=now).counts.values())

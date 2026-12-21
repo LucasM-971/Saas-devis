@@ -2,7 +2,7 @@
 
 Usage (depuis backend/) : python -m scripts.seed
 Démo publique : demo@quotra.com / demo1234 (viewer, lecture seule).
-Autres comptes : « motdepasse » en dev, aléatoire en prod.
+Comptes de gestion inaccessibles depuis la démo.
 """
 
 import secrets
@@ -36,13 +36,6 @@ from app.services.pricing_engine import LineInput, compute_quote
 # ─── Compte démo public (lecture seule) ───
 DEMO_VIEWER_EMAIL = settings.demo_account_email
 DEMO_VIEWER_PASSWORD = "demo1234"
-
-
-def _staff_password() -> str:
-    """Mot de passe des comptes seedés : aléatoire en prod, fixe en dev."""
-    if settings.environment == "prod":
-        return secrets.token_urlsafe(24)
-    return "motdepasse"
 
 
 # ─── Grille tarifaire : (libellé, unité, prix_unitaire) ───
@@ -187,7 +180,7 @@ def run() -> None:
         # Réinitialisation (les FK ON DELETE CASCADE nettoient le reste).
         db.execute(delete(Company))
         db.execute(delete(User))
-        db.commit()
+        db.flush()
 
         dupont = Company(
             public_id=str(uuid.uuid4()),
@@ -211,8 +204,8 @@ def run() -> None:
         db.add_all([dupont, bativert])
         db.flush()
 
-        # Comptes à privilèges : mot de passe fort en prod, « motdepasse » en dev.
-        staff_pw = hash_password(_staff_password())
+        # Aucun mot de passe de gestion publié.
+        staff_pw = hash_password(secrets.token_urlsafe(24))
         lucas = User(email="lucas@atelier-dupont.fr", password_hash=staff_pw, first_name="Lucas",
                      last_name="Martin", email_verified_at=datetime.now())
         sophie = User(email="sophie.bernard@atelier-dupont.fr", password_hash=staff_pw,
@@ -341,17 +334,10 @@ def run() -> None:
             ))
 
         db.commit()
-        staff_login = (
-            "lucas@atelier-dupont.fr / motdepasse"
-            if settings.environment != "prod"
-            else "lucas@atelier-dupont.fr / <mot de passe aléatoire, non exporté>"
-        )
         print(
             f"Seed terminé : 2 entreprises (pro + essentiel), 4 users, {len(QUOTES)} devis, "
             f"{len(PRICE_ITEMS)} postes (peinture), {len(POSTAL_CODES)} zones, "
             f"{len(LEADS)} leads, {len(QUOTES) + 1} conversations, base de connaissances publiée.\n"
-            f"Démo publique (lecture seule) : {DEMO_VIEWER_EMAIL} / {DEMO_VIEWER_PASSWORD}\n"
-            f"Compte propriétaire : {staff_login}"
         )
     finally:
         db.close()

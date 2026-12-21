@@ -75,6 +75,8 @@ def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
     # Lecture seule quel que soit le rôle : ni création d'entreprise, ni suppression
     # du compte, ni déconnexion globale, ni envoi d'e-mail, ni appel à l'IA.
+    if settings.environment == "demo" and not is_demo_account(user):
+        raise HTTPException(403, "Compte non disponible en démonstration")
     if settings.environment == "prod" and is_demo_account(user):
         raise HTTPException(403, "Démo indisponible")
     if request.method not in SAFE_METHODS and is_demo_account(user) and request.url.path != "/api/v1/auth/logout":

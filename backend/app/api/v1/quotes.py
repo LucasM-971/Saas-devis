@@ -2,8 +2,8 @@ import smtplib
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import select
+from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func, or_, select
 
 from app.api.deps import ActiveMembership, DbSession
 from app.api.v1.quote_templates import active_template_config
@@ -42,7 +42,7 @@ from app.services.quote_state_machine import (
     assert_transition,
     can_transition,
 )
-from app.services.quote_status import to_en, to_fr
+from app.services.quote_status import FR_TO_EN, to_en, to_fr
 from app.services.quote_thread import ReplyIn, send_reply, serialize_message
 from app.services.references import next_quote_reference
 from app.services.reply_notifications import ReadReceipt, mark_read, notifications
@@ -156,6 +156,44 @@ def list_quotes(db: DbSession, membership: ActiveMembership) -> list[QuoteOut]:
     return [_serialize(q) for q in quotes]
 
 
+@router.get("/page")
+def quote_page(
+    db: DbSession, membership: ActiveMembership,
+    page: int = Query(1, ge=1), search: str = Query("", max_length=255),
+    statuses: str = Query("", max_length=100),
+):
+    scope = Quote.company_id == membership.company_id
+    conditions = [scope]
+    if statuses:
+        keys = statuses.split(",")
+        if any(key not in FR_TO_EN for key in keys):
+            raise HTTPException(422, "Statut de devis inconnu")
+        conditions.append(Quote.status.in_([to_en(key) for key in keys]))
+    name = func.trim(func.concat_ws(" ", Quote.customer_first_name, Quote.customer_last_name))
+    if needle := search.strip():
+        conditions.append(or_(Quote.reference.contains(needle, autoescape=True),
+                              name.contains(needle, autoescape=True)))
+    counts = dict.fromkeys(FR_TO_EN, 0)
+    outstanding = Decimal(0)
+    for state, count, amount in db.execute(
+        select(Quote.status, func.count(), func.sum(Quote.total)).where(scope).group_by(Quote.status)
+    ):
+        counts[to_fr(state)] = count
+        if state in {"pending", "validated", "sent"}:
+            outstanding += amount
+    total, clients, amount = db.execute(select(
+        func.count(), func.count(func.distinct(func.nullif(func.regexp_replace(name, "[[:space:]]+", " "), ""))),
+        func.sum(Quote.total),
+    ).select_from(Quote).where(*conditions)).one()
+    size = 10
+    page = min(page, max(1, (total + size - 1) // size))
+    records = db.scalars(select(Quote).where(*conditions)
+                         .order_by(Quote.created_at.desc(), Quote.id.desc())
+                         .offset((page - 1) * size).limit(size))
+    return dict(items=[_serialize(q) for q in records], page=page, pageSize=size, total=total,
+                clients=clients, amount=float(amount or 0), counts=counts, outstanding=float(outstanding))
+
+
 @router.get("/reply-notifications")
 def reply_notifications(db: DbSession, membership: ActiveMembership, response: Response):
     response.headers["Cache-Control"] = "private, no-store"
@@ -189,6 +227,14 @@ def reply_to_client(quote_id: int, payload: ReplyIn, db: DbSession, membership: 
     if not document_allowed(db, membership, "quote", quote.id):
         raise HTTPException(403, "Accès au devis requis")
     return send_reply(db, quote, user, payload)
+
+
+@router.get("/{quote_id:int}", response_model=QuoteOut)
+def quote_detail(quote_id: int, db: DbSession, membership: ActiveMembership):
+    quote = db.scalar(select(Quote).where(Quote.id == quote_id, Quote.company_id == membership.company_id))
+    if quote is None:
+        raise HTTPException(404, "Devis introuvable")
+    return _serialize(quote)
 
 
 # Verrou de ligne : évite qu'un PATCH concurrent modifie un devis déjà envoyé

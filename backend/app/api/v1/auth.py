@@ -319,6 +319,8 @@ def login_challenge(db: DbSession, user: User, purpose: str = "login") -> TokenO
 @router.post("/login", response_model=TokenOut, dependencies=[_auth_rate_limit])
 def login(payload: LoginIn, request: Request, response: Response, db: DbSession) -> TokenOut:
     browser_session_requested(request)
+    if settings.environment == "demo" and payload.email != settings.demo_account_email:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants invalides")
     user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if user is None or not user.is_active or (settings.environment == "prod" and is_demo_account(user)) or not verify_password(payload.password, user.password_hash):

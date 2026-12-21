@@ -1,0 +1,41 @@
+# Environnement autonome. Aucune publication de port, aucune connexion à la pile habituelle.
+name: quottra-demo
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: quottrademo
+      MYSQL_USER: quottrademo
+      MYSQL_PASSWORD: ${DEMO_DB_PASSWORD:?mot de passe aléatoire requis}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: demo
+      DISPOSABLE_DATABASE: quottrademo
+      DATABASE_URL: mysql+pymysql://quottrademo:${DEMO_DB_PASSWORD}@db:3306/quottrademo
+      SECRET_KEY: ${DEMO_SECRET_KEY:?clé temporaire requise}
+      EMAIL_MODE: console
+    volumes:
+      - ./backend/scripts/seed.py:/app/scripts/seed.py:ro
+      - ./backend/scripts/disposable.py:/app/scripts/disposable.py:ro
+      - ./backend/scripts/demo_api.py:/app/scripts/demo_api.py:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        alembic upgrade head
+        python -m scripts.seed
+        exec uvicorn scripts.demo_api:create_demo --factory --host 0.0.0.0 --port 8000
+networks:
+  default:
+    internal: true

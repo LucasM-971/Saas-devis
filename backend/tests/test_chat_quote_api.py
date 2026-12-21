@@ -221,17 +221,18 @@ def test_quota_atteint_chatbot_repond_message_fige(env, monkeypatch):
 
     # Le formulaire de rappel passe par /chat/quote : la demande devient un prospect.
     monkeypatch.setattr(extractor, "extract", lambda **kwargs: ExtractionResult(
-        service_slug="peinture",
-        postal_code="75016",
         customer=ExtractedCustomer(first_name="Chloé", last_name="Petit", email="chloe@example.fr"),
-        items=[ExtractedLineItem(price_item_id=str(item_id), quantity=12)],
+        items=[],
     ))
-    resp = client.post(
-        "/api/v1/chat/quote",
-        json={"company_public_id": public_id, "message": "Mes coordonnées : Chloé Petit", **session},
-    )
+    payload = {"company_public_id": public_id, "callback": True, **session,
+               "message": "Mes coordonnées : Chloé Petit, chloe@example.fr, 0612345678"}
+    resp = client.post("/api/v1/chat/quote", json=payload)
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "lead"
+
+    monkeypatch.setattr(extractor, "extract", interdit)
+    retry = client.post("/api/v1/chat/quote", json=payload)
+    assert retry.status_code == 200 and retry.json()["outcome"] == "lead"
 
     # Demande transmise : message figé, sans nouveau formulaire.
     resp = client.post(
@@ -243,6 +244,8 @@ def test_quota_atteint_chatbot_repond_message_fige(env, monkeypatch):
     assert body["callback_form"] is False
 
     check = TestingSession()
-    assert check.scalar(select(Lead).where(Lead.company_id == company_id)).reason == "quota_exceeded"
+    lead = check.scalars(select(Lead).where(Lead.company_id == company_id)).one()
+    assert lead.reason == "quota_exceeded"
+    assert (lead.email, lead.phone) == ("chloe@example.fr", "0612345678")
     assert len(check.scalars(select(Quote).where(Quote.company_id == company_id)).all()) == 50
     check.close()

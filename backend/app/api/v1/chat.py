@@ -412,6 +412,18 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
                 raise
     response_session = dict(session_uid=conversation.session_uid, session_token=session_token)
     transcript = conversation.transcript or []
+    # Le verrou de conversation sérialise aussi les réessais après perte de réponse.
+    if payload.callback and existing is None and conversation.status == "completed":
+        last_user = next((turn for turn in reversed(transcript) if turn["role"] == "user"), None)
+        if last_user and last_user["content"] == payload.message:
+            lead = db.scalar(select(Lead).where(
+                Lead.company_id == company.id, Lead.conversation_id == conversation.id,
+            ).order_by(Lead.id.desc()).limit(1))
+            if lead is not None:
+                return ChatQuoteResponse(
+                    outcome="lead", **response_session, lead_reason=lead.reason,
+                    message=_LEAD_MESSAGES.get(lead.reason, _LEAD_FALLBACK),
+                )
     if (existing and existing.status == "draft" and not existing.artisan_edited
             and not payload.callback and conversation.status == "completed" and transcript
             and transcript[-1]["role"] == "user" and transcript[-1]["content"] == payload.message):
@@ -519,9 +531,9 @@ def chat_quote(payload: QuoteFromChatRequest, db: DbSession) -> ChatQuoteRespons
         ),
     )
 
-    # Le quota ne compte que les créations de devis
+    # Un rappel au quota reste identifié comme tel même sans surface ni code postal.
     if (
-        result.computation is not None
+        (result.computation is not None or payload.callback)
         and existing is None
         and quota_for_creation(db, company.id).exhausted
     ):
@@ -661,7 +673,8 @@ def chat_photo(
         {"role": "user", "content": PHOTO_TURN, "photo_id": photo.id, "ts": now.isoformat()}
     ]
     conversation.last_activity_at = now
-    if reply and _quota_blocked(db, company, conversation):
+    blocked = reply and _quota_blocked(db, company, conversation)
+    if blocked:
         answer, buttons = _QUOTA_BLOCKED_MESSAGE, []
         _append_turns(conversation, [("assistant", answer)])
         db.commit()
@@ -671,6 +684,8 @@ def chat_photo(
         db.commit()
     return ChatPhotoResponse(
         photo_id=str(photo.id),
+        limit_reached=blocked,
+        callback_form=blocked,
         session_uid=conversation.session_uid,
         session_token=proof,
         photos_left=MAX_PHOTOS_PER_CONVERSATION - (count or 0) - 1,

@@ -88,7 +88,7 @@ export function ContactForm({
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-full bg-[var(--chat-accent)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="min-h-11 w-full rounded-full bg-[var(--chat-accent)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         {submitLabel}
       </button>
