@@ -110,7 +110,7 @@ function HostedChatReady({ cfg, primaryColor }: { cfg: ChatConfig; primaryColor:
   const lastBot = [...messages].reverse().find((m) => m.role === 'bot' && !m.loading);
   // Fin de conversation proche ou limite atteinte : le formulaire transmet directement en prospect.
   const limitReached = messages.some((m) => m.limitReached);
-  const asCallback = callbackForm || (Boolean(lastBot?.callbackForm) && !hasContact);
+  const asCallback = callbackForm || Boolean(lastBot?.callbackForm);
   const showContactForm =
     canQuote && !alreadyQuoted && !busy && (asCallback || Boolean(lastBot?.contactForm));
 

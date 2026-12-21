@@ -153,3 +153,32 @@ def test_lien_partage_sans_email_client_et_revocation(client, db_sessionmaker, m
         assert q.customer_address == info["address"]
         assert q.customer_email == info["email"]
         assert q.sent_pdf == FAKE_PDF and q.accepted_pdf == ACCEPTED_PDF
+
+
+def test_acceptation_facturation_et_rapprochement_des_exports(client, monkeypatch):
+    import csv
+    from decimal import Decimal
+
+    headers, quote_id, proof = _envoyer(client, monkeypatch)
+    assert client.post(f"{BASE}/accept", json={**proof, "agreed": True}).status_code == 200
+    response = client.post("/api/v1/invoices", headers=headers, json={"quoteId": quote_id, "amount": 1296})
+    assert response.status_code == 201, response.text
+    invoice = response.json()
+    paid = client.patch(f"/api/v1/invoices/{invoice['id']}/status", headers=headers, json={"status": "payee"})
+    assert paid.status_code == 200, paid.text
+
+    def rows(fmt, delimiter):
+        export = client.get("/api/v1/invoices/export", params={"format": fmt}, headers=headers)
+        assert export.status_code == 200, export.text
+        return list(csv.DictReader(export.content.decode("utf-8-sig").splitlines(), delimiter=delimiter))
+
+    sale, = rows("csv", ";")
+    assert sale["Référence"] == invoice["reference"]
+    assert sale["Montant HT"] == "1080,00" and sale["TVA"] == "216,00"
+    assert sale["Montant TTC"] == sale["Encaissé"] == "1296,00"
+    entries = rows("fec", "\t")
+    assert {row["PieceRef"] for row in entries} == {sale["Référence"]}
+    for journal in ("VT", "BQ"):
+        for column in ("Debit", "Credit"):
+            total = sum(Decimal(row[column].replace(",", ".")) for row in entries if row["JournalCode"] == journal)
+            assert total == Decimal("1296.00")

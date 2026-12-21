@@ -1,10 +1,10 @@
-import { documentTotals, HeaderTotal } from '@/components/DocumentTotals';
+import { HeaderTotal } from '@/components/DocumentTotals';
 import { ModalPresence } from '@/components/ui/ModalPresence';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, FileText, Plus, X, Euro, MessageSquareText, TrendingUp, Upload } from '@/lib/icons';
 import { PageHeader } from '@/components/PageHeader';
-import { Pagination, usePagination } from '@/components/Pagination';
+import { Pagination } from '@/components/Pagination';
 import { ReplyCount } from '@/components/ReplyCount';
 import { QuoteFormModal } from '@/components/QuoteFormModal';
 import { ConversationModal } from '@/components/chat/ConversationModal';
@@ -20,8 +20,9 @@ import { Card } from '@/components/ui/Card';
 import { useApi } from '@/hooks/useApi';
 import { api, userMessage } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { countByGroup, filterQuotes, type QuoteFilter } from '@/lib/quotes';
-import { computeDashboardStats } from '@/lib/stats';
+import { type QuoteFilter } from '@/lib/quotes';
+import { useDocumentPage } from '@/hooks/useDocumentPage';
+import { QuoteByIdModal } from '@/components/QuoteByIdModal';
 import { computeQuoteTotals } from '@/lib/quote-math';
 import {
   GROUP_META,
@@ -38,9 +39,14 @@ import type { Quote, QuoteDraft, QuoteStatus } from '@/types';
 const IMPORT_ACCEPT =
   '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain';
 
+function QuoteStats({ metric, close }: { metric: number; close: () => void }) {
+  const { data, error, refetch } = useApi<Quote[]>('/api/v1/quotes');
+  if (error) return <ErrorState message={error} onRetry={refetch} />;
+  if (!data) return <LoadingState label="Chargement des statistiques…" />;
+  return <DocumentStats kind="quotes" quotes={data} open onClose={close} initialMetric={metric} />;
+}
+
 export default function Quotes() {
-  const { data, loading, error, refetch } = useApi<Quote[]>('/api/v1/quotes');
-  const quotes = useMemo(() => data ?? [], [data]);
   const [statsMetric, setStatsMetric] = useState<number | null>(null);
   const [filter, setFilter] = useState<QuoteFilter>('a_traiter');
   const [exactStatus, setExactStatus] = useState<QuoteStatus | null>(null);
@@ -80,36 +86,18 @@ export default function Quotes() {
       return;
     }
     const quoteId = params.get('quote');
-    if (quoteId && quotes.some((q) => q.id === quoteId)) {
+    if (quoteId && /^\d+$/.test(quoteId)) {
       setSelectedId(quoteId);
       setParams({}, { replace: true });
     }
-  }, [params, setParams, quotes]);
+  }, [params, setParams]);
 
-  const counts = useMemo(() => countByGroup(quotes), [quotes]);
-  const visible = useMemo(
-    () =>
-      filterQuotes(quotes, filter, search)
-        .filter((q) => !exactStatus || q.status === exactStatus)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [quotes, filter, search, exactStatus],
-  );
-  const totals = documentTotals({ quotes: visible });
-  // Les indicateurs et leur fenêtre de détail couvrent la même période, indépendamment de la liste.
-  const stats = useMemo(() => computeDashboardStats(quotes), [quotes]);
-  const amount = useMemo(
-    () =>
-      quotes.reduce(
-        (sum, quote) =>
-          ['en_attente', 'pret', 'envoye'].includes(quote.status)
-            ? sum + computeQuoteTotals(quote).total
-            : sum,
-        0,
-      ),
-    [quotes],
-  );
-  const pager = usePagination(visible, 10, `${filter}|${exactStatus}|${search}`);
-  const selected = quotes.find((q) => q.id === selectedId) ?? null;
+  const statuses = exactStatus ?? (filter === 'tous' ? '' : GROUP_META[filter].statuses.join(','));
+  const { data, error, refetch, pager } = useDocumentPage<{
+    items: Quote[]; page: number; pageSize: number; total: number;
+    counts: Record<QuoteStatus, number>; clients: number; amount: number; outstanding: number;
+  }>('quotes', statuses, search);
+  const closeSelected = useCallback(() => setSelectedId(null), []);
 
   // Importe un fichier (PDF/DOCX/texte) → brouillon extrait → formulaire pré-rempli.
   const onImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -133,9 +121,17 @@ export default function Quotes() {
     setImportedDraft(null);
   };
 
-  if (loading) return <LoadingState label="Chargement des devis…" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
 
+  if (!data) return <LoadingState label="Chargement des devis…" />;
+  const { counts, items: visible } = data;
+  const totalCount = Object.values(counts).reduce((a, b) => a + b, 0);
+  const decided = counts.accepte + counts.refuse;
+  const totals = {
+    count: data.total,
+    clients: data.clients + (data.clients > 1 ? ' clients' : ' client'),
+    amount: formatCurrency(data.amount),
+  };
   return (
     <>
       <PageHeader
@@ -173,42 +169,35 @@ export default function Quotes() {
           icon={FileText}
           tone="brand"
           label="Total devis"
-          value={String(quotes.length)}
+          value={String(totalCount)}
           onClick={() => setStatsMetric(0)}
         />
         <StatCard
           icon={Clock}
           tone="amber"
           label="En attente"
-          value={String(stats.demandesEnAttente)}
+          value={String(counts.en_attente)}
           onClick={() => setStatsMetric(1)}
         />
         <StatCard
           icon={Euro}
           tone="blue"
           label="Montant en cours"
-          value={formatCurrency(amount)}
+          value={formatCurrency(data.outstanding)}
           onClick={() => setStatsMetric(2)}
         />
         <StatCard
           icon={TrendingUp}
           tone="green"
           label="Taux d'acceptation"
-          value={formatPercent(stats.tauxCompletion)}
+          value={formatPercent(decided ? counts.accepte / decided : 0)}
           onClick={() => setStatsMetric(3)}
         />
       </div>
 
       <ModalPresence>
         {statsMetric !== null && (
-          <DocumentStats
-            key={statsMetric}
-            kind="quotes"
-            quotes={quotes}
-            open
-            onClose={() => setStatsMetric(null)}
-            initialMetric={statsMetric}
-          />
+          <QuoteStats key={statsMetric} metric={statsMetric} close={() => setStatsMetric(null)} />
         )}
       </ModalPresence>
 
@@ -226,11 +215,11 @@ export default function Quotes() {
             value={filter}
             onChange={changeFilter}
             options={[
-              { id: 'tous', label: 'Tous', count: quotes.length },
+              { id: 'tous', label: 'Tous', count: totalCount },
               ...GROUP_ORDER.map((group) => ({
                 id: group,
                 label: GROUP_META[group].label,
-                count: counts[group],
+                count: GROUP_META[group].statuses.reduce((n, status) => n + counts[status], 0),
               })),
             ]}
           />
@@ -253,12 +242,12 @@ export default function Quotes() {
             icon={FileText}
             title="Aucun devis"
             description={
-              quotes.length
+              totalCount
                 ? 'Aucun devis ne correspond à ces filtres.'
                 : 'Créez un premier devis ou importez un document existant.'
             }
             action={
-              quotes.length ? (
+              totalCount ? (
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -296,7 +285,7 @@ export default function Quotes() {
                 </tr>
               </thead>
               <tbody>
-                {pager.pageItems.map((quote) => (
+                {visible.map((quote) => (
                   <tr
                     key={quote.id}
                     onClick={() => setSelectedId(quote.id)}
@@ -376,9 +365,10 @@ export default function Quotes() {
         />
       </Card>
 
+      {selectedId && <QuoteByIdModal quoteId={selectedId} onClose={closeSelected} onSaved={refetch} />}
       <QuoteFormModal
-        open={creating || selectedId !== null || importedDraft !== null}
-        quote={creating || importedDraft ? null : selected}
+        open={creating || importedDraft !== null}
+        quote={null}
         draft={importedDraft}
         onClose={closeModal}
         onSaved={refetch}

@@ -1,5 +1,7 @@
-from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import func, or_, select
 
 from app.api.deps import ActiveMembership, DbSession
 from app.models import Conversation, Lead, Quote
@@ -31,6 +33,31 @@ def list_leads(db: DbSession, membership: ActiveMembership) -> list[LeadOut]:
         select(Lead).where(Lead.company_id == membership.company_id).order_by(Lead.created_at.desc())
     ).all()
     return [_serialize(lead) for lead in leads]
+
+
+@router.get("/page")
+def lead_page(
+    db: DbSession, membership: ActiveMembership,
+    page: int = Query(1, ge=1), search: str = Query("", max_length=255),
+    state: Literal["tous", "convertis", "a_traiter"] = "tous",
+):
+    scope = Lead.company_id == membership.company_id
+    count, converted = db.execute(select(func.count(), func.count(Lead.quote_id))
+                                  .select_from(Lead).where(scope)).one()
+    conditions = [scope]
+    if state != "tous":
+        conditions.append(Lead.quote_id.is_not(None) if state == "convertis" else Lead.quote_id.is_(None))
+    if needle := search.strip():
+        name = func.concat_ws(" ", Lead.first_name, Lead.last_name)
+        conditions.append(or_(name.contains(needle, autoescape=True), Lead.email.contains(needle, autoescape=True)))
+    total = db.scalar(select(func.count()).select_from(Lead).where(*conditions))
+    size = 10
+    page = min(page, max(1, (total + size - 1) // size))
+    records = db.scalars(select(Lead).where(*conditions).order_by(Lead.created_at.desc(), Lead.id.desc())
+                         .offset((page - 1) * size).limit(size))
+    return dict(items=[_serialize(lead) for lead in records], page=page, pageSize=size, total=total,
+                stats=dict(total=count, convertis=converted, aTraiter=count - converted,
+                           tauxConversion=converted / count if count else 0))
 
 
 # Convertit un prospect en devis brouillon vide (même quota que POST /quotes).

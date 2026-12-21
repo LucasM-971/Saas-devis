@@ -187,3 +187,14 @@ def test_ia_indisponible_accuse_reception(env, monkeypatch):  # noqa: F811
     resp = _upload(client, _public_id(TestingSession, company_id), str(uuid.uuid4()))
     assert resp.status_code == 200
     assert resp.json()["answer"] == chat_api._PHOTO_THANKS
+
+
+def test_photo_au_quota_propose_le_rappel_sans_ia(env, fake_llm, monkeypatch):  # noqa: F811
+    sessions, client = env
+    _, company_id = _register(client, "quota-photo@example.fr", "Atelier")
+    monkeypatch.setattr(chat_api, "_quota_blocked", lambda *args: True)
+    response = _upload(client, _public_id(sessions, company_id), str(uuid.uuid4()))
+    assert response.status_code == 200
+    data = response.json()
+    assert data["callback_form"] and data["limit_reached"]
+    assert data["buttons"] == [] and not fake_llm

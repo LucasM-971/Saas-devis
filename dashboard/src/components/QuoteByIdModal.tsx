@@ -23,9 +23,9 @@ export function QuoteByIdModal({
     }
     let cancelled = false;
     api
-      .get<Quote[]>('/api/v1/quotes')
-      .then((list) => {
-        if (!cancelled) setQuote(list.find((q) => q.id === quoteId) ?? null);
+      .get<Quote>(`/api/v1/quotes/${encodeURIComponent(quoteId)}`)
+      .then((record) => {
+        if (!cancelled) setQuote(record);
       })
       .catch(() => {
         if (!cancelled) onClose();
@@ -37,7 +37,7 @@ export function QuoteByIdModal({
 
   return (
     <QuoteFormModal
-      open={quoteId !== null && quote !== null}
+      open={quoteId !== null && quote?.id === quoteId}
       quote={quote}
       onClose={onClose}
       onSaved={() => {

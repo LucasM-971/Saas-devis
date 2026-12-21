@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 // Version des CGU : doit rester alignée sur TERMS_VERSION (backend/app/core/legal.py).
-export const TERMS_VERSION = '2026-12-18';
+export const TERMS_VERSION = '2026-12-21';
 
 // ⚠️ Les champs entre crochets [À COMPLÉTER] doivent être remplis avant la mise en ligne,
 // et l'ensemble des textes relu par un juriste.
@@ -126,9 +126,11 @@ export function Confidentialite() {
       </p>
       <h2>5. Durées de conservation</h2>
       <ul>
-        <li>Conversation sans suite (ni demande ni devis) : 30 jours.</li>
-        <li>Demandes de devis, conversations et devis non acceptés : 3 ans.</li>
-        <li>Devis accepté : 10 ans (obligations comptables).</li>
+        <li>Conversation sans demande ni devis, photos comprises : 30 jours après le dernier échange.</li>
+        <li>Conversation liée à une demande ou à un devis, photos comprises : 3 ans après le dernier échange,
+          même si le devis est accepté.</li>
+        <li>Demandes de devis : 3 ans après leur création. Devis non acceptés : 3 ans après leur dernière modification.</li>
+        <li>Devis accepté : 10 ans après sa dernière modification.</li>
         <li>Journal de sécurité : 12 mois.</li>
         <li>
           Compte professionnel : jusqu'à sa suppression, possible à tout moment depuis Réglages ›

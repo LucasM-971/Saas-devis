@@ -114,3 +114,27 @@ def test_modele_trop_lourd_refuse(client):
         "/api/v1/quote-templates", json={"footerText": "x" * 501}, headers=headers
     )
     assert r.status_code == 422
+
+
+def test_devis_long_conserve_tous_les_postes_avec_logo():
+    from decimal import Decimal
+    from app.models import QuoteLine
+
+    pytest.importorskip("weasyprint")
+    pypdf = pytest.importorskip("pypdf")
+    quote = _quote()
+    quote.lines = [
+        QuoteLine(label=f"Poste{i:03d} " + "Peinture et préparation des murs " * 4,
+                  unit="m2", quantity=Decimal("1"), unit_price=Decimal("18"),
+                  line_total=Decimal("18"), position=i)
+        for i in range(60)
+    ]
+    pdf = render_quote_pdf(quote, _company(siret="123"), TEMPLATE)
+    pages = pypdf.PdfReader(io.BytesIO(pdf)).pages
+    texts = [page.extract_text() for page in pages]
+    assert len(pages[0].images) >= 1
+    assert sum("Poste" in text for text in texts) > 1
+    text = " ".join(texts)
+    for i in range(60):
+        assert text.count(f"Poste{i:03d}") == 1
+    assert "1296" in "".join(text.split())

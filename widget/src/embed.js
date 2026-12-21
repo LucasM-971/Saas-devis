@@ -12,7 +12,7 @@ import { createChat } from './chat.js';
 
 // Base de démonstration (data-company="demo") — permet d'essayer sans backend.
 const DEMO_CONFIG = {
-  company_public_id: 'demo',
+  company_public_id: null,
   company_name: 'Atelier Dupont',
   primary_color: '#EA580C',
   greeting_message: "Bonjour ! Je suis l'assistant de l'Atelier Dupont. Comment puis-je vous aider ?",
@@ -68,10 +68,12 @@ const STYLES = `
   .da-bubble--user { background: var(--da-accent); color: #fff; border-bottom-right-radius: 4px; }
   .da-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
   .da-chip {
+    min-height: 44px; min-width: 44px;
     border: 1px solid var(--da-border); background: #fff; color: var(--da-accent);
     border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 500; cursor: pointer;
   }
-  .da-chip:hover { background: var(--da-soft); }
+  .da-chip:disabled { opacity: .55; cursor: default; }
+  .da-chip:enabled:hover { background: var(--da-soft); }
   .da-typing { display: inline-flex; gap: 4px; align-items: center; }
   .da-typing span { width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; animation: da-bounce 1s infinite; }
   .da-typing span:nth-child(2) { animation-delay: .15s; }
@@ -85,8 +87,8 @@ const STYLES = `
   .da-quote__label { color: #475569; }
   .da-quote__amount { color: #0f172a; font-weight: 600; white-space: nowrap; }
   .da-footer:empty { display: none; }
-  .da-footer { padding: 8px 12px 0; }
-  .da-cta { width: 100%; border: none; border-radius: 999px; padding: 10px; font-size: 14px; font-weight: 600; color: #fff; background: var(--da-accent); cursor: pointer; }
+  .da-footer { overflow-y: auto; max-height: 60%; flex-shrink: 0; padding: 8px 12px 0; }
+  .da-cta { min-height: 44px; width: 100%; border: none; border-radius: 999px; padding: 10px; font-size: 14px; font-weight: 600; color: #fff; background: var(--da-accent); cursor: pointer; }
   .da-cta:hover { opacity: .92; }
   .da-contact { display: grid; gap: 8px; padding: 12px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
   .da-contact__title { margin: 0; font-size: 12px; font-weight: 600; color: #334155; }
@@ -97,9 +99,9 @@ const STYLES = `
   .da-area { align-self: flex-start; margin: 6px 12px; padding: 8px 12px; font-size: 12px; font-weight: 600; background: var(--da-soft); color: var(--da-accent); border-radius: 999px; cursor: pointer; border: 0; }
   .da-input { min-width: 0; flex: 1; border: 1px solid #cbd5e1; border-radius: 999px; padding: 9px 14px; font-size: 14px; outline: none; }
   .da-input:focus { border-color: var(--da-accent); box-shadow: 0 0 0 3px var(--da-soft); }
-  .da-send { width: 38px; height: 38px; flex: none; border: none; border-radius: 50%; background: var(--da-accent); color: #fff; cursor: pointer; display: grid; place-items: center; }
+  .da-send { width: 44px; height: 44px; flex: none; border: none; border-radius: 50%; background: var(--da-accent); color: #fff; cursor: pointer; display: grid; place-items: center; }
   .da-send:disabled, .da-input:disabled, .da-photo:disabled { opacity: .55; }
-  .da-photo { width: 38px; height: 38px; flex: none; border: 1px solid #cbd5e1; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; display: grid; place-items: center; }
+  .da-photo { width: 44px; height: 44px; flex: none; border: 1px solid #cbd5e1; border-radius: 50%; background: #fff; color: #64748b; cursor: pointer; display: grid; place-items: center; }
   .da-photo:hover { border-color: var(--da-accent); color: var(--da-accent); }
   .da-image { max-width: 100%; max-height: 220px; border-radius: 16px; border-bottom-right-radius: 4px; display: block; }
   .da-notice { font-size: 11px; line-height: 1.4; color: #475569; background: #eef2f7; border-radius: 8px; padding: 8px 10px; }
@@ -130,7 +132,15 @@ function boot() {
   const apiBase = script.getAttribute('data-api') || 'https://api.quottra.fr';
   const colorOverride = script.getAttribute('data-color');
   const side = script.getAttribute('data-position') === 'left' ? 'left' : 'right';
-  const api = createApi(apiBase);
+  // Aucun accès à l'API ni envoi de coordonnées dans l'exemple embarqué.
+  const api = publicId === 'demo' ? {
+    startSession: async () => ({}),
+    sendMessage: async ({ message }) => ({
+      answer: DEMO_CONFIG.qas.find(q => q.question === message)?.answer ||
+        'Exemple de devis fictif : 20 m² de peinture à 45 € HT, soit 900 € HT.',
+      buttons: DEMO_CONFIG.qas.map(q => q.question),
+    }),
+  } : createApi(apiBase);
 
   const configPromise =
     publicId === 'demo' ? Promise.resolve(DEMO_CONFIG) : api.getConfig(publicId);
@@ -197,6 +207,8 @@ function mountWidget({ config, api, colorOverride, side }) {
   function toggle(force) {
     open = force != null ? force : !open;
     panel.classList.toggle('is-open', open);
+    launcher.setAttribute('aria-expanded', String(open));
+    launcher.setAttribute('aria-label', open ? 'Fermer le chat' : 'Ouvrir le chat');
     launcher.innerHTML = open ? ICON_CLOSE : ICON_CHAT;
     if (open) setTimeout(() => chat.focus(), 50);
   }

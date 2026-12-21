@@ -35,7 +35,7 @@ export function ChatThread({
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages]);
 
   const noUserYet = messages.filter((m) => m.role === 'user').length === 0;
@@ -76,8 +76,8 @@ export function ChatThread({
                     <button
                       key={btn}
                       onClick={() => onSend(btn)}
-                      disabled={busy}
-                      className="rounded-full border border-[var(--chat-accent-border)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--chat-accent)] shadow-sm transition-colors hover:bg-[var(--chat-accent-soft)] disabled:opacity-50"
+                      disabled={busy || inputDisabled || msg !== messages.at(-1)}
+                      className="min-h-11 min-w-11 rounded-full border border-[var(--chat-accent-border)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--chat-accent)] shadow-sm transition-colors hover:bg-[var(--chat-accent-soft)] disabled:opacity-50"
                     >
                       {btn}
                     </button>
@@ -98,8 +98,8 @@ export function ChatThread({
             <button
               key={s}
               onClick={() => onSend(s)}
-              disabled={busy}
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-[var(--chat-accent-border)] hover:bg-[var(--chat-accent-soft)] hover:text-[var(--chat-accent)] disabled:opacity-50"
+              disabled={busy || inputDisabled}
+              className="min-h-11 min-w-11 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-[var(--chat-accent-border)] hover:bg-[var(--chat-accent-soft)] hover:text-[var(--chat-accent)] disabled:opacity-50"
             >
               {s}
             </button>
@@ -112,7 +112,7 @@ export function ChatThread({
           <button
             type="button"
             disabled={busy}
-            className="mb-2 rounded-full bg-[var(--chat-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--chat-accent)] disabled:opacity-50"
+            className="mb-2 min-h-11 rounded-full bg-[var(--chat-accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--chat-accent)] disabled:opacity-50"
             onClick={event => openSurface(event.currentTarget, result =>
               onInput([input.trim(), result].filter(Boolean).join(' · '))
             )}
@@ -127,7 +127,7 @@ export function ChatThread({
           }}
           className="flex items-center gap-2"
         >
-          {onPhotos && (
+          {onPhotos && !inputDisabled && (
             <>
               <input
                 ref={fileRef}
@@ -147,7 +147,7 @@ export function ChatThread({
                 disabled={busy}
                 title="Joindre une photo du chantier"
                 aria-label="Joindre une photo du chantier"
-                className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-300 text-slate-500 transition-colors hover:border-[var(--chat-accent)] hover:text-[var(--chat-accent)] disabled:opacity-40"
+                className="grid size-11 shrink-0 place-items-center rounded-full border border-slate-300 text-slate-500 transition-colors hover:border-[var(--chat-accent)] hover:text-[var(--chat-accent)] disabled:opacity-40"
               >
                 <Camera className="size-4" />
               </button>
@@ -162,8 +162,9 @@ export function ChatThread({
           />
           <button
             type="submit"
+            aria-label="Envoyer le message"
             disabled={!input.trim() || busy || inputDisabled}
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--chat-accent)] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--chat-accent)] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           </button>

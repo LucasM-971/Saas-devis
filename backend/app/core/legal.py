@@ -3,7 +3,7 @@
 from app.models import Company
 
 # À incrémenter à chaque modification des CGU/CGV (et de dashboard/src/pages/legal).
-TERMS_VERSION = "2026-12-18"
+TERMS_VERSION = "2026-12-21"
 
 def missing_quote_mentions(company: Company) -> list[str]:
     """Vérifie l’identité et les informations décennales lorsqu’elles sont déclarées."""

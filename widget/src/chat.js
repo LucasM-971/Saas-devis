@@ -112,7 +112,8 @@ export function createChat(mount, { config, api }) {
   };
 
   const thread = el('div', 'da-thread');
-  thread.appendChild(privacyNotice(config));
+  thread.appendChild(config.company_public_id ? privacyNotice(config) :
+    el('div', 'da-notice', 'Démonstration locale. Aucun message transmis. Utilisez des exemples fictifs.'));
   const footer = el('div', 'da-footer');
   const composer = el('form', 'da-composer');
   const field = el('input', 'da-input');
@@ -155,7 +156,12 @@ export function createChat(mount, { config, api }) {
     thread.scrollTop = thread.scrollHeight;
   }
 
+  function disableChoices() {
+    thread.querySelectorAll('.da-chip:enabled').forEach(button => { button.disabled = true; });
+  }
+
   function addUser(text) {
+    disableChoices();
     const row = el('div', 'da-row da-row--user');
     const bubble = el('div', 'da-bubble da-bubble--user', text);
     row.appendChild(bubble);
@@ -167,6 +173,7 @@ export function createChat(mount, { config, api }) {
   function showContactForm(callback) {
     if (quoted) return;
     footer.innerHTML = '';
+    disableChoices();
     const form = el('form', 'da-contact');
     form.appendChild(el('p', 'da-contact__title', 'Vos coordonnées'));
     const input = (ph, type, auto, max) => {
@@ -179,7 +186,7 @@ export function createChat(mount, { config, api }) {
     const last = input('Nom', 'text', 'family-name', 100);
     const email = input('Email', 'email', 'email', 255);
     const phone = input('Téléphone (facultatif si email)', 'tel', 'tel', 30);
-    const address = input('Adresse du chantier (n°, rue, code postal, ville)', 'text', 'street-address', 255);
+    const address = callback ? null : input('Adresse du chantier (n°, rue, code postal, ville)', 'text', 'street-address', 255);
     const error = el('p', 'da-contact__error');
     form.appendChild(error);
     const submit = el('button', 'da-cta', callback ? 'Être recontacté' : 'Envoyer mes coordonnées');
@@ -187,7 +194,7 @@ export function createChat(mount, { config, api }) {
     form.appendChild(submit);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const v = { f: first.value.trim(), l: last.value.trim(), e: email.value.trim(), p: phone.value.trim(), a: address.value.trim() };
+      const v = { f: first.value.trim(), l: last.value.trim(), e: email.value.trim(), p: phone.value.trim(), a: address?.value.trim() || '' };
       let msg = '';
       if (!v.f || !v.l) msg = 'Indiquez votre prénom et votre nom.';
       else if (!callback && !v.a) msg = "Indiquez l'adresse du chantier (elle figure sur le devis).";
@@ -266,16 +273,17 @@ export function createChat(mount, { config, api }) {
 
   function setBusy(v) {
     busy = v;
-    areaBtn.disabled = v || limitReached;
-    field.disabled = v;
-    sendBtn.disabled = v;
-    photoBtn.disabled = v;
+    areaBtn.disabled = field.disabled = sendBtn.disabled = photoBtn.disabled = v || limitReached;
+    if (limitReached) {
+      disableChoices();
+      field.placeholder = 'Limite de messages atteinte';
+    }
   }
 
 
   async function send(text) {
     const trimmed = String(text || '').trim().slice(0, MAX_MESSAGE_LEN);
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || limitReached) return;
     field.value = '';
     addUser(trimmed);
     history.push({ role: 'user', content: trimmed });
@@ -293,19 +301,21 @@ export function createChat(mount, { config, api }) {
       addBot(res.answer, res.buttons);
       history.push({ role: 'assistant', content: res.answer });
       if (res.limit_reached) limitReached = true;
-      if (res.callback_form && !quoted && !hasContact) showContactForm(true);
+      if (res.callback_form && !quoted) showContactForm(true);
       else if (res.contact_form && !quoted) showContactForm(false);
     } catch {
       typing.remove();
-      addBot('Merci ! Je transmets votre demande, un conseiller vous recontactera rapidement.');
+      history.pop();
+      field.value = trimmed;
+      addBot('Envoi non confirmé. Vérifiez votre connexion et renvoyez votre message.');
     } finally {
       setBusy(false);
-      if (limitReached) { field.disabled = true; sendBtn.disabled = true; field.placeholder = 'Limite de messages atteinte'; }
     }
   }
 
   async function requestQuote(messageOverride, callback = false) {
     if (busy || quoted || !config.company_public_id) return;
+    disableChoices();
     setBusy(true);
     footer.innerHTML = '';
     const typing = showTyping();
@@ -322,9 +332,11 @@ export function createChat(mount, { config, api }) {
       addBot(res.message);
       if (res.quote) addQuote(res.quote);
       quoted = res.outcome !== 'missing_info';
+      if (callback && !quoted) showContactForm(true);
     } catch {
       typing.remove();
-      addBot("Je n'ai pas pu générer le devis. Un conseiller vous recontactera.");
+      addBot('Transmission non confirmée. Veuillez réessayer.', callback ? [] : ['Faire la demande de devis']);
+      if (callback) showContactForm(true);
     } finally {
       setBusy(false);
     }
@@ -350,6 +362,8 @@ export function createChat(mount, { config, api }) {
       });
       history.push({ role: 'user', content: PHOTO_TURN });
       if (typing) typing.remove();
+      if (res.limit_reached) limitReached = true;
+      if (res.callback_form && !quoted) showContactForm(true);
       if (res.answer) {
         addBot(res.answer, res.buttons);
         history.push({ role: 'assistant', content: res.answer });
@@ -373,7 +387,8 @@ export function createChat(mount, { config, api }) {
   photoInput.addEventListener('change', async () => {
     const files = Array.from(photoInput.files || []);
     photoInput.value = '';
-    if (busy || !files.length) return;
+    if (busy || limitReached || !files.length) return;
+    disableChoices();
     setBusy(true);
     for (let i = 0; i < files.length; i++) {
       if (!(await sendPhoto(files[i], i === files.length - 1))) break;
