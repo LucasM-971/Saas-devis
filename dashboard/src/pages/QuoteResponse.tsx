@@ -44,6 +44,7 @@ type PublicQuote = {
   state: 'pending' | 'accepted' | 'rejected';
   decidedAt: string | null;
   hasPdf: boolean;
+  hasCustomerEmail: boolean;
   lines: { label: string; quantity: number; unit: string; unitPrice: number; total: number }[];
 };
 
@@ -56,14 +57,9 @@ export default function QuoteResponse() {
 
 const base = '/api/v1/public/quotes';
 
-type QuoteView = { emailCodeAvailable: boolean; details: PublicQuote | null };
-
 function QuoteResponseForm({ token }: { token: string }) {
   const [quote, setQuote] = useState<PublicQuote | null>(null);
   const [notFound, setNotFound] = useState(!token);
-  const [access, setAccess] = useState<QuoteView | null>(null);
-  const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
   const [choice, setChoice] = useState<Offer>('standard');
   const [agreed, setAgreed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -77,8 +73,8 @@ function QuoteResponseForm({ token }: { token: string }) {
     if (!token) return;
     let active = true;
     api
-      .post<QuoteView>(`${base}/view`, { token })
-      .then((result) => { if (active) setAccess(result); })
+      .post<PublicQuote>(`${base}/view`, { token })
+      .then((result) => { if (active) setQuote(result); })
       .catch((e) => {
         if (!active) return;
         if (e instanceof ApiError && e.status === 404) setNotFound(true);
@@ -100,13 +96,11 @@ function QuoteResponseForm({ token }: { token: string }) {
     }
   };
 
-  const credentials = { token, code: code.trim() };
   const decide = (action: 'accept' | 'reject') => act(async () => {
     const body = action === 'accept'
       ? { agreed, ...(quote?.offers && { selectedOffer: choice }), customer: Object.fromEntries(Object.entries(info).map(([key, value]) => [key, value.trim() || null])) }
       : { reason: reason.trim() || null };
-    setQuote(await api.post<PublicQuote>(`${base}/${action}`, { ...body, ...credentials }));
-    setCode('');
+    setQuote(await api.post<PublicQuote>(`${base}/${action}`, { ...body, token }));
   });
 
   if (notFound) {
@@ -120,40 +114,7 @@ function QuoteResponseForm({ token }: { token: string }) {
       </Shell>
     );
   }
-  if (!access) return <Shell><p className="text-sm text-slate-500">{error ?? 'Chargement…'}</p></Shell>;
-  if (!quote) return (
-    <Shell>
-      <h1 className="text-xl font-semibold text-slate-900">Consulter votre devis</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        {access.emailCodeAvailable
-          ? 'Demandez un code à l’adresse e-mail associée au devis.'
-          : 'Saisissez le code transmis séparément par l’entreprise.'}
-      </p>
-      {access.emailCodeAvailable && (
-        <Button className="mt-4" variant="secondary" disabled={busy} onClick={() => act(async () => {
-          await api.post(`${base}/code`, { token });
-          setCodeSent(true);
-        })}>
-          {codeSent ? 'Envoyer un nouveau code' : 'Recevoir un code par e-mail'}
-        </Button>
-      )}
-      {codeSent && <p role="status" className="mt-2 text-sm text-slate-600">Code envoyé. Il expire dans 15 minutes.</p>}
-      <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => {
-        event.preventDefault();
-        void act(async () => {
-          const result = await api.post<QuoteView>(`${base}/view`, credentials);
-          setQuote(result.details);
-        });
-      }}>
-        <Field label="Code d’accès" htmlFor="quote-code">
-          <Input id="quote-code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false}
-            value={code} onChange={(event) => setCode(event.target.value)} maxLength={64} />
-        </Field>
-        <Button type="submit" disabled={!code.trim()} loading={busy}>Ouvrir le devis</Button>
-      </form>
-      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-    </Shell>
-  );
+  if (!quote) return <Shell><p className="text-sm text-slate-500">{error ?? 'Chargement…'}</p></Shell>;
 
   const display = quote.state === 'pending' && quote.offers && choice !== 'standard' ? quote.offers[choice] : quote;
   return (
@@ -197,21 +158,8 @@ function QuoteResponseForm({ token }: { token: string }) {
       )}
       {quote.hasPdf && quote.state === 'pending' && (
         <Button className="mt-4" variant="secondary" disabled={busy}
-          onClick={() => act(() => api.download(`${base}/pdf`, `devis-${quote.reference}.pdf`, credentials))}>
+          onClick={() => act(() => api.download(`${base}/pdf`, `devis-${quote.reference}.pdf`, { token }))}>
           <FileText className="size-4" /> Télécharger le devis complet
-        </Button>
-      )}
-      {access.emailCodeAvailable && quote.state === 'pending' && (
-        <Button className="mt-4 sm:ml-2" variant="ghost" disabled={busy} onClick={() => {
-          setQuote(null);
-          setAgreed(false);
-          setChoice('standard');
-          setCode('');
-          setCodeSent(false);
-          setRejecting(false);
-          setError(null);
-        }}>
-          Saisir un nouveau code
         </Button>
       )}
 
@@ -240,7 +188,7 @@ function QuoteResponseForm({ token }: { token: string }) {
               <Field label="Nom" htmlFor="c-lastName">
                 <Input id="c-lastName" value={info.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={100} />
               </Field>
-              {!access.emailCodeAvailable && <Field label="E-mail de confirmation" htmlFor="c-email">
+              {!quote.hasCustomerEmail && <Field label="E-mail de confirmation" htmlFor="c-email">
                 <Input id="c-email" type="email" value={info.email} onChange={set('email')} autoComplete="email" maxLength={255} />
               </Field>}
               <Field label="Téléphone" htmlFor="c-phone">

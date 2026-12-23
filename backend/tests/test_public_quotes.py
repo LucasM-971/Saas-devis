@@ -1,6 +1,5 @@
 """Consultation des devis et séparation du document d'origine et de la décision."""
 
-import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
@@ -22,35 +21,26 @@ def _envoyer(client, monkeypatch) -> tuple[dict, str, dict]:
     monkeypatch.setattr(public_api, "send_in_background", lambda **kwargs: None)
     monkeypatch.setattr(public_api, "_confirm_to_client", lambda *args: None)
     monkeypatch.setattr(public_api, "render_quote_acceptance_pdf", lambda quote: ACCEPTED_PDF)
-    monkeypatch.setattr(public_api, "safe_send", lambda **kwargs: mail.update(kwargs) or True)
     headers = register(client)
     quote_id = _quote_pret(client, headers)
     assert client.post(f"/api/v1/quotes/{quote_id}/send", headers=headers).status_code == 200
-    token = mail["respond_url"].rsplit("#", 1)[1]
-    assert client.post(f"{BASE}/code", json={"token": token}).status_code == 204
-    assert mail["to"] == "alice@example.fr"
-    return headers, quote_id, {"token": token, "code": re.search(r"<strong>([^<]+)</strong>", mail["html"])[1]}
+    return headers, quote_id, {"token": mail["respond_url"].rsplit("#", 1)[1]}
 
 
-def test_consultation_et_pdf_proteges(client, db_sessionmaker, monkeypatch):
+def test_le_lien_suffit_pour_consulter_et_telecharger(client, db_sessionmaker, monkeypatch):
     _, quote_id, proof = _envoyer(client, monkeypatch)
     with db_sessionmaker() as db:
         quote = db.get(Quote, int(quote_id))
         assert quote.public_token is None
         assert quote.public_token_hash == digest(proof["token"])
-        assert quote.public_decision_hash == digest(proof["code"])
         assert quote.valid_until == quote.created_at.date() + timedelta(days=30)
 
-    link_only = {"token": proof["token"]}
-    response = client.post(f"{BASE}/view", json=link_only)
-    assert response.json() == {"emailCodeAvailable": True, "details": None}
+    response = client.post(f"{BASE}/view", json=proof)
+    assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["referrer-policy"] == "no-referrer"
-    assert client.post(f"{BASE}/pdf", json=link_only).status_code == 422
-    assert client.post(f"{BASE}/accept", json={**link_only, "agreed": True}).status_code == 422
-
-    view = client.post(f"{BASE}/view", json=proof).json()["details"]
-    assert view["state"] == "pending" and view["hasPdf"]
+    view = response.json()
+    assert view["state"] == "pending" and view["hasPdf"] and view["hasCustomerEmail"]
     assert "customer" not in view and "clientName" not in view
     assert client.post(f"{BASE}/pdf", json=proof).content == FAKE_PDF
 
@@ -67,7 +57,7 @@ def test_lien_suspendu_avec_son_entreprise(client, db_sessionmaker, monkeypatch)
     with db_sessionmaker() as db:
         db.get(Company, db.get(Quote, quote_id).company_id).is_active = False
         db.commit()
-    for path in ("view", "code", "pdf", "reject"):
+    for path in ("view", "pdf", "reject"):
         assert client.post(f"{BASE}/{path}", json=proof).status_code == 404
 
 
@@ -138,11 +128,12 @@ def test_lien_partage_sans_email_client_et_revocation(client, db_sessionmaker, m
 
     first = client.post(path, headers=headers).json()
     token = first["url"].rsplit("#", 1)[1]
-    assert client.post(f"{BASE}/view", json={"token": token}).json()["emailCodeAvailable"] is False
+    assert client.post(f"{BASE}/view", json={"token": token}).json()["hasCustomerEmail"] is False
     assert client.delete(path, headers=headers).status_code == 204
     assert client.post(f"{BASE}/view", json={"token": token}).status_code == 404
     second = client.post(path, headers=headers).json()
-    proof = {"token": second["url"].rsplit("#", 1)[1], "code": second["decisionCode"]}
+    assert set(second) == {"url"}
+    proof = {"token": second["url"].rsplit("#", 1)[1]}
 
     assert client.post(f"{BASE}/accept", json={**proof, "agreed": True}).status_code == 422
     info = {"lastName": "Durand", "email": "bob@example.fr", "address": "1 rue Haute, 75001 Paris"}

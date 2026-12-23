@@ -98,7 +98,6 @@ CATALOG: list[tuple[str, int]] = [
     ("Le devis doit être validé", 30006),
     ("Seul un brouillon peut être supprimé", 30007),
     ("Mentions obligatoires manquantes", 30008),
-    ("Code de devis incorrect ou expiré", 30009),
     ("Renseignez votre", 30010),
     ("Cette version du devis n'est pas archivée", 30011),
     ("Validez le devis avant de partager", 30012),

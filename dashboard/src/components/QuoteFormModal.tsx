@@ -83,7 +83,6 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
   const [issuedLink, setSharedLink] = useState<{
     quoteId: string;
     url: string;
-    decisionCode: string | null;
   } | null>(null);
   const sharedLink = open && issuedLink?.quoteId === quote?.id ? issuedLink : null;
   const onClose = () => {
@@ -369,7 +368,7 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
         if (body === null) return;
         await api.patch(`/api/v1/quotes/${quote.id}`, body);
       }
-      const link = await api.post<{ url: string; decisionCode: string | null }>(
+      const link = await api.post<{ url: string }>(
         `/api/v1/quotes/${quote.id}/share-link`,
       );
       setSharedLink({ ...link, quoteId: quote.id });
@@ -515,13 +514,6 @@ export function QuoteFormModal({ showReplies, open, quote, draft, onClose: close
             <Input id="shared-quote-url" readOnly value={sharedLink.url}
               onFocus={(event) => event.target.select()} />
           </Field>
-          {sharedLink.decisionCode && (
-            <Field label="Code à transmettre séparément" htmlFor="shared-quote-code"
-              hint="Par exemple, envoyez le lien par SMS et donnez le code par téléphone.">
-              <Input id="shared-quote-code" readOnly value={sharedLink.decisionCode}
-                onFocus={(event) => event.target.select()} />
-            </Field>
-          )}
         </div>
       )}
       {/* Onglets */}

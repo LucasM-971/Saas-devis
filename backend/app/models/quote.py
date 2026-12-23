@@ -92,6 +92,7 @@ class Quote(IdMixin, TimestampMixin, Base):
     public_token: Mapped[str | None] = mapped_column(String(64), unique=True, deferred=True)
     public_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     public_token_expires_at: Mapped[datetime | None]
+    # Ancien code d'accès : même compatibilité de schéma, laissé vide.
     public_decision_hash: Mapped[str | None] = mapped_column(String(64))
     public_decision_expires_at: Mapped[datetime | None]
     # Réponse du client (acceptation / refus) via le lien public.

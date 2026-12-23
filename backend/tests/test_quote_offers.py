@@ -31,7 +31,7 @@ def test_choose_offer(client, monkeypatch, db_sessionmaker, choice, total):
     for key, value in OPTIONS.items():
         monkeypatch.setitem(BODY, key, value)
     headers, quote_id, proof = _envoyer(client, monkeypatch)
-    view = client.post(f"{BASE}/view", json=proof).json()["details"]
+    view = client.post(f"{BASE}/view", json=proof).json()
     assert view["offers"]["premium"]["total"] == 1584
     assert "materialsCost" not in view and "laborCost" not in view
     payload = {**proof, "agreed": True}

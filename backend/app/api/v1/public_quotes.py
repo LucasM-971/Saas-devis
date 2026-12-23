@@ -1,8 +1,7 @@
-"""Consultation et décision sur un devis après vérification d’un code séparé."""
+"""Consultation et décision sur un devis : le lien reçu par le client suffit."""
 
 import html
 import logging
-import secrets
 import smtplib
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -12,7 +11,6 @@ from sqlalchemy import select
 from app.api.deps import DbSession
 from app.config import settings
 from app.core.rate_limit import (
-    PUBLIC_QUOTE_CODE_LIMITER,
     PUBLIC_QUOTE_LIMITER,
     _client_ip,
     check_rate_limit,
@@ -22,7 +20,6 @@ from app.email.notifications import (
     _button,
     _executor,
     _render,
-    safe_send,
     send_in_background,
 )
 from app.email.sender import EmailNotConfigured, send_email
@@ -64,17 +61,13 @@ class PublicQuoteOut(BaseModel):
     state: str
     decidedAt: str | None = None
     hasPdf: bool
+    # Sans e-mail connu, la page propose au client d'en saisir un.
+    hasCustomerEmail: bool
     lines: list[PublicQuoteLine]
 
 
 class PublicQuoteAccess(BaseModel):
     token: str = Field(min_length=1, max_length=100)
-    code: str | None = Field(default=None, max_length=64)
-
-
-class PublicQuoteView(BaseModel):
-    emailCodeAvailable: bool
-    details: PublicQuoteOut | None = None
 
 
 class CustomerInfo(BaseModel):
@@ -111,11 +104,6 @@ def _load(db: DbSession, request: Request, token: str, *, lock: bool = False) ->
     return quote
 
 
-def _require_code(quote: Quote, payload: PublicQuoteAccess) -> None:
-    if not quote_links.decision_code_matches(quote, payload.code, quote_links.utc_now()):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Code de devis incorrect ou expiré")
-
-
 def _public_lines(quote: Quote) -> list[PublicQuoteLine]:
     return [
         PublicQuoteLine(
@@ -138,6 +126,7 @@ def _serialize(quote: Quote, company: Company) -> PublicQuoteOut:
         state="pending" if quote.status == "sent" else quote.status,
         decidedAt=quote.customer_decision_at.isoformat() if quote.customer_decision_at else None,
         hasPdf=quote.sent_pdf is not None,
+        hasCustomerEmail=bool(quote.customer_email),
         lines=_public_lines(quote),
         selectedOffer=quote.selected_offer,
         offers={
@@ -245,38 +234,15 @@ def _decide(db, request: Request, quote: Quote, target: str) -> None:
     )
 
 
-@router.post("/view", response_model=PublicQuoteView)
-def get_public_quote(payload: PublicQuoteAccess, request: Request, db: DbSession) -> PublicQuoteView:
+@router.post("/view", response_model=PublicQuoteOut)
+def get_public_quote(payload: PublicQuoteAccess, request: Request, db: DbSession) -> PublicQuoteOut:
     quote = _load(db, request, payload.token)
-    details = None
-    if payload.code is not None:
-        _require_code(quote, payload)
-        details = _serialize(quote, db.get(Company, quote.company_id))
-    return PublicQuoteView(emailCodeAvailable=bool(quote.customer_email), details=details)
-
-
-@router.post("/code", status_code=status.HTTP_204_NO_CONTENT)
-def request_quote_code(payload: PublicQuoteAccess, request: Request, db: DbSession) -> None:
-    quote = _load(db, request, payload.token, lock=True)
-    if not quote.customer_email:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Demandez le code à l'entreprise.")
-    check_rate_limit(PUBLIC_QUOTE_CODE_LIMITER, f"quote:{quote.id}")
-    code = secrets.token_urlsafe(9)
-    body = _render("Code d’accès au devis", [
-        _P.format(f"Votre code de consultation et de décision est <strong>{code}</strong>."),
-        _P.format("Ce code expire dans 15 minutes."),
-    ])
-    if not safe_send(to=quote.customer_email, subject="Votre code d’accès au devis — Quottra", html=body):
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Envoi du code impossible")
-    quote.public_decision_hash = quote_links.digest(code)
-    quote.public_decision_expires_at = quote_links.utc_now() + quote_links.CODE_TTL
-    db.commit()
+    return _serialize(quote, db.get(Company, quote.company_id))
 
 
 @router.post("/pdf")
 def get_public_quote_pdf(payload: PublicQuoteAccess, request: Request, db: DbSession) -> Response:
     quote = _load(db, request, payload.token)
-    _require_code(quote, payload)
     return Response(
         content=quote.sent_pdf,
         media_type="application/pdf",
@@ -289,7 +255,6 @@ def accept_public_quote(
     payload: AcceptIn, request: Request, db: DbSession
 ) -> PublicQuoteOut:
     quote = _load(db, request, payload.token, lock=True)
-    _require_code(quote, payload)
     if not payload.agreed:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -315,7 +280,6 @@ def reject_public_quote(
     payload: RejectIn, request: Request, db: DbSession
 ) -> PublicQuoteOut:
     quote = _load(db, request, payload.token, lock=True)
-    _require_code(quote, payload)
     _decide(db, request, quote, "rejected")
     reason = (payload.reason or "").strip()
     quote.customer_rejection_reason = reason or None

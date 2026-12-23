@@ -177,13 +177,12 @@ Ne jamais envoyer le flux déchiffré directement à MySQL.
   l’A2F. L’ancienne variable `SUPERADMIN_EMAILS` n’accorde plus d’accès.
 - La migration `026` transforme les anciens liens de devis encore ouverts en
   empreintes à durée limitée et efface les jetons en clair. Les liens encore
-  valides avec un PDF d’origine et un e-mail client passent par le parcours de
-  code. Pour un ancien lien sans e-mail associé ou sans PDF, créer un nouveau
-  lien depuis le dashboard. Si le client n’a pas d’e-mail associé, transmettre
-  le code séparément du lien. Les deux versions sont archivées séparément pour
-  les nouvelles acceptations. Pour les anciennes, la migration conserve le PDF
-  existant. Si l’ancienne génération l’avait remplacé, chercher l’original
-  dans l’e-mail d’envoi ou les sauvegardes.
+  valides avec un PDF d’origine ouvrent directement le devis : aucun code n’est
+  demandé. Pour un ancien lien sans PDF, créer un nouveau lien depuis le
+  dashboard. Les deux versions sont archivées séparément pour les nouvelles
+  acceptations. Pour les anciennes, la migration conserve le PDF existant. Si
+  l’ancienne génération l’avait remplacé, chercher l’original dans l’e-mail
+  d’envoi ou les sauvegardes.
 - Demander aux propriétaires d’archiver le PDF original de leurs factures
   historiques via **Factures → Archiver le PDF original**. Le PDF demeure
   inchangé lors des téléchargements et envois. Les relances reprennent une fois

@@ -75,7 +75,6 @@ PREVIEW_LIMITER = SlidingWindowLimiter(20, 60, "preview")
 IMPORT_LIMITER = SlidingWindowLimiter(10, 60, "import")
 # Pages publiques de réponse au devis (par IP).
 PUBLIC_QUOTE_LIMITER = SlidingWindowLimiter(30, 60, "public-quote")
-PUBLIC_QUOTE_CODE_LIMITER = SlidingWindowLimiter(3, 15 * 60, "public-quote-code")
 # Page publique de paiement d'une facture (consultation et création du paiement).
 PUBLIC_PAY_LIMITER = SlidingWindowLimiter(20, 60, "public-pay")
 # Renvoi de l'e-mail de vérification : par utilisateur.
@@ -200,7 +199,6 @@ def reset_all_limiters() -> None:
         PREVIEW_LIMITER,
         IMPORT_LIMITER,
         PUBLIC_QUOTE_LIMITER,
-        PUBLIC_QUOTE_CODE_LIMITER,
         PUBLIC_PAY_LIMITER,
         VERIFY_EMAIL_LIMITER,
         RESET_EMAIL_LIMITER,

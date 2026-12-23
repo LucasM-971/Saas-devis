@@ -65,16 +65,13 @@ it('réinitialise le consentement au changement de formule et transmet le choix'
   };
   const post = vi
     .spyOn(api, 'post')
-    .mockResolvedValueOnce({ emailCodeAvailable: false })
-    .mockResolvedValueOnce({ details })
+    .mockResolvedValueOnce(details)
     .mockResolvedValueOnce({ ...details, state: 'accepted', selectedOffer: 'premium' });
   render(
     <MemoryRouter initialEntries={['/#token']}>
       <QuoteResponse />
     </MemoryRouter>,
   );
-  fireEvent.change(await screen.findByLabelText(/Code d’accès/), { target: { value: '123' } });
-  fireEvent.click(screen.getByText('Ouvrir le devis'));
   const consent = (await screen.findByRole('checkbox')) as HTMLInputElement;
   fireEvent.click(consent);
   expect(consent.checked).toBe(true);
