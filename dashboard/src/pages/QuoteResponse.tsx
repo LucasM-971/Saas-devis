@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { api, ApiError, userMessage } from '@/lib/api';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
 type CustomerInfo = {
   firstName: string | null;
@@ -44,6 +44,9 @@ type PublicQuote = {
   state: 'pending' | 'accepted' | 'rejected';
   decidedAt: string | null;
   hasPdf: boolean;
+  hasCustomerEmail: boolean;
+  // PDF signé en base64, reçu avec la réponse d'acceptation.
+  signedPdf?: string;
   lines: { label: string; quantity: number; unit: string; unitPrice: number; total: number }[];
 };
 
@@ -56,14 +59,19 @@ export default function QuoteResponse() {
 
 const base = '/api/v1/public/quotes';
 
-type QuoteView = { emailCodeAvailable: boolean; details: PublicQuote | null };
+function saveSignedPdf(quote: PublicQuote) {
+  const bytes = Uint8Array.from(atob(quote.signedPdf ?? ''), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `devis-${quote.reference}-signe.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 function QuoteResponseForm({ token }: { token: string }) {
   const [quote, setQuote] = useState<PublicQuote | null>(null);
   const [notFound, setNotFound] = useState(!token);
-  const [access, setAccess] = useState<QuoteView | null>(null);
-  const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
   const [choice, setChoice] = useState<Offer>('standard');
   const [agreed, setAgreed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -77,8 +85,8 @@ function QuoteResponseForm({ token }: { token: string }) {
     if (!token) return;
     let active = true;
     api
-      .post<QuoteView>(`${base}/view`, { token })
-      .then((result) => { if (active) setAccess(result); })
+      .post<PublicQuote>(`${base}/view`, { token })
+      .then((result) => { if (active) setQuote(result); })
       .catch((e) => {
         if (!active) return;
         if (e instanceof ApiError && e.status === 404) setNotFound(true);
@@ -100,13 +108,11 @@ function QuoteResponseForm({ token }: { token: string }) {
     }
   };
 
-  const credentials = { token, code: code.trim() };
   const decide = (action: 'accept' | 'reject') => act(async () => {
     const body = action === 'accept'
-      ? { agreed, ...(quote?.offers && { selectedOffer: choice }), customer: Object.fromEntries(Object.entries(info).map(([key, value]) => [key, value.trim() || null])) }
+      ? { agreed, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(quote?.offers && { selectedOffer: choice }), customer: Object.fromEntries(Object.entries(info).map(([key, value]) => [key, value.trim() || null])) }
       : { reason: reason.trim() || null };
-    setQuote(await api.post<PublicQuote>(`${base}/${action}`, { ...body, ...credentials }));
-    setCode('');
+    setQuote(await api.post<PublicQuote>(`${base}/${action}`, { ...body, token }));
   });
 
   if (notFound) {
@@ -120,40 +126,7 @@ function QuoteResponseForm({ token }: { token: string }) {
       </Shell>
     );
   }
-  if (!access) return <Shell><p className="text-sm text-slate-500">{error ?? 'Chargement…'}</p></Shell>;
-  if (!quote) return (
-    <Shell>
-      <h1 className="text-xl font-semibold text-slate-900">Consulter votre devis</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        {access.emailCodeAvailable
-          ? 'Demandez un code à l’adresse e-mail associée au devis.'
-          : 'Saisissez le code transmis séparément par l’entreprise.'}
-      </p>
-      {access.emailCodeAvailable && (
-        <Button className="mt-4" variant="secondary" disabled={busy} onClick={() => act(async () => {
-          await api.post(`${base}/code`, { token });
-          setCodeSent(true);
-        })}>
-          {codeSent ? 'Envoyer un nouveau code' : 'Recevoir un code par e-mail'}
-        </Button>
-      )}
-      {codeSent && <p role="status" className="mt-2 text-sm text-slate-600">Code envoyé. Il expire dans 15 minutes.</p>}
-      <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => {
-        event.preventDefault();
-        void act(async () => {
-          const result = await api.post<QuoteView>(`${base}/view`, credentials);
-          setQuote(result.details);
-        });
-      }}>
-        <Field label="Code d’accès" htmlFor="quote-code">
-          <Input id="quote-code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false}
-            value={code} onChange={(event) => setCode(event.target.value)} maxLength={64} />
-        </Field>
-        <Button type="submit" disabled={!code.trim()} loading={busy}>Ouvrir le devis</Button>
-      </form>
-      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-    </Shell>
-  );
+  if (!quote) return <Shell><p className="text-sm text-slate-500">{error ?? 'Chargement…'}</p></Shell>;
 
   const display = quote.state === 'pending' && quote.offers && choice !== 'standard' ? quote.offers[choice] : quote;
   return (
@@ -197,30 +170,31 @@ function QuoteResponseForm({ token }: { token: string }) {
       )}
       {quote.hasPdf && quote.state === 'pending' && (
         <Button className="mt-4" variant="secondary" disabled={busy}
-          onClick={() => act(() => api.download(`${base}/pdf`, `devis-${quote.reference}.pdf`, credentials))}>
-          <FileText className="size-4" /> Télécharger le devis complet
-        </Button>
-      )}
-      {access.emailCodeAvailable && quote.state === 'pending' && (
-        <Button className="mt-4 sm:ml-2" variant="ghost" disabled={busy} onClick={() => {
-          setQuote(null);
-          setAgreed(false);
-          setChoice('standard');
-          setCode('');
-          setCodeSent(false);
-          setRejecting(false);
-          setError(null);
-        }}>
-          Saisir un nouveau code
+          onClick={() => act(() => api.download(`${base}/pdf`, `devis-${quote.reference}.pdf`, { token }))}>
+          <FileText className="size-4" /> Télécharger le devis à signer
         </Button>
       )}
 
       <div className="mt-8 border-t border-slate-200 pt-6">
         {quote.state === 'accepted' && (
-          <Result icon={<CheckCircle2 className="size-5 text-green-600" />}>
-            Devis accepté{quote.decidedAt ? ` le ${formatDate(quote.decidedAt)}` : ''}. L'entreprise
-            a été prévenue et reviendra vers vous.
-          </Result>
+          <>
+            <Result icon={<CheckCircle2 className="size-5 text-green-600" />}>
+              Devis accepté{quote.decidedAt ? ` le ${formatDateTime(quote.decidedAt)}` : ''}. L'entreprise
+              a été prévenue et reviendra vers vous.
+            </Result>
+            {quote.signedPdf && (
+              <>
+                <Button className="mt-4" onClick={() => saveSignedPdf(quote)}>
+                  <FileText className="size-4" /> Télécharger le devis signé
+                </Button>
+                <p className="mt-2 text-xs text-slate-600">
+                  {quote.hasCustomerEmail
+                    ? 'Une copie vous est aussi envoyée par e-mail.'
+                    : 'Enregistrez-le maintenant : il ne sera plus accessible après avoir quitté cette page.'}
+                </p>
+              </>
+            )}
+          </>
         )}
         {quote.state === 'rejected' && (
           <Result icon={<XCircle className="size-5 text-slate-500" />}>
@@ -228,27 +202,28 @@ function QuoteResponseForm({ token }: { token: string }) {
           </Result>
         )}
         {quote.state === 'pending' && !rejecting && (
-          <>
-            <h2 className="text-sm font-semibold text-slate-900">Vos coordonnées</h2>
+          <form onSubmit={(event) => { event.preventDefault(); void decide('accept'); }}>
+            <h2 className="text-sm font-semibold text-slate-900">Vos informations</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Complétez ou corrigez les informations nécessaires à l’attestation.
+              Elles seront inscrites sur votre devis. Après votre accord, vous recevez le PDF
+              complet, signé et daté.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="Prénom" htmlFor="c-firstName">
-                <Input id="c-firstName" value={info.firstName} onChange={set('firstName')} autoComplete="given-name" maxLength={100} />
+              <Field label="Prénom" htmlFor="c-firstName" required>
+                <Input id="c-firstName" required value={info.firstName} onChange={set('firstName')} autoComplete="given-name" maxLength={100} />
               </Field>
-              <Field label="Nom" htmlFor="c-lastName">
-                <Input id="c-lastName" value={info.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={100} />
+              <Field label="Nom" htmlFor="c-lastName" required>
+                <Input id="c-lastName" required value={info.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={100} />
               </Field>
-              {!access.emailCodeAvailable && <Field label="E-mail de confirmation" htmlFor="c-email">
+              {!quote.hasCustomerEmail && <Field label="E-mail (pour recevoir le devis signé)" htmlFor="c-email">
                 <Input id="c-email" type="email" value={info.email} onChange={set('email')} autoComplete="email" maxLength={255} />
               </Field>}
               <Field label="Téléphone" htmlFor="c-phone">
                 <Input id="c-phone" type="tel" value={info.phone} onChange={set('phone')} autoComplete="tel" maxLength={30} />
               </Field>
               <div className="sm:col-span-2">
-                <Field label="Adresse" htmlFor="c-address">
-                  <Input id="c-address" value={info.address} onChange={set('address')} autoComplete="street-address" maxLength={255} placeholder="N°, rue, code postal, ville" />
+                <Field label="Adresse" htmlFor="c-address" required>
+                  <Input id="c-address" required value={info.address} onChange={set('address')} autoComplete="street-address" maxLength={255} placeholder="N°, rue, code postal, ville" />
                 </Field>
               </div>
               <div className="sm:col-span-2">
@@ -262,17 +237,17 @@ function QuoteResponseForm({ token }: { token: string }) {
               id="agree"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              label={`Bon pour accord : j'accepte ${quote.offers ? 'la formule ' + OFFER_LABELS[choice] + ' du' : 'le'} devis ${quote.reference} d'un montant de ${formatCurrency(display.total)} TTC et ses conditions.`}
+              label={`Devis reçu avant l'exécution des travaux, bon pour accord : j'accepte ${quote.offers ? 'la formule ' + OFFER_LABELS[choice] + ' du' : 'le'} devis ${quote.reference} d'un montant de ${formatCurrency(display.total)} TTC et ses conditions.`}
             />
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Button disabled={!agreed} loading={busy} onClick={() => decide('accept')}>
+              <Button type="submit" disabled={!agreed} loading={busy}>
                 Valider et accepter
               </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>
                 {quote.offers ? 'Refuser les trois formules' : 'Refuser'}
               </Button>
             </div>
-          </>
+          </form>
         )}
         {quote.state === 'pending' && rejecting && (
           <>

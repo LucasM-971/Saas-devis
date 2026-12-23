@@ -1,6 +1,6 @@
 """Consultation des devis et séparation du document d'origine et de la décision."""
 
-import re
+import base64
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
@@ -13,6 +13,7 @@ from tests.test_quote_send import FAKE_PDF, _quote_pret
 
 BASE = "/api/v1/public/quotes"
 ACCEPTED_PDF = b"%PDF-accepted"
+CUSTOMER = {"firstName": "Alice", "lastName": "Martin", "address": "3 rue des Lilas, 69001 Lyon"}
 
 
 def _envoyer(client, monkeypatch) -> tuple[dict, str, dict]:
@@ -21,36 +22,27 @@ def _envoyer(client, monkeypatch) -> tuple[dict, str, dict]:
     monkeypatch.setattr(quotes_api, "send_quote_email", lambda *args, **kwargs: mail.update(kwargs))
     monkeypatch.setattr(public_api, "send_in_background", lambda **kwargs: None)
     monkeypatch.setattr(public_api, "_confirm_to_client", lambda *args: None)
-    monkeypatch.setattr(public_api, "render_quote_acceptance_pdf", lambda quote: ACCEPTED_PDF)
-    monkeypatch.setattr(public_api, "safe_send", lambda **kwargs: mail.update(kwargs) or True)
+    monkeypatch.setattr(public_api, "render_quote_acceptance_pdf", lambda *args: ACCEPTED_PDF)
     headers = register(client)
     quote_id = _quote_pret(client, headers)
     assert client.post(f"/api/v1/quotes/{quote_id}/send", headers=headers).status_code == 200
-    token = mail["respond_url"].rsplit("#", 1)[1]
-    assert client.post(f"{BASE}/code", json={"token": token}).status_code == 204
-    assert mail["to"] == "alice@example.fr"
-    return headers, quote_id, {"token": token, "code": re.search(r"<strong>([^<]+)</strong>", mail["html"])[1]}
+    return headers, quote_id, {"token": mail["respond_url"].rsplit("#", 1)[1]}
 
 
-def test_consultation_et_pdf_proteges(client, db_sessionmaker, monkeypatch):
+def test_le_lien_suffit_pour_consulter_et_telecharger(client, db_sessionmaker, monkeypatch):
     _, quote_id, proof = _envoyer(client, monkeypatch)
     with db_sessionmaker() as db:
         quote = db.get(Quote, int(quote_id))
         assert quote.public_token is None
         assert quote.public_token_hash == digest(proof["token"])
-        assert quote.public_decision_hash == digest(proof["code"])
         assert quote.valid_until == quote.created_at.date() + timedelta(days=30)
 
-    link_only = {"token": proof["token"]}
-    response = client.post(f"{BASE}/view", json=link_only)
-    assert response.json() == {"emailCodeAvailable": True, "details": None}
+    response = client.post(f"{BASE}/view", json=proof)
+    assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["referrer-policy"] == "no-referrer"
-    assert client.post(f"{BASE}/pdf", json=link_only).status_code == 422
-    assert client.post(f"{BASE}/accept", json={**link_only, "agreed": True}).status_code == 422
-
-    view = client.post(f"{BASE}/view", json=proof).json()["details"]
-    assert view["state"] == "pending" and view["hasPdf"]
+    view = response.json()
+    assert view["state"] == "pending" and view["hasPdf"] and view["hasCustomerEmail"]
     assert "customer" not in view and "clientName" not in view
     assert client.post(f"{BASE}/pdf", json=proof).content == FAKE_PDF
 
@@ -67,7 +59,7 @@ def test_lien_suspendu_avec_son_entreprise(client, db_sessionmaker, monkeypatch)
     with db_sessionmaker() as db:
         db.get(Company, db.get(Quote, quote_id).company_id).is_active = False
         db.commit()
-    for path in ("view", "code", "pdf", "reject"):
+    for path in ("view", "pdf", "reject"):
         assert client.post(f"{BASE}/{path}", json=proof).status_code == 404
 
 
@@ -76,7 +68,7 @@ def test_decisions_simultanees_une_seule_confirmation(client, monkeypatch):
     confirmations = []
     monkeypatch.setattr(public_api, "_notify_artisan", lambda *args, accepted: confirmations.append(accepted))
     with ThreadPoolExecutor(max_workers=2) as pool:
-        yes = pool.submit(client.post, f"{BASE}/accept", json={**proof, "agreed": True})
+        yes = pool.submit(client.post, f"{BASE}/accept", json={**proof, "agreed": True, "customer": CUSTOMER})
         no = pool.submit(client.post, f"{BASE}/reject", json=proof)
     assert sorted([yes.result().status_code, no.result().status_code]) == [200, 404]
     saved = client.get("/api/v1/quotes", headers=headers).json()[0]["status"]
@@ -89,11 +81,37 @@ def test_acceptation_exige_la_case(client, monkeypatch):
     assert client.post(f"{BASE}/accept", json={**proof, "agreed": False}).status_code == 422
 
 
+def test_acceptation_exige_les_informations_du_client(client, db_sessionmaker, monkeypatch):
+    # Le devis porte déjà un nom et une adresse saisis par l'artisan : le client écrit les siens.
+    _, quote_id, proof = _envoyer(client, monkeypatch)
+    for missing in CUSTOMER:
+        r = client.post(f"{BASE}/accept", json={**proof, "agreed": True, "customer": {**CUSTOMER, missing: " "}})
+        assert r.status_code == 422 and r.json()["code"] == 30010
+    assert client.post(f"{BASE}/accept", json={**proof, "agreed": True}).status_code == 422
+    with db_sessionmaker() as db:
+        quote = db.get(Quote, int(quote_id))
+        assert quote.status == "sent" and quote.customer_decision_at is None
+
+
+def test_acceptation_transmet_le_fuseau_du_client(client, monkeypatch):
+    _, _, proof = _envoyer(client, monkeypatch)
+    zones = []
+    monkeypatch.setattr(
+        public_api, "render_quote_acceptance_pdf", lambda quote, zone: zones.append(zone) or ACCEPTED_PDF
+    )
+    r = client.post(f"{BASE}/accept", json={
+        **proof, "agreed": True, "customer": CUSTOMER, "timeZone": "America/Guadeloupe"})
+    assert r.status_code == 200
+    assert zones == ["America/Guadeloupe"]
+
+
 def test_acceptation_fige_les_deux_documents_et_ferme_le_lien(client, db_sessionmaker, monkeypatch):
     headers, quote_id, proof = _envoyer(client, monkeypatch)
-    r = client.post(f"{BASE}/accept", json={**proof, "agreed": True})
+    r = client.post(f"{BASE}/accept", json={**proof, "agreed": True, "customer": CUSTOMER})
     assert r.status_code == 200
     assert r.json()["state"] == "accepted"
+    assert r.json()["decidedAt"].endswith("Z")
+    assert base64.b64decode(r.json()["signedPdf"]) == ACCEPTED_PDF
 
     q = client.get("/api/v1/quotes", headers=headers).json()[0]
     assert q["status"] == "accepte" and q["customerDecisionAt"]
@@ -125,7 +143,7 @@ def test_devis_perime_inaccessible(client, db_sessionmaker, monkeypatch):
 
 def test_lien_partage_sans_email_client_et_revocation(client, db_sessionmaker, monkeypatch):
     monkeypatch.setattr(quotes_api, "render_quote_pdf", lambda *args, **kwargs: FAKE_PDF)
-    monkeypatch.setattr(public_api, "render_quote_acceptance_pdf", lambda quote: ACCEPTED_PDF)
+    monkeypatch.setattr(public_api, "render_quote_acceptance_pdf", lambda *args: ACCEPTED_PDF)
     monkeypatch.setattr(public_api, "send_in_background", lambda **kwargs: None)
     monkeypatch.setattr(public_api, "_confirm_to_client", lambda *args: None)
     headers = register(client)
@@ -138,14 +156,15 @@ def test_lien_partage_sans_email_client_et_revocation(client, db_sessionmaker, m
 
     first = client.post(path, headers=headers).json()
     token = first["url"].rsplit("#", 1)[1]
-    assert client.post(f"{BASE}/view", json={"token": token}).json()["emailCodeAvailable"] is False
+    assert client.post(f"{BASE}/view", json={"token": token}).json()["hasCustomerEmail"] is False
     assert client.delete(path, headers=headers).status_code == 204
     assert client.post(f"{BASE}/view", json={"token": token}).status_code == 404
     second = client.post(path, headers=headers).json()
-    proof = {"token": second["url"].rsplit("#", 1)[1], "code": second["decisionCode"]}
+    assert set(second) == {"url"}
+    proof = {"token": second["url"].rsplit("#", 1)[1]}
 
     assert client.post(f"{BASE}/accept", json={**proof, "agreed": True}).status_code == 422
-    info = {"lastName": "Durand", "email": "bob@example.fr", "address": "1 rue Haute, 75001 Paris"}
+    info = {"firstName": "Bob", "lastName": "Durand", "email": "bob@example.fr", "address": "1 rue Haute, 75001 Paris"}
     r = client.post(f"{BASE}/accept", json={**proof, "agreed": True, "customer": info})
     assert r.status_code == 200
     with db_sessionmaker() as db:
@@ -160,7 +179,7 @@ def test_acceptation_facturation_et_rapprochement_des_exports(client, monkeypatc
     from decimal import Decimal
 
     headers, quote_id, proof = _envoyer(client, monkeypatch)
-    assert client.post(f"{BASE}/accept", json={**proof, "agreed": True}).status_code == 200
+    assert client.post(f"{BASE}/accept", json={**proof, "agreed": True, "customer": CUSTOMER}).status_code == 200
     response = client.post("/api/v1/invoices", headers=headers, json={"quoteId": quote_id, "amount": 1296})
     assert response.status_code == 201, response.text
     invoice = response.json()

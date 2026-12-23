@@ -149,7 +149,7 @@ def _items(q, el, accent, start, stop, marker):
 
 
 def _block(el, q, company, tpl, accent, marker, limit):
-    from app.services.quote_pdf import _identity_lines, _totals_rows
+    from app.services.quote_pdf import _identity_lines, _totals_rows, blank_field
 
     kind = el["type"]
     if kind not in _DEFAULTS:
@@ -185,7 +185,8 @@ def _block(el, q, company, tpl, accent, marker, limit):
         title = escape(tpl.get("conditionsTitle") or "Conditions").upper()
         return f'<b>{title}</b><div style="margin-top:4pt;white-space:pre-wrap">{escape(notes)}</div>' if notes else ""
     if kind == "signature":
-        return f'<div style="height:100%;border:.7pt solid {_color(el.get("accent"), "#bbb")};padding:8pt;font-size:.89em"><b>BON POUR ACCORD</b><br>Date et signature du client</div>'
+        room = blank_field(marker.replace("page", "signature"), "position:absolute;left:8pt;right:8pt;top:3.6em;bottom:4pt;height:auto;border:0")
+        return f'<div style="position:relative;height:100%;border:.7pt solid {_color(el.get("accent"), "#bbb")};padding:8pt;font-size:.89em"><b>BON POUR ACCORD</b><br>Date et signature du client{room}</div>'
     if kind == "legal_block" and tpl.get("showLegal", True):
         return """<div style="font-size:.76em"><b>MENTIONS LÉGALES</b><br>Devis reçu avant l'exécution des travaux, à retourner daté et signé avec la mention « Bon pour accord ».</div>"""
     if kind == "footer_text":
@@ -195,7 +196,13 @@ def _block(el, q, company, tpl, accent, marker, limit):
 
 def render_canvas(quote, company, tpl, html, fetcher):
     """Mesure les lignes réellement composées avant de reporter les excédents."""
-    from app.services.quote_pdf import _CSS, _identity_lines, _legal_mentions, _retractation_form
+    from app.services.quote_pdf import (
+        _CSS,
+        _identity_lines,
+        _legal_mentions,
+        _retractation_form,
+        blank_field,
+    )
 
     layout = list(_layout(tpl))
     table = next(el for el in layout if el["type"] == "table")
@@ -219,7 +226,8 @@ def render_canvas(quote, company, tpl, html, fetcher):
         if value:
             annex.append(f"<p><b>{label}</b> {escape(value)}</p>")
     if quote.offers:
-        annex.append("<p>Choisissez une seule formule. Les montants ne se cumulent pas.</p><p>Formule retenue : ______________________________</p>")
+        annex.append("<p>Choisissez une seule formule. Les montants ne se cumulent pas.</p>"
+                     f"<p>Formule retenue : {blank_field('formule', 'width:240px')}</p>")
     annex.append(f'<div class="legal">{_legal_mentions(company, quote)}</div>')
     annex.append(_retractation_form(quote, company).replace(' style="page-break-before:always"', ' style="break-inside:avoid"'))
     annex.append("</section>")

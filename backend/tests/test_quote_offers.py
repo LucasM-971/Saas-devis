@@ -9,7 +9,7 @@ from app.services.quote_pdf import (
     render_quote_html,
     render_quote_pdf,
 )
-from tests.test_public_quotes import BASE, _envoyer
+from tests.test_public_quotes import BASE, CUSTOMER, _envoyer
 from tests.test_quote_send import BODY
 
 OPTIONS = {
@@ -31,10 +31,10 @@ def test_choose_offer(client, monkeypatch, db_sessionmaker, choice, total):
     for key, value in OPTIONS.items():
         monkeypatch.setitem(BODY, key, value)
     headers, quote_id, proof = _envoyer(client, monkeypatch)
-    view = client.post(f"{BASE}/view", json=proof).json()["details"]
+    view = client.post(f"{BASE}/view", json=proof).json()
     assert view["offers"]["premium"]["total"] == 1584
     assert "materialsCost" not in view and "laborCost" not in view
-    payload = {**proof, "agreed": True}
+    payload = {**proof, "agreed": True, "customer": CUSTOMER}
     assert client.post(f"{BASE}/accept", json=payload).status_code == 422
     response = client.post(
         f"{BASE}/accept", json={**payload, "selectedOffer": choice, "total": 1}

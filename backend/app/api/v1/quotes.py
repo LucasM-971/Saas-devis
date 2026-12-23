@@ -475,7 +475,7 @@ def share_link(
         quote.sent_pdf = _render_issued_pdf(db, quote, company)
     quote.status = "sent"
     quote.sent_at = quote.sent_at or now
-    token, code = quote_links.issue_link(quote, now)
+    token = quote_links.issue_link(quote, now)
     audit_service.record(
         db, company_id=membership.company_id, type_="quote",
         action="a créé un lien client pour le devis", target=quote.reference,
@@ -483,7 +483,7 @@ def share_link(
     )
     db.commit()
     response.headers["Cache-Control"] = "no-store"
-    return ShareLinkOut(url=_public_url(token), decisionCode=code)
+    return ShareLinkOut(url=_public_url(token))
 
 
 @router.delete("/{quote_id}/share-link", status_code=status.HTTP_204_NO_CONTENT)
@@ -554,7 +554,7 @@ def send_quote(quote_id: int, db: DbSession, membership: ActiveMembership) -> Qu
         )
     quote.valid_until = quote_links.valid_until(quote)
     pdf = _render_issued_pdf(db, quote, company)
-    token, _ = quote_links.issue_link(quote, now)
+    token = quote_links.issue_link(quote, now)
     respond_url = _public_url(token)
     reserve_email(company.id)
     try:

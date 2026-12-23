@@ -111,8 +111,7 @@ const MESSAGES: Record<number, string> = {
   30007: 'Seul un brouillon peut être supprimé.',
   30008:
     "Mentions obligatoires manquantes : vérifiez l’identité de l’entreprise, son adresse, son SIREN ou SIRET, les informations d’assurance si applicables et l’adresse du client.",
-  30009: 'Le code est incorrect ou expiré. Demandez un nouveau code.',
-  30010: 'Renseignez votre nom et votre adresse pour accepter ce devis.',
+  30010: 'Renseignez votre prénom, votre nom et votre adresse pour accepter ce devis.',
   30011: 'Cette version du devis n’est pas archivée.',
   30012: 'Le lien peut être créé pour un devis validé ou envoyé encore en cours de validité.',
   32001: 'Le propriétaire doit archiver le PDF original de cette facture.',

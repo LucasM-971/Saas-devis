@@ -116,7 +116,6 @@ class QuoteOut(QuoteOptions):
 
 class ShareLinkOut(BaseModel):
     url: str
-    decisionCode: str | None = None
 
 
 class StatusUpdate(BaseModel):

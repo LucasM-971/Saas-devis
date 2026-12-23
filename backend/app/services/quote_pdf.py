@@ -6,9 +6,12 @@ toujours présentes, même si le modèle les masque dans l'aperçu du dashboard.
 """
 
 import html as html_lib
+import math
 import re
+from datetime import UTC, datetime
 from decimal import Decimal
 from io import BytesIO
+from zoneinfo import ZoneInfo
 
 from app.core.template_image import template_image as _image
 from app.models import Company, Quote
@@ -42,10 +45,25 @@ _CSS = """
                              border-top: 1px solid #0f172a; padding-top: 6px; }
   .legal { margin-top: 26px; font-size: 9px; color: #64748b; line-height: 1.6; }
   .signature { margin-top: 30px; border: 1px solid #cbd5e1; border-radius: 4px;
-               padding: 10px 12px; width: 60%; }
-  .signature .line { margin-top: 28px; border-top: 1px dotted #94a3b8;
+               padding: 10px 12px; width: 60%; break-inside: avoid; }
+  .signature .line { border-top: 1px dotted #94a3b8;
                      padding-top: 4px; font-size: 9px; color: #64748b; }
+  .champ { display: inline-block; position: relative; height: 14px;
+           border-bottom: 1px solid #94a3b8; }
+  .champ i { position: absolute; left: 0; top: 0; }
+  .champ i + i { left: auto; top: auto; right: 0; bottom: 0; }
 """
+
+MENTION_ACCORD = "Devis reçu avant l'exécution des travaux, bon pour accord"
+
+
+# Zone vide du devis envoyé. Ses deux coins sont ancrés dans le PDF : la réponse du client
+# s'y inscrit à l'acceptation, sans recomposer les pages qu'il a lues.
+def blank_field(name: str, style: str) -> str:
+    return (
+        f'<span class="champ" style="{style}">'
+        f'<i id="champ-{name}"></i><i id="champ-{name}-fin"></i></span>'
+    )
 
 
 def _esc(value: object) -> str:
@@ -245,9 +263,9 @@ _FORMULAIRE_RETRACTATION = """
     <div>À l'attention de {company} — {address}{email} :</div>
     <div>Je vous notifie par la présente ma rétractation du contrat portant sur la prestation
     de services ci-dessous : devis {reference}.</div>
-    <div>Accepté le : ____ / ____ / ________</div>
-    <div>Nom du client : ______________________________</div>
-    <div>Adresse du client : ______________________________</div>
+    <div>Accepté le : {accepted}</div>
+    <div>Nom du client : {client}</div>
+    <div>Adresse du client : {client_address}</div>
     <div>Signature du client (uniquement en cas de notification sur papier) :</div>
     <div>Date : ____ / ____ / ________</div>
   </div>"""
@@ -259,6 +277,9 @@ def _retractation_form(quote: Quote, company: Company) -> str:
         address=_esc(company.address or ""),
         email=f", {_esc(company.contact_email)}" if company.contact_email else "",
         reference=_esc(quote.reference),
+        accepted=blank_field("acceptation", "width:240px"),
+        client=blank_field("nom", "width:400px"),
+        client_address=blank_field("adresse", "width:540px;height:24px"),
     )
 
 
@@ -282,7 +303,7 @@ def _offer_tables(quote: Quote, company: Company) -> str:
     return "<p>Choisissez une seule formule. Les montants ne se cumulent pas.</p>" + "".join(
         _offer_table(options[key], company, "Formule " + label)
         for key, label in LABELS.items()
-    ) + "<p>Formule retenue : ______________________________</p>"
+    ) + f"<p>Formule retenue : {blank_field('formule', 'width:240px')}</p>"
 
 
 def render_quote_html(quote: Quote, company: Company, template: dict | None = None) -> str:
@@ -347,9 +368,10 @@ def render_quote_html(quote: Quote, company: Company, template: dict | None = No
   {footer_html}
 
   <div class="signature">
-    <div>Mention manuscrite « Devis reçu avant l'exécution des travaux, bon pour accord »,
+    <div>Mention manuscrite « {MENTION_ACCORD} »,
     date et signature du client :</div>
-    <div class="line">Fait le ____ / ____ / ________</div>
+    {blank_field("signature", "display:block;height:38px;border:0")}
+    <div class="line">Fait le {blank_field("date", "width:240px")}</div>
   </div>
 
   <div class="legal">{_legal_mentions(company, quote)}</div>
@@ -388,17 +410,81 @@ def render_quote_pdf(quote: Quote, company: Company, template: dict | None = Non
     ).write_pdf()
 
 
-def render_quote_acceptance_pdf(quote: Quote) -> bytes:
-    """Reprend les pages présentées et ajoute une attestation avec les coordonnées confirmées."""
+# Heure du serveur, affichée dans le fuseau du client (outre-mer compris).
+def _client_time(moment: datetime, timezone: str | None) -> datetime:
+    try:
+        zone = ZoneInfo(timezone or "Europe/Paris")
+    except (KeyError, ValueError, OSError):  # fuseau inconnu ou mal formé
+        zone = ZoneInfo("Europe/Paris")
+    return moment.replace(tzinfo=UTC).astimezone(zone)
+
+
+# Plus grande taille (en points) qui fait tenir le texte dans la zone.
+def _fit(lines: list[str], width: float, height: float) -> float:
+    size = 9.0
+    while size > 3:
+        rows = sum(max(1, math.ceil(len(line) * size * 0.56 / width)) for line in lines)
+        if rows * size * 1.2 <= height:
+            break
+        size -= 0.5
+    return size
+
+
+def _fill_fields(writer, values: dict[str, list[str]]) -> None:
+    """Inscrit les réponses dans les zones ancrées. Un devis envoyé avant leur ajout reste tel quel."""
+    from pypdf import PdfReader
+    from weasyprint import HTML
+
+    targets = writer.named_destinations
+    pages: dict[int, list[str]] = {}
+    for name, lines in values.items():
+        start, end = targets.get(f"champ-{name}"), targets.get(f"champ-{name}-fin")
+        if start is None or end is None:
+            continue
+        number = writer.get_destination_page_number(start)
+        left, top = float(start.left), float(start.top)
+        width, height = float(end.left) - left, top - float(end.top)
+        # Cadre réduit à presque rien dans l'éditeur : l'attestation porte l'information.
+        if number is None or width < 40 or height < 6:
+            continue
+        top = float(writer.pages[number].mediabox.height) - top
+        pages.setdefault(number, []).append(
+            f'<div style="position:absolute;left:{left}pt;top:{top}pt;width:{width}pt;height:{height}pt">'
+            f'<div style="position:absolute;bottom:0;width:100%;font-size:{_fit(lines, width, height)}pt">'
+            + "<br/>".join(_esc(line) for line in lines)
+            + "</div></div>"
+        )
+    if not pages:
+        return
+    overlay = HTML(
+        string="""<!doctype html><html lang="fr"><meta charset="utf-8"><style>
+        @page { size: A4; margin: 0 }
+        body { margin: 0; font-family: Helvetica, Arial, sans-serif; line-height: 1.2; color: #1e3a8a;
+               overflow-wrap: anywhere }
+        section { position: relative; height: 290mm; break-after: page }
+        section:last-child { break-after: auto }
+        </style>""" + "".join(f"<section>{''.join(fields)}</section>" for fields in pages.values()),
+        url_fetcher=_data_only_fetcher(),
+    ).write_pdf()
+    for number, layer in zip(pages, PdfReader(BytesIO(overlay)).pages, strict=True):
+        writer.pages[number].merge_page(layer)
+
+
+def render_quote_acceptance_pdf(quote: Quote, timezone: str | None = None) -> bytes:
+    """Complète les pages présentées au client (identité, accord, date) et ajoute une attestation."""
     try:
         from pypdf import PdfWriter
         from weasyprint import HTML
 
         name = " ".join(p for p in (quote.customer_first_name, quote.customer_last_name) if p)
+        signed_at = _client_time(quote.customer_decision_at, timezone)
+        signed_on = f"{signed_at:%d/%m/%Y à %H:%M} (UTC{signed_at:%:z})"
+        formula = LABELS.get(quote.selected_offer)
+        agreement = [f"« {MENTION_ACCORD} »", f"Signé en ligne par {name}"]
         details = "".join(
             f"<p>{label} : {_esc(value)}</p>"
             for label, value in (
-                ("Formule retenue", LABELS.get(quote.selected_offer)),
+                ("Formule retenue", formula),
                 ("Total TTC", _eur(quote.total) if quote.selected_offer else None),
                 ("Client", name), ("Adresse", quote.customer_address),
                 ("Chantier", quote.site_address), ("E-mail", quote.customer_email),
@@ -407,14 +493,28 @@ def render_quote_acceptance_pdf(quote: Quote) -> bytes:
             if value
         )
         attestation = HTML(
-            string=f"""<!doctype html><html lang="fr"><meta charset="utf-8">
+            string=f"""<!doctype html><html lang="fr"><meta charset="utf-8"><style>{_CSS}</style>
             <h1>Acceptation du devis {_esc(quote.reference)}</h1>
-            <p>Bon pour accord enregistré le {quote.customer_decision_at:%d/%m/%Y à %H:%M} UTC.</p>
+            <p>« {MENTION_ACCORD} »</p>
+            <p>Accord enregistré le {signed_on}, heure du client, soit le
+            {quote.customer_decision_at:%d/%m/%Y à %H:%M} UTC.</p>
             {details}</html>""",
             url_fetcher=_data_only_fetcher(),
         ).write_pdf()
         with PdfWriter() as writer, BytesIO() as output:
             writer.append(BytesIO(quote.sent_pdf))
+            _fill_fields(writer, {
+                "signature": agreement,
+                # Modèle personnalisé : un cadre par formule, seul celui de la formule retenue est signé.
+                f"signature-{quote.selected_offer or 'standard'}": [*agreement, f"Le {signed_on}"],
+                "date": [signed_on],
+                "formule": [formula or ""],
+                # Formulaire de rétractation : sa propre date et sa signature restent vides,
+                # elles n'existent que si le client se rétracte.
+                "acceptation": [signed_on],
+                "nom": [name],
+                "adresse": [" ".join((quote.customer_address or "").split())],
+            })
             writer.append(BytesIO(attestation))
             writer.write(output)
             return output.getvalue()
