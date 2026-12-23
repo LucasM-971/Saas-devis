@@ -1,5 +1,6 @@
 """Consultation et décision sur un devis : le lien reçu par le client suffit."""
 
+import base64
 import html
 import logging
 import smtplib
@@ -66,6 +67,11 @@ class PublicQuoteOut(BaseModel):
     lines: list[PublicQuoteLine]
 
 
+class AcceptedQuoteOut(PublicQuoteOut):
+    # PDF signé en base64 : le lien se ferme à l'acceptation, il n'y a pas de second appel.
+    signedPdf: str
+
+
 class PublicQuoteAccess(BaseModel):
     token: str = Field(min_length=1, max_length=100)
 
@@ -84,6 +90,8 @@ class AcceptIn(PublicQuoteAccess):
     agreed: bool
     selectedOffer: Offer | None = None
     customer: CustomerInfo | None = None
+    # Fuseau du navigateur (« Europe/Paris ») : la date signée s'affiche à l'heure du client.
+    timeZone: str | None = Field(default=None, max_length=64)
 
 
 class RejectIn(PublicQuoteAccess):
@@ -124,7 +132,7 @@ def _serialize(quote: Quote, company: Company) -> PublicQuoteOut:
         currency=quote.currency,
         validUntil=quote_links.valid_until(quote).isoformat(),
         state="pending" if quote.status == "sent" else quote.status,
-        decidedAt=quote.customer_decision_at.isoformat() if quote.customer_decision_at else None,
+        decidedAt=f"{quote.customer_decision_at.isoformat()}Z" if quote.customer_decision_at else None,
         hasPdf=quote.sent_pdf is not None,
         hasCustomerEmail=bool(quote.customer_email),
         lines=_public_lines(quote),
@@ -164,29 +172,32 @@ def _clean(value: str | None) -> str | None:
 
 
 # Coordonnées saisies par le client : complètent ou corrigent celles du devis.
+# Le signataire écrit lui-même son identité et son adresse, même si l'artisan les avait saisies.
 def _apply_customer(quote: Quote, info: CustomerInfo | None) -> None:
-    if info is not None:
-        for attr, value in (
-            ("customer_first_name", info.firstName),
-            ("customer_last_name", info.lastName),
-            ("customer_phone", info.phone),
-            ("customer_address", info.address),
-            ("site_address", info.siteAddress),
-        ):
-            if _clean(value):
-                setattr(quote, attr, _clean(value))
-        if not quote.customer_email and info.email:
-            quote.customer_email = info.email
-    missing = []
-    if not (quote.customer_first_name or quote.customer_last_name):
-        missing.append("nom")
-    if not quote.customer_address:
-        missing.append("adresse")
+    info = info or CustomerInfo()
+    missing = [
+        label
+        for label, value in (
+            ("prénom", info.firstName), ("nom", info.lastName), ("adresse", info.address),
+        )
+        if not _clean(value)
+    ]
     if missing:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Renseignez votre " + " et votre ".join(missing) + " pour accepter le devis.",
         )
+    for attr, value in (
+        ("customer_first_name", info.firstName),
+        ("customer_last_name", info.lastName),
+        ("customer_phone", info.phone),
+        ("customer_address", info.address),
+        ("site_address", info.siteAddress),
+    ):
+        if _clean(value):
+            setattr(quote, attr, _clean(value))
+    if not quote.customer_email and info.email:
+        quote.customer_email = info.email
 
 
 def _send_confirmation(to: str, subject: str, body: str, pdf: bytes | None, name: str) -> None:
@@ -210,7 +221,7 @@ def _confirm_to_client(quote: Quote, company: Company) -> None:
             _P.format(
                 f"Votre acceptation du devis <strong>{html.escape(quote.reference)}</strong> "
                 f"a bien été transmise à <strong>{html.escape(company.name)}</strong>. "
-                "Vous trouverez le devis en pièce jointe."
+                "Vous trouverez en pièce jointe le devis complété, signé et daté."
             ),
         ],
     )
@@ -250,10 +261,10 @@ def get_public_quote_pdf(payload: PublicQuoteAccess, request: Request, db: DbSes
     )
 
 
-@router.post("/accept", response_model=PublicQuoteOut)
+@router.post("/accept", response_model=AcceptedQuoteOut)
 def accept_public_quote(
     payload: AcceptIn, request: Request, db: DbSession
-) -> PublicQuoteOut:
+) -> AcceptedQuoteOut:
     quote = _load(db, request, payload.token, lock=True)
     if not payload.agreed:
         raise HTTPException(
@@ -265,14 +276,17 @@ def accept_public_quote(
     _apply_customer(quote, payload.customer)
     company = db.get(Company, quote.company_id)
     try:
-        quote.accepted_pdf = render_quote_acceptance_pdf(quote)
+        signed_pdf = quote.accepted_pdf = render_quote_acceptance_pdf(quote, payload.timeZone)
     except PdfUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Génération du PDF indisponible") from exc
     db.commit()
     db.refresh(quote)
     _notify_artisan(quote, company, accepted=True)
     _confirm_to_client(quote, company)
-    return _serialize(quote, company)
+    return AcceptedQuoteOut(
+        **_serialize(quote, company).model_dump(),
+        signedPdf=base64.b64encode(signed_pdf).decode(),
+    )
 
 
 @router.post("/reject", response_model=PublicQuoteOut)

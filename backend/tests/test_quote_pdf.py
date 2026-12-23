@@ -105,18 +105,72 @@ def test_rendu_pdf_binaire():
     assert pdf.startswith(b"%PDF")
 
 
-def test_acceptation_conserve_les_pages_presentees():
+def _signer(quote: Quote, template: dict | None = None, timezone: str | None = None):
+    """Envoie puis accepte le devis ; renvoie le texte des pages envoyées et signées."""
     pytest.importorskip("weasyprint", reason="WeasyPrint absent (deps système pango/cairo)")
     from pypdf import PdfReader
 
-    quote = _quote()
-    quote.sent_pdf = render_quote_pdf(quote, _company(name="Société d’origine"))
-    issued = PdfReader(BytesIO(quote.sent_pdf))
-    quote.customer_decision_at = datetime(2026, 12, 11, 12, 15)
+    if quote.sent_pdf is None:
+        quote.sent_pdf = render_quote_pdf(quote, _company(name="Société d’origine"), template)
+    quote.customer_first_name, quote.customer_last_name = "Zoé", "Durand"
     quote.customer_address = "2 rue après confirmation"
-    accepted = PdfReader(BytesIO(render_quote_acceptance_pdf(quote)))
+    quote.customer_decision_at = datetime(2026, 12, 11, 2, 15)
+    signed = render_quote_acceptance_pdf(quote, timezone)
+    return [
+        [" ".join(page.extract_text().split()) for page in PdfReader(BytesIO(pdf)).pages]
+        for pdf in (quote.sent_pdf, signed)
+    ]
 
-    assert len(accepted.pages) == len(issued.pages) + 1
-    for original, copy in zip(issued.pages, accepted.pages):
-        assert original.extract_text() == copy.extract_text()
-    assert "2 rue après confirmation" in accepted.pages[-1].extract_text()
+
+def test_acceptation_complete_les_pages_presentees():
+    issued, signed = _signer(_quote())
+
+    assert len(signed) == len(issued) + 1
+    # Le contenu lu par le client reste en place : l'acceptation ne fait qu'ajouter.
+    for original, completed in zip(issued, signed):
+        assert completed.startswith(original)
+        assert "Zoé Durand" not in original
+    assert "Alice Martin" in signed[0]
+    assert "« Devis reçu avant l'exécution des travaux, bon pour accord »" in signed[0]
+    assert "Signé en ligne par Zoé Durand" in signed[0]
+    assert "11/12/2026 à 03:15 (UTC+01:00)" in signed[0]
+    for value in ("11/12/2026 à 03:15", "Zoé Durand", "2 rue après confirmation"):
+        assert value in signed[1] and value in signed[-1]
+    # Le client ne s'est pas rétracté : la date de rétractation reste vide.
+    assert "Date : ____ / ____ / ________" in signed[1]
+
+
+@pytest.mark.parametrize("timezone, expected", [
+    ("America/Guadeloupe", "10/12/2026 à 22:15 (UTC-04:00)"),
+    ("Indian/Reunion", "11/12/2026 à 06:15 (UTC+04:00)"),
+    ("Nulle/Part", "11/12/2026 à 03:15 (UTC+01:00)"),
+    ("../../etc/passwd", "11/12/2026 à 03:15 (UTC+01:00)"),
+])
+def test_date_signee_a_l_heure_du_client(timezone, expected):
+    _, signed = _signer(_quote(), timezone=timezone)
+    assert expected in signed[0]
+
+
+def test_seule_la_formule_retenue_est_signee():
+    quote = _quote(offers={
+        "economy": [{"label": "Simple", "unitPrice": 500, "quantity": 1}],
+        "premium": [{"label": "Finition", "unitPrice": 800, "quantity": 2}],
+    }, discount_value=Decimal(0))
+    quote.selected_offer = "premium"
+    _, signed = _signer(quote, {"accentColor": "#ea580c"})
+    assert ["Signé en ligne" in page for page in signed[:3]] == [False, False, True]
+    assert "11/12/2026 à 03:15" in signed[2]
+
+
+def test_devis_envoye_avant_les_zones_a_remplir():
+    from pypdf import PdfWriter
+
+    quote = _quote()
+    old = PdfWriter()
+    old.add_blank_page(595, 842)
+    with BytesIO() as output:
+        old.write(output)
+        quote.sent_pdf = output.getvalue()
+    _, signed = _signer(quote)
+    assert len(signed) == 2
+    assert "Zoé Durand" in signed[1] and "11/12/2026 à 03:15" in signed[1]

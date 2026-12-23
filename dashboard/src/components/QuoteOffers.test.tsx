@@ -66,7 +66,12 @@ it('réinitialise le consentement au changement de formule et transmet le choix'
   const post = vi
     .spyOn(api, 'post')
     .mockResolvedValueOnce(details)
-    .mockResolvedValueOnce({ ...details, state: 'accepted', selectedOffer: 'premium' });
+    .mockResolvedValueOnce({
+      ...details,
+      state: 'accepted',
+      selectedOffer: 'premium',
+      signedPdf: btoa('%PDF'),
+    });
   render(
     <MemoryRouter initialEntries={['/#token']}>
       <QuoteResponse />
@@ -79,10 +84,21 @@ it('réinitialise le consentement au changement de formule et transmet le choix'
   expect(consent.checked).toBe(false);
   expect(screen.getByText('Laque')).toBeTruthy();
   fireEvent.click(consent);
+  // Sans les informations du client, rien n'est envoyé.
+  fireEvent.click(screen.getByText('Valider et accepter'));
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText(/^Prénom/), { target: { value: 'Alice' } });
+  fireEvent.change(screen.getByLabelText(/^Nom/), { target: { value: 'Martin' } });
+  fireEvent.change(screen.getByLabelText(/^Adresse\*?$/), { target: { value: '1 rue Haute' } });
   fireEvent.click(screen.getByText('Valider et accepter'));
   await screen.findByText(/Formule retenue/);
   expect(post).toHaveBeenLastCalledWith(
     '/api/v1/public/quotes/accept',
-    expect.objectContaining({ selectedOffer: 'premium' }),
+    expect.objectContaining({
+      selectedOffer: 'premium',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      customer: expect.objectContaining({ firstName: 'Alice', lastName: 'Martin', address: '1 rue Haute' }),
+    }),
   );
+  expect(screen.getByText('Télécharger le devis signé')).toBeTruthy();
 });
