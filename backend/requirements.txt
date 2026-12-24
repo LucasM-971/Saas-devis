@@ -7,7 +7,7 @@ python-multipart>=0.0.12
 sqlalchemy>=2.1.10
 pymysql>=1.2.4
 cryptography>=51.0.1          # auth PyMySQL (caching_sha2_password)
-alembic>=1.14
+alembic>=1.20.1
 
 # Validation & config
 pydantic>=2.14.4
