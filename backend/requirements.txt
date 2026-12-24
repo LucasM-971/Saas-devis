@@ -11,7 +11,7 @@ alembic>=1.14
 
 # Validation & config
 pydantic>=2.14.4
-pydantic-settings>=2.6
+pydantic-settings>=2.16.4
 email-validator>=2.0
 
 # Sécurité (auth)
